@@ -46,6 +46,12 @@ npm run demo       # vite dev server → http://localhost:5173
 
 Or from here: `npm run dev` / `npm run build` / `npm run preview`.
 
+The demo's `bpmn-js`, `@bpmn-io/properties-panel` and `bpmn-js-properties-panel`
+ranges are the same as the root `devDependencies`, so npm installs one copy that
+both this app and `../extension/src/` resolve. Bump them in both files together
+(see the peer table in the root [`README.md`](../README.md#versioning--publishing)).
+`vite.config.js` also dedupes these packages as a safety net.
+
 ## Where it can run
 
 - **Locally** — `npm run demo`.

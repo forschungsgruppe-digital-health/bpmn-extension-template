@@ -46,6 +46,14 @@ Individual checks:
 For every lint rule you add, add a positive fixture in `examples/valid/` **and**
 a deliberately broken one in `examples/invalid/`.
 
+When you bump a peer (`bpmn-js`, `diagram-js`, `@bpmn-io/properties-panel`,
+`bpmn-js-properties-panel`), change its range in the root `devDependencies` and,
+where it is listed, in `demo/package.json` together, then update the peer table
+under [Versioning & publishing](README.md#versioning--publishing). Matching
+ranges keep a single installed copy for `extension/src/` and the demo. Run
+`npm run demo:build` afterwards: it is the only step that bundles
+`extension/src/` against the bpmn-js stack.
+
 ## Pull requests
 
 - Branch from `main`; keep PRs focused.

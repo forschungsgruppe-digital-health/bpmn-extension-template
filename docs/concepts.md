@@ -91,7 +91,7 @@ all of them, but it helps to know the layers:
 
 | Library | Layer | Role | Where it appears in this repo |
 |---------|-------|------|-------------------------------|
-| **[diagram-js](https://github.com/bpmn-io/diagram-js)** | foundation | Generic diagram rendering & interaction engine (shapes, canvas, events). BPMN-agnostic. | A `peerDependency`; only relevant once you add editor behaviour in `extension/src/`. |
+| **[diagram-js](https://github.com/bpmn-io/diagram-js)** | foundation | Generic diagram rendering & interaction engine (shapes, canvas, events). BPMN-agnostic. | A `peerDependency`, although the sample `extension/src/` does not import it; [Peer dependencies](#peer-dependencies) explains why it stays. |
 | **[bpmn-js](https://github.com/bpmn-io/bpmn-js)** | editor/viewer | The BPMN modeler/viewer built on diagram-js. Renders a `.bpmn` file as an editable diagram. | A `peerDependency`; your optional `extension/src/` modules plug into it via `additionalModules`. |
 | **[moddle](https://github.com/bpmn-io/moddle)** | meta-model | A library for describing a data model in JSON and mapping it to/from objects. The generic engine. | Indirect — the engine underneath bpmn-moddle. |
 | **[bpmn-moddle](https://github.com/bpmn-io/bpmn-moddle)** | meta-model (BPMN) | moddle pre-loaded with the BPMN 2.0 model. Reads BPMN XML into JS objects (`fromXML`) and writes them back (`toXML`). Accepts **extra descriptors** so it understands *your* namespace too. | `tools/moddle-roundtrip.mjs` registers your descriptor and round-trips every example. |
@@ -101,6 +101,44 @@ all of them, but it helps to know the layers:
 The key idea: **bpmn-moddle is the read/write layer, bpmn-js is the UI layer, and
 bpmnlint is the rules layer.** Your extension teaches each of them about your
 data — but only the read/write layer (the moddle descriptor) is mandatory.
+
+### Peer dependencies
+
+The package declares the bpmn.io UI libraries as `peerDependencies`, never as
+`dependencies`. The consumer's application installs bpmn-js once, and the
+extension's editor module has to plug into that copy instead of bringing its
+own.
+
+- **bpmn-js** — `extension/src/` imports from it (`bpmn-js/lib/util/ModelUtil`)
+  and is loaded into a bpmn-js `Modeler` through `additionalModules`.
+- **diagram-js** — the sample `extension/src/` does not import it, and it stays
+  a peer on purpose. bpmn-js is built on diagram-js, and a bpmn-js module
+  (`__init__`, `['type', Fn]`, `$inject`) is a diagram-js module. Editor code
+  beyond the properties panel imports diagram-js directly: a custom renderer
+  extends `diagram-js/lib/draw/BaseRenderer`, modeling rules extend
+  `diagram-js/lib/features/rules/RuleProvider`, a command interceptor extends
+  `diagram-js/lib/command/CommandInterceptor`. Those imports have to resolve to
+  the diagram-js that bpmn-js runs on. Declaring the peer up front follows the
+  bpmn.io convention (bpmn-js-properties-panel declares `diagram-js` as a peer
+  too), which the naming rules in the
+  [README](../README.md#versioning--publishing) and the `bpmn-naming-publishing`
+  skill require, and lets you add such imports without changing the package
+  contract. Keep its floor in step with bpmn-js: bpmn-js 17 depends on
+  diagram-js 14 and bpmn-js 18 on diagram-js 15, so `bpmn-js >=17` pairs with
+  `diagram-js >=14`.
+- **@bpmn-io/properties-panel** and **bpmn-js-properties-panel** — the sample
+  `MyExtPropertiesProvider.js` imports both. The `@bpmn-io/properties-panel`
+  floor (`>=3.2`) is the lowest version that any bpmn-js-properties-panel 5.x
+  accepts: 5.0.0 peer-requires `>= 3.2`. Later 5.x releases require more, and
+  npm checks their own peer range on install.
+
+Every peer is also a root `devDependency` (the usual peer-plus-dev pattern),
+with the same range `demo/package.json` uses where the demo lists it, so
+`npm install` puts one copy in the root `node_modules/` that both
+`extension/src/` and `demo/` resolve. Those ranges are the versions the repo
+installs, builds the demo with and lets you try by hand; the lower floors of
+the peer ranges are declared but not built or tested. The README lists both
+under [Versioning & publishing](../README.md#versioning--publishing).
 
 ---
 
