@@ -28,8 +28,13 @@ npm install --save-dev bpmnlint bpmnlint-plugin-myext bpmn-js-my-extension
 ```
 
 ```bash
-npx bpmnlint "diagrams/**/*.bpmn"
+npx bpmnlint "diagrams/**/*.bpmn"    # every diagram under diagrams/
+npx bpmnlint diagrams/order.bpmn     # a single file
 ```
+
+bpmnlint lints nothing and exits 0 when a path or glob matches no file, and
+prints nothing for a file without problems, so a misspelled path or an empty
+directory passes silently. Make sure the paths name the files you mean.
 
 Needs bpmnlint 11.5 or later, the first release that reads
 `moddleExtensions`. Without that entry bpmnlint does not know the `myext:`

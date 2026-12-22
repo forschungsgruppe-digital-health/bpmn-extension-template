@@ -20,13 +20,25 @@
 // some other file, or none, instead of that one. This is stricter than
 // bpmnlint's own test, never looser.
 //
+// Paths of the caller's choice (resolveDiagrams): the round-trip, the XSD core
+// check, xsd:ext and tools/lint.mjs also run on the files or directories given
+// as arguments, e.g. `npm run roundtrip -- diagrams/order.bpmn`, so that a
+// diagram outside examples/ can be checked. A directory stands for the
+// diagrams under it, by the rule above; a file for itself, whatever its name.
+// A path that does not exist (the empty path included), a directory that
+// holds no diagram and a path with glob syntax are errors, never an empty or
+// different list.
+//
 // CLI (used by tools/validate-xsd.sh):
 //   node tools/lib/diagrams.mjs --print0 <dir>...
 // prints the diagrams under each <dir>, each followed by a NUL byte, and exits
 // 1 with a message if a <dir> cannot be read or holds a path with glob syntax.
 // It exits 0 on an empty result: whether that is an error is the caller's call.
+//   node tools/lib/diagrams.mjs --print0 --paths <path>...
+// prints the diagrams that resolveDiagrams finds for the paths, the same way,
+// and exits 1 with a message on any error it reports (so never prints nothing).
 import { readdirSync, realpathSync, statSync } from 'node:fs';
-import { join, posix, resolve } from 'node:path';
+import { join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** A file name that the discovery rule takes for a diagram. */
@@ -38,6 +50,13 @@ const GLOB_SYNTAX = /[*[\]{}\\]|[@?!+]\(|\([^)]*\||(?:^|\/)!/;
 
 /** Thrown when a directory cannot be searched or a diagram's path is unusable. */
 export class DiagramsError extends Error {}
+
+// A path as given, with "/" as the separator. Only on Windows is "\" a
+// separator; elsewhere it is part of a file name, which bpmnlint would read as
+// a glob escape, so it is kept for the glob syntax check to reject. Turning it
+// into "/" there would name another file, or none: bpmnlint then lints nothing
+// and exits 0.
+const slashes = (path) => (sep === '\\' ? path.split('\\').join('/') : path);
 
 const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -96,7 +115,7 @@ export function findDiagrams(dir, { cwd = process.cwd() } = {}) {
   };
   walk(start, '');
 
-  const base = dir.split('\\').join('/');
+  const base = slashes(dir);
   const paths = found.sort(byCodeUnit).map((rel) => posix.join(base, rel));
   const unusable = paths.filter((p) => GLOB_SYNTAX.test(p));
   if (unusable.length) {
@@ -107,6 +126,82 @@ export function findDiagrams(dir, { cwd = process.cwd() } = {}) {
     );
   }
   return paths;
+}
+
+/**
+ * The diagrams that `paths` name, for a check run on files of the caller's
+ * choice: a directory stands for the diagrams under it (findDiagrams), a file
+ * for itself, whatever its name (a.bpmn, export.xml). The paths keep the
+ * spelling given, with "/" as the separator; a file named twice, directly or
+ * through a directory, is listed once, where it first appears:
+ * resolveDiagrams(['diagrams/order.bpmn', 'examples/valid'])
+ *   -> ['diagrams/order.bpmn', 'examples/valid/minimal-valid.bpmn'].
+ * @param {string[]} paths files or directories, relative to `cwd` or absolute
+ * @param {{ cwd?: string }} [options]
+ * @returns {string[]} never empty
+ * @throws {DiagramsError} listing every path that is empty, does not exist, is
+ *   neither a file nor a directory, is a directory without a diagram (or one
+ *   that findDiagrams rejects), or is a file whose path contains glob syntax
+ *   (on Windows, "\" is a separator; elsewhere it counts as glob syntax); or
+ *   if `paths` is empty
+ */
+export function resolveDiagrams(paths, { cwd = process.cwd() } = {}) {
+  if (!paths.length) throw new DiagramsError('no file or directory given.');
+  const problems = [];
+  const found = [];
+  const seen = new Set();
+  for (const given of paths) {
+    // resolve() would read "" as `cwd` and check every diagram under it, e.g.
+    // for an unset variable in `npm run roundtrip -- "$FILE"`.
+    if (given === '') {
+      problems.push('an empty path ("") names no file.');
+      continue;
+    }
+    const path = slashes(given);
+    // a directory as given, without trailing slashes, for messages
+    const shown = path.replace(/(.)\/+$/, '$1');
+    let stat;
+    try {
+      stat = statSync(resolve(cwd, given));
+    } catch (err) {
+      problems.push(err.code === 'ENOENT' ? `${path} does not exist.` : `cannot read ${path}: ${err.message}`);
+      continue;
+    }
+    let files;
+    if (stat.isDirectory()) {
+      try {
+        files = findDiagrams(given, { cwd });
+      } catch (err) {
+        if (!(err instanceof DiagramsError)) throw err;
+        problems.push(err.message);
+        continue;
+      }
+      if (!files.length) {
+        problems.push(`no diagram (*.bpmn) under ${shown}/.`);
+        continue;
+      }
+    } else if (stat.isFile()) {
+      if (GLOB_SYNTAX.test(path)) {
+        problems.push(
+          `${path} contains glob syntax ([ ] { } * \\, "+(", "(a|b)" or a leading "!"), ` +
+            'which bpmnlint reads as a pattern instead of the file; rename it.'
+        );
+        continue;
+      }
+      files = [path];
+    } else {
+      problems.push(`${shown} is neither a file nor a directory.`);
+      continue;
+    }
+    for (const file of files) {
+      const key = resolve(cwd, file);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push(file);
+    }
+  }
+  if (problems.length) throw new DiagramsError(problems.join('\n'));
+  return found;
 }
 
 // ---- CLI ---------------------------------------------------------------
@@ -122,13 +217,16 @@ const isMain = (() => {
 })();
 
 if (isMain) {
-  const [flag, ...dirs] = process.argv.slice(2);
-  if (flag !== '--print0' || !dirs.length) {
-    console.error('usage: node tools/lib/diagrams.mjs --print0 <dir>...');
+  const [flag, ...rest] = process.argv.slice(2);
+  const explicit = rest[0] === '--paths';
+  const args = explicit ? rest.slice(1) : rest;
+  if (flag !== '--print0' || !args.length) {
+    console.error('usage: node tools/lib/diagrams.mjs --print0 <dir>...\n' +
+      '       node tools/lib/diagrams.mjs --print0 --paths <path>...');
     process.exit(2);
   }
   try {
-    const paths = dirs.flatMap((dir) => findDiagrams(dir));
+    const paths = explicit ? resolveDiagrams(args) : args.flatMap((dir) => findDiagrams(dir));
     process.stdout.write(paths.map((p) => `${p}\0`).join(''));
   } catch (err) {
     if (!(err instanceof DiagramsError)) throw err;

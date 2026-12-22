@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 //
-// Validate every example diagram against BPMN core (BPMN20.xsd) AND the
-// extension's own XSD, in a single pass.
+// Validate every example diagram, or the diagrams given as arguments, against
+// BPMN core (BPMN20.xsd) AND the extension's own XSD, in a single pass.
 //
 // HOW: BPMN20.xsd admits foreign content through lax wildcards: <xsd:any
 // processContents="lax"> in <extensionElements> (and in a few other places)
@@ -15,7 +15,12 @@
 // "moddleExtensions" (tools/lib/config.mjs; the run fails if an
 // extension/model/*.json is not registered), one pass per descriptor, over
 // every diagram under examples/ (tools/lib/diagrams.mjs). Finding no diagram
-// fails.
+// fails. With arguments, the diagrams are the files and the diagrams under the
+// directories they name (resolveDiagrams); a path that does not exist or a
+// directory without a diagram fails:
+//
+//   node tools/validate-xsd-ext.mjs                       # examples/, the gate
+//   node tools/validate-xsd-ext.mjs diagrams/order.bpmn   # npm run xsd:ext -- <path>...
 //
 // Lax also means that an element or attribute in the extension namespace that
 // the extension XSD does NOT declare (a typo such as <myext:annotationn>, or
@@ -53,7 +58,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bindingProblems, ConfigError, loadDescriptors } from './lib/config.mjs';
-import { DiagramsError, findDiagrams } from './lib/diagrams.mjs';
+import { DiagramsError, findDiagrams, resolveDiagrams } from './lib/diagrams.mjs';
 import { generateXsd } from './moddle-to-xsd.mjs';
 
 const BPMN_NS = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
@@ -455,7 +460,7 @@ function run({ descriptor, files, bpmnXsd, xsd, dir, log, error }) {
 
   if (!failed) {
     log(
-      `All examples are valid against BPMN core + the ${prefix} extension XSD` +
+      `All ${files.length} diagram(s) are valid against BPMN core + the ${prefix} extension XSD` +
         (skipped ? ' (self-check skipped, see the warning above).' : '.')
     );
   }
@@ -475,6 +480,11 @@ const isMain = (() => {
 })();
 
 if (isMain) {
+  const args = process.argv.slice(2);
+  if (args.some((a) => a.startsWith('-'))) {
+    console.error('usage: node tools/validate-xsd-ext.mjs [<file or directory>...]  (write a path that starts with "-" as ./-name)');
+    process.exit(2);
+  }
   if (!existsSync(DEFAULT_BPMN_XSD)) {
     console.error(`BPMN20.xsd not found at ${DEFAULT_BPMN_XSD}. Run 'npm ci' first.`);
     process.exit(1);
@@ -488,7 +498,7 @@ if (isMain) {
   let files;
   try {
     descriptors = loadDescriptors().filter((d) => d.own);
-    files = findDiagrams('examples');
+    files = args.length ? resolveDiagrams(args) : findDiagrams('examples');
   } catch (err) {
     if (!(err instanceof ConfigError || err instanceof DiagramsError)) throw err;
     console.error(err.message);

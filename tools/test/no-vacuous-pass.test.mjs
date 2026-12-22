@@ -135,7 +135,7 @@ describe('no diagrams', () => {
   test('a missing examples/ fails every check over it', () => {
     const dir = copy();
     rmSync(join(dir, 'examples'), { recursive: true });
-    fails(gate.lintValid(dir), 'lint:valid', /examples\/valid\/ does not exist/);
+    fails(gate.lintValid(dir), 'lint:valid', /examples\/valid does not exist/);
     fails(gate.lintInvalid(dir), 'lint:invalid:expect-fail', /examples\/invalid\/ does not exist/);
     fails(gate.roundtrip(dir), 'roundtrip', /examples\/ does not exist/);
     fails(gate.xsd(dir), 'xsd', /examples\/ does not exist/);

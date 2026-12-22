@@ -22,7 +22,7 @@ the Pages build and the npm publish run on Node 24 (`.nvmrc`). ES modules.
 
 ## Skills
 Follow the matching procedure for these tasks:
-- Validating or reviewing BPMN diagrams, or checking extension changes before a commit or PR: `skills/bpmn-conformance/SKILL.md`.
+- Validating or reviewing BPMN diagrams (in `examples/` or anywhere else), or checking extension changes before a commit or PR: `skills/bpmn-conformance/SKILL.md`.
 - Creating or changing a descriptor under `extension/model/`: `skills/moddle-extension-review/SKILL.md`.
 - Editing `package.json`, preparing a release or publishing: `skills/bpmn-naming-publishing/SKILL.md`.
 - Reviewing non-trivial changes under `extension/src/` or `tools/`, or any change before merge: `skills/architecture-review/SKILL.md`.
@@ -97,6 +97,7 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - Round-trip: `npm run roundtrip`
 - XSD core: `npm run xsd`
 - Extension XSD (structure-only, part of the full check): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
+- A diagram outside `examples/` (the commands above, `npm run validate` included, never read it): `node tools/lint.mjs <file>...`, `npm run roundtrip -- <file>...`, `npm run xsd -- <file>...`, `npm run xsd:ext -- <file>...`, from the repository root; a path may also be a directory. Each fails on a path that does not exist or a directory without a diagram. Do not decide with `npx bpmnlint <file>`: it exits 0 on a path that matches no file
 - Conventions (both packages): `npm run conventions`; publish guard against the template's placeholders: `npm run conventions -- --publish` (fails on the template by design)
 - Version check (read-only; every file that carries the release version, `package-lock.json` included, agrees with `.release-please-manifest.json`, and every `extra-files` path in `release-please-config.json` exists and the list covers each registered descriptor, its XSD and the published lint plugin with its `package-lock.json` entry): `npm run versions`
 - Tool smoke tests, plus the skill-link, action-pin, Node-version and `PLUGIN_DIR` (publish job) guards: `npm run test:tools`

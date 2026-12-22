@@ -1,12 +1,15 @@
 // Tests for tools/lib/diagrams.mjs, the diagram discovery rule every check
-// shares (issue #34).
+// shares (issue #34), and resolveDiagrams, which turns the paths given to a
+// check into its list of diagrams (issue #36).
 //
 // Each check used to glob on its own, and the globs disagreed: Node's
 // fs.globSync ignores case on macOS and Windows, bpmnlint's glob and `find`
 // do not, so examples/valid/sub dir/UPPER.BPMN was round-tripped but neither
 // linted nor validated against the XSD. One rule, any letter case, at any
 // depth; a missing directory and a path that bpmnlint would read as a glob
-// pattern are errors, never an empty or different list.
+// pattern are errors, never an empty or different list. The same holds for
+// paths given as arguments: a file that does not exist or a directory without
+// a diagram is an error, so a check cannot pass on a file it never read.
 //
 // Run: npm run test:tools
 import { test, describe, before, after } from 'node:test';
@@ -14,9 +17,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DiagramsError, findDiagrams } from '../lib/diagrams.mjs';
+import { DiagramsError, findDiagrams, resolveDiagrams } from '../lib/diagrams.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const cli = join(repoRoot, 'tools', 'lib', 'diagrams.mjs');
@@ -116,6 +119,70 @@ describe('findDiagrams', () => {
   });
 });
 
+describe('resolveDiagrams', () => {
+  const resolveIn = (paths) => resolveDiagrams(paths, { cwd: scratch });
+  const rejects = (paths, pattern) =>
+    assert.throws(() => resolveIn(paths), (err) => {
+      assert.ok(err instanceof DiagramsError, String(err));
+      assert.match(err.message, pattern);
+      return true;
+    });
+
+  test('a file stands for itself, whatever its name; a directory for the diagrams under it', () => {
+    tree('targets', ['one.bpmn', 'export.xml', 'dir/b.bpmn', 'dir/A.BPMN', 'dir/notes.txt']);
+    assert.deepEqual(resolveIn(['targets/export.xml', 'targets/dir', 'targets/one.bpmn']), [
+      'targets/export.xml',
+      'targets/dir/A.BPMN',
+      'targets/dir/b.bpmn',
+      'targets/one.bpmn'
+    ]);
+  });
+
+  test('keeps the spelling given and lists a file named twice once, where it first appears', () => {
+    tree('twice', ['a.bpmn', 'b.bpmn']);
+    assert.deepEqual(resolveIn(['./twice/b.bpmn', 'twice/', 'twice/a.bpmn']), ['./twice/b.bpmn', 'twice/a.bpmn']);
+  });
+
+  test('takes absolute paths', () => {
+    const dir = tree('absolute-target', ['a.bpmn']);
+    const file = join(dir, 'a.bpmn');
+    assert.deepEqual(resolveDiagrams([file]), [file.split('\\').join('/')]);
+  });
+
+  test('a path that does not exist is an error, and every such path is named', () => {
+    tree('partly', ['a.bpmn']);
+    rejects(['partly/a.bpmn', 'partly/missing.bpmn', 'nowhere/'], /partly\/missing\.bpmn does not exist\.\nnowhere\/ does not exist\./);
+  });
+
+  test('a directory without a diagram is an error, not an empty list', () => {
+    tree('no-diagrams', ['notes.txt', '.hidden.bpmn']);
+    rejects(['no-diagrams/'], /^no diagram \(\*\.bpmn\) under no-diagrams\/\.$/);
+  });
+
+  test('no path at all is an error', () => {
+    rejects([], /no file or directory given/);
+  });
+
+  test('an empty path is an error, not the current directory', () => {
+    tree('empty-arg', ['a.bpmn']);
+    rejects(['empty-arg/a.bpmn', ''], /^an empty path \(""\) names no file\.$/);
+  });
+
+  test('outside Windows, a "\\" in a path is kept and rejected as glob syntax, not read as "/"', { skip: sep === '\\' }, () => {
+    // "back\slash.bpmn" is one file here; read as "back/slash.bpmn" it would
+    // name another file, or none, and bpmnlint would lint nothing and pass.
+    tree('backslash', ['back\\slash.bpmn', 'dir\\name/a.bpmn', 'back/slash.bpmn']);
+    rejects(['backslash/back\\slash.bpmn'], /backslash\/back\\slash\.bpmn contains glob syntax/);
+    rejects(['backslash/dir\\name'], /backslash\/dir\\name\/a\.bpmn/);
+  });
+
+  test('a file whose path has glob syntax is an error, as in a directory', () => {
+    tree('glob-target', ['a[1].bpmn', 'sub/b{2}.bpmn']);
+    rejects(['glob-target/a[1].bpmn'], /glob-target\/a\[1\]\.bpmn contains glob syntax/);
+    rejects(['glob-target/sub'], /glob-target\/sub\/b\{2\}\.bpmn/);
+  });
+});
+
 describe('CLI', () => {
   const run = (args) => spawnSync(process.execPath, [cli, ...args], { cwd: scratch, encoding: 'utf8' });
 
@@ -138,5 +205,23 @@ describe('CLI', () => {
     assert.equal(missing.status, 1);
     assert.match(missing.stderr, /cli-missing\/ does not exist/);
     assert.equal(run(['cli']).status, 2);
+    assert.equal(run(['--print0', '--paths']).status, 2);
+  });
+
+  test('--print0 --paths prints the diagrams of files and directories (issue #36)', () => {
+    tree('cli-paths', ['dir/b.bpmn', 'export.xml']);
+    const r = run(['--print0', '--paths', 'cli-paths/export.xml', 'cli-paths/dir']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, 'cli-paths/export.xml\0cli-paths/dir/b.bpmn\0');
+  });
+
+  test('--print0 --paths exits 1, printing nothing, for a missing path or a directory without a diagram', () => {
+    tree('cli-paths-mixed', ['a.bpmn']);
+    tree('cli-paths-empty', ['notes.txt']);
+    const r = run(['--print0', '--paths', 'cli-paths-mixed/a.bpmn', 'cli-paths-missing.bpmn', 'cli-paths-empty']);
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /cli-paths-missing\.bpmn does not exist/);
+    assert.match(r.stderr, /no diagram \(\*\.bpmn\) under cli-paths-empty\//);
   });
 });
