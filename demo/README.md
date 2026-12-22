@@ -27,6 +27,13 @@ The two slots are the whole mental model: **`moddleExtensions` is the data layer
 > The sample panel edits `category` and `reviewed` only. The descriptor's `note`
 > child is present in the seed XML as a richer example but has no panel entry yet
 > — adding one is a good first exercise.
+>
+> Typing a category creates the `<myext:annotation>`; **Reviewed** stays disabled
+> until that annotation has a non-blank category, and a blank category is flagged
+> instead of saved.
+> That way the panel never writes an annotation that
+> `myext/annotation-requires-category` rejects. Every edit is a single undo step
+> (Ctrl/Cmd+Z), including the one that creates `<bpmn:extensionElements>`.
 
 ## Run it
 

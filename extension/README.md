@@ -14,7 +14,11 @@ Author your extension here. The parts:
   the editor/viewer behaviour but are not needed for the data to be valid.
   Ships a sample: `index.js` (the `additionalModules` entry) +
   `MyExtPropertiesProvider.js` (a properties-panel group for editing the
-  annotation). Try it live with the [`demo/`](../demo/) playground (`npm run demo`).
+  annotation). It batches each edit, including creating missing
+  `extensionElements` / annotation, into one undo step via
+  `properties-panel.multi-command-executor`, and never writes data the lint
+  rule rejects. Keep both guarantees when you add entries.
+  Try it live with the [`demo/`](../demo/) playground (`npm run demo`).
   Learn the pattern from the canonical bpmn.io examples:
   [custom-meta-model](https://github.com/bpmn-io/bpmn-js-examples/tree/main/custom-meta-model)
   (the descriptor) and
