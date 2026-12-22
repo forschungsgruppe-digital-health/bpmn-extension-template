@@ -2,26 +2,44 @@ import { is, getBusinessObject } from 'bpmn-js/lib/util/ModelUtil';
 import {
   TextFieldEntry,
   isTextFieldEntryEdited,
-  CheckboxEntry
+  CheckboxEntry,
+  isCheckboxEntryEdited
 } from '@bpmn-io/properties-panel';
+import { useCallback } from '@bpmn-io/properties-panel/preact/hooks';
 import { useService } from 'bpmn-js-properties-panel';
 
 const LOW_PRIORITY = 500;
 const ANNOTATION_TYPE = 'myext:Annotation';
+
+// Registered by bpmn-js-properties-panel. It runs a list of commands as ONE
+// command-stack entry, so a panel edit that has to create several moddle
+// elements is still a single undo step.
+const MULTI_COMMAND = 'properties-panel.multi-command-executor';
 
 /**
  * Adds an "Annotation (myext)" group to the properties panel for every flow
  * node, letting you author the <myext:annotation> data interactively — the
  * same data the moddle descriptor defines and the bpmnlint rule checks.
  *
+ * Two rules keep the panel from producing diagrams the lint plugin rejects or
+ * that take several undos to revert:
+ *
+ * - Every edit collects its changes as `element.updateModdleProperties`
+ *   commands and executes them together via `MULTI_COMMAND`. Missing
+ *   `extensionElements` / `<myext:annotation>` are created as plain moddle
+ *   objects and attached by those commands, so one edit is one undo step.
+ * - Only the "Category" field creates the annotation, and only with a
+ *   non-blank value (mirroring `myext/annotation-requires-category`).
+ *   "Reviewed" stays disabled until the annotation has a category.
+ *
  * This mirrors the canonical bpmn-io properties-panel-extension pattern:
  * https://github.com/bpmn-io/bpmn-js-examples/tree/main/properties-panel-extension
  */
-export default function MyExtPropertiesProvider(propertiesPanel, injector) {
+export default function MyExtPropertiesProvider(propertiesPanel) {
   this.getGroups = function (element) {
     return function (groups) {
       if (is(element, 'bpmn:FlowNode')) {
-        groups.push(createAnnotationGroup(element, injector));
+        groups.push(createAnnotationGroup(element));
       }
       return groups;
     };
@@ -30,7 +48,7 @@ export default function MyExtPropertiesProvider(propertiesPanel, injector) {
   propertiesPanel.registerProvider(LOW_PRIORITY, this);
 }
 
-MyExtPropertiesProvider.$inject = ['propertiesPanel', 'injector'];
+MyExtPropertiesProvider.$inject = ['propertiesPanel'];
 
 function createAnnotationGroup(element) {
   return {
@@ -38,14 +56,14 @@ function createAnnotationGroup(element) {
     label: 'Annotation (myext)',
     entries: [
       { id: 'myext-category', element, component: CategoryEntry, isEdited: isTextFieldEntryEdited },
-      { id: 'myext-reviewed', element, component: ReviewedEntry }
+      { id: 'myext-reviewed', element, component: ReviewedEntry, isEdited: isCheckboxEntryEdited }
     ]
   };
 }
 
 function CategoryEntry(props) {
   const { element, id } = props;
-  const modeling = useService('modeling');
+  const commandStack = useService('commandStack');
   const bpmnFactory = useService('bpmnFactory');
   const translate = useService('translate');
   const debounce = useService('debounceInput');
@@ -55,9 +73,37 @@ function CategoryEntry(props) {
     return annotation ? annotation.get('category') || '' : '';
   };
 
-  const setValue = (value) => {
-    const annotation = ensureAnnotation(element, bpmnFactory, modeling);
-    modeling.updateModdleProperties(element, annotation, { category: value });
+  // Mirrors myext/annotation-requires-category: an existing annotation needs a
+  // non-blank category. An empty field on an element without an annotation is
+  // fine — there is simply no annotation. Memoised so the entry does not
+  // re-validate (and drop the message) on every render.
+  const validate = useCallback((value) => {
+    if (isBlank(value) && (value || getAnnotation(element))) {
+      return translate('Category must not be empty.');
+    }
+    return null;
+  }, [element, translate]);
+
+  const setValue = (value, error) => {
+    // The panel still calls setValue for invalid input; never write it.
+    if (error || isBlank(value)) {
+      return;
+    }
+
+    const annotation = getAnnotation(element);
+
+    if (annotation) {
+      commandStack.execute(MULTI_COMMAND, [
+        updateModdleProperties(element, annotation, { category: value })
+      ]);
+      return;
+    }
+
+    // Create the annotation with its category in the same undo step.
+    commandStack.execute(
+      MULTI_COMMAND,
+      addAnnotationCommands(element, bpmnFactory, { category: value })
+    );
   };
 
   return TextFieldEntry({
@@ -66,15 +112,17 @@ function CategoryEntry(props) {
     label: translate('Category'),
     getValue,
     setValue,
+    validate,
     debounce
   });
 }
 
 function ReviewedEntry(props) {
   const { element, id } = props;
-  const modeling = useService('modeling');
-  const bpmnFactory = useService('bpmnFactory');
+  const commandStack = useService('commandStack');
   const translate = useService('translate');
+
+  const editable = hasCategory(getAnnotation(element));
 
   const getValue = () => {
     const annotation = getAnnotation(element);
@@ -82,14 +130,24 @@ function ReviewedEntry(props) {
   };
 
   const setValue = (value) => {
-    const annotation = ensureAnnotation(element, bpmnFactory, modeling);
-    modeling.updateModdleProperties(element, annotation, { reviewed: !!value });
+    const annotation = getAnnotation(element);
+
+    // Never create an annotation from here: it would have no category.
+    if (!hasCategory(annotation)) {
+      return;
+    }
+
+    commandStack.execute(MULTI_COMMAND, [
+      updateModdleProperties(element, annotation, { reviewed: !!value })
+    ]);
   };
 
   return CheckboxEntry({
     element,
     id,
     label: translate('Reviewed'),
+    description: editable ? undefined : translate('Set a category first.'),
+    disabled: !editable,
     getValue,
     setValue
   });
@@ -105,24 +163,48 @@ function getAnnotation(element) {
   return (extensionElements.get('values') || []).find((v) => is(v, ANNOTATION_TYPE)) || null;
 }
 
-function ensureAnnotation(element, bpmnFactory, modeling) {
+function hasCategory(annotation) {
+  return !!annotation && !isBlank(annotation.get('category'));
+}
+
+function isBlank(value) {
+  return !(value || '').trim();
+}
+
+/**
+ * Builds (but does not execute) the commands that attach a new
+ * <myext:annotation> with `properties`, creating <bpmn:extensionElements>
+ * first if the element has none. The new moddle objects are not part of the
+ * diagram until the commands run, so undoing them leaves no empty
+ * <bpmn:extensionElements/> or <myext:annotation/> behind.
+ */
+function addAnnotationCommands(element, bpmnFactory, properties) {
   const businessObject = getBusinessObject(element);
+  const commands = [];
 
   let extensionElements = businessObject.get('extensionElements');
   if (!extensionElements) {
-    extensionElements = bpmnFactory.create('bpmn:ExtensionElements', { values: [] });
-    extensionElements.$parent = businessObject;
-    modeling.updateProperties(element, { extensionElements });
+    extensionElements = createElement('bpmn:ExtensionElements', { values: [] }, businessObject, bpmnFactory);
+    commands.push(updateModdleProperties(element, businessObject, { extensionElements }));
   }
 
-  let annotation = (extensionElements.get('values') || []).find((v) => is(v, ANNOTATION_TYPE));
-  if (!annotation) {
-    annotation = bpmnFactory.create(ANNOTATION_TYPE, { reviewed: false });
-    annotation.$parent = extensionElements;
-    modeling.updateModdleProperties(element, extensionElements, {
-      values: [...(extensionElements.get('values') || []), annotation]
-    });
-  }
+  const annotation = createElement(ANNOTATION_TYPE, properties, extensionElements, bpmnFactory);
+  commands.push(updateModdleProperties(element, extensionElements, {
+    values: [...(extensionElements.get('values') || []), annotation]
+  }));
 
-  return annotation;
+  return commands;
+}
+
+function createElement(type, properties, parent, bpmnFactory) {
+  const moddleElement = bpmnFactory.create(type, properties);
+  moddleElement.$parent = parent;
+  return moddleElement;
+}
+
+function updateModdleProperties(element, moddleElement, properties) {
+  return {
+    cmd: 'element.updateModdleProperties',
+    context: { element, moddleElement, properties }
+  };
 }

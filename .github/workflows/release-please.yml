@@ -4,49 +4,243 @@ on:
   push:
     branches: [main]
 
+# Least privilege: read-only by default. Each job below declares the scopes it
+# needs, so a job added later does not silently inherit write access.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+# Run one release-please workflow at a time so two quick pushes to main cannot
+# race on the release PR, tag or npm publish. Never cancel a run in progress:
+# an interrupted run could leave a tag without its publish. If a newer push
+# replaces a queued run, nothing is lost: release-please is idempotent and the
+# newer run works from a main that already contains the older push.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
 
 jobs:
+  # The full conformance gate on the commit that was pushed to main: it calls
+  # validate.yml, the same `npm run validate` (xmllint included, on every Node
+  # version of its matrix) every PR must pass. validate.yml also runs on its
+  # own for this push, but a job cannot wait for another workflow, so the
+  # gate runs here as well. Release Please may tag a release only after it
+  # passes, and publish needs it too, so a run whose gate fails tags and
+  # publishes nothing, and npm only ever gets a commit the gate checked. The
+  # call passes no secrets: the gate never sees the release or npm token.
+  verify:
+    uses: ./.github/workflows/validate.yml
+
   release-please:
+    needs: verify
     runs-on: ubuntu-latest
+    # Job-level permissions replace the workflow-level block for this job.
+    permissions:
+      contents: write        # push the release branch, create the tag and GitHub release
+      pull-requests: write   # open and update the release PR
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}   # the commit the tag points at
     steps:
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          # Optional RELEASE_PLEASE_TOKEN secret (a fine-grained PAT): a release
+          # PR opened with it starts validate.yml, so it gets the required
+          # `validate` check. Without it, GITHUB_TOKEN is used and the release
+          # PR gets no CI (events made with GITHUB_TOKEN start no workflow).
+          # The job permissions above apply to GITHUB_TOKEN only, so scope the
+          # PAT itself. For a GitHub App instead, mint its token in a step
+          # before this one and pass that here (see CONTRIBUTING.md).
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
   # Publish runs in the SAME workflow, gated on a release being created.
   # A tag pushed by GITHUB_TOKEN does not trigger a separate workflow, so a
   # tag-triggered publish would never fire.
+  #
+  # Publishing is opt-in: the job runs only if the repository variable
+  # NPM_PUBLISH is 'true' (Settings > Secrets and variables > Actions >
+  # Variables). The template and fresh copies of it leave it unset, so they
+  # never publish the placeholder package names; their releases exist on
+  # GitHub only. The condition sits on the job, so it gates every step,
+  # including steps added later. See CONTRIBUTING.md, Publishing to npm.
   publish:
-    needs: release-please
-    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    needs: [verify, release-please]
+    if: ${{ needs.release-please.outputs.release_created == 'true' && vars.NPM_PUBLISH == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write   # required for npm provenance
+      id-token: write   # npm trusted publishing (OIDC) and provenance
+    env:
+      # The lint plugin's workspace, published as a package of its own.
+      PLUGIN_DIR: extension/lint/bpmnlint-plugin-myext
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '22'
+          # No step pushes with git, so do not leave the token on disk where
+          # a later step could read it.
+          persist-credentials: false
+
+      # This job publishes the commit `verify` checked (github.sha). Release
+      # Please always tags a release PR's own merge commit, so the two differ
+      # when the tag is created by a run for a later push: the merge commit's
+      # own run failed the gate, or a newer push replaced its queued run. The
+      # npm package then does not match the tag; make that visible.
+      - name: Warn if the tag points at another commit
+        if: ${{ needs.release-please.outputs.sha != github.sha }}
+        env:
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+          TAG_SHA: ${{ needs.release-please.outputs.sha }}
+        run: >-
+          echo "::warning title=Tag and package differ::$TAG_NAME points at
+          $TAG_SHA, but this job publishes $GITHUB_SHA, the commit the verify
+          job checked. See CONTRIBUTING.md, How a release happens."
+
+      # The Node version in .nvmrc (CONTRIBUTING.md, Node.js versions).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
           registry-url: 'https://registry.npmjs.org'
+          # No npm cache in the publishing job (see "No dependency install"
+          # below). setup-node turns caching on by itself once package.json
+          # names npm in "packageManager"; this keeps it off even then.
+          package-manager-cache: false
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      # Trusted publishing needs npm >= 11.5.1. The npm bundled with the
+      # newest Node 24 is newer, but Node 22 bundles npm 10 and Node 24
+      # before 24.5.0 an older npm 11. Upgrade within npm 11, from the npm
+      # registry, unless the bundled npm is new enough already.
+      - name: Use npm >= 11.5.1 (trusted publishing)
+        run: |
+          if ! node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            process.exit(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))) ? 0 : 1);
+          ' "$(npm --version)"; then
+            npm install --global "npm@^11.5.1" --no-audit --no-fund
+          fi
+          echo "Using npm $(npm --version)"
 
-      - name: Enforce naming & publishing conventions
-        run: npm run conventions
+      # No dependency install, on purpose. Nothing this job runs needs
+      # node_modules: the conventions check imports only Node built-ins and
+      # reads `npm pack --dry-run`, the steps below read package.json with
+      # node and npm, and neither package has a prepare, prepack or
+      # prepublishOnly script, so `npm publish` packs the files as they are.
+      # An install would run the install scripts of the whole dependency tree
+      # (demo and Vite included) in the one job that can get an OIDC token
+      # for npm, where a compromised package could change extension/ or add a
+      # publish script that then runs with NODE_AUTH_TOKEN set. For the same
+      # reason this job restores no npm cache (package-manager-cache: false
+      # above). If a step here ever needs packages, install them with
+      # `npm ci --ignore-scripts` (exactly package-lock.json, no scripts).
 
+      # The conventions check of the gate (both packages), plus --publish: it
+      # also stops on any template placeholder left in what would be
+      # published ("<year>"/"<your name>" in a LICENSE, a my-extension/myext
+      # package name or descriptor prefix, an example.com namespace URI). The
+      # gate itself runs without the flag, because the template consists of
+      # such placeholders on purpose.
+      - name: Enforce naming & publishing conventions, no template placeholders
+        run: npm run conventions -- --publish
+
+      # Check both packages before publishing either, so that neither reaches
+      # npm while the other one would fail:
+      # - npm provenance accepts only a public source repository; a publish
+      #   from a private repository is rejected.
+      # - npm provenance rejects a publish (E422) whose repository.url does
+      #   not name the repository this workflow runs in. A copy of the
+      #   template that still names the template repository stops here.
+      # - Trusted publishing can only be set up for a package that is already
+      #   on npm. Without the NPM_TOKEN secret, a package that is not on npm
+      #   yet cannot be published.
+      - name: Check that both packages can be published
+        env:
+          HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          failed=0
+          if [ "$REPO_PRIVATE" = 'true' ]; then
+            echo "::error::$GITHUB_REPOSITORY is private, and npm provenance accepts only a public source repository. Make the repository public, or turn publishing off (NPM_PUBLISH)."
+            failed=1
+          fi
+          for file in package.json "$PLUGIN_DIR/package.json"; do
+            name=$(node -p "require('./$file').name")
+            url=$(node -p "require('./$file').repository?.url ?? ''")
+            normalized=${url#git+}
+            normalized=${normalized%.git}
+            if [ "$normalized" != "$repo" ]; then
+              echo "::error file=$file::$name: repository.url is '$url', but npm provenance accepts only this repository: git+$repo.git"
+              failed=1
+            fi
+            if [ "$HAS_NPM_TOKEN" != 'true' ]; then
+              view=$(npm view "$name" name 2>&1 || true)
+              case "$view" in
+                *E404*)
+                  echo "::error file=$file::$name is not on npm yet, and trusted publishing can only be set up for a package that is. Add the NPM_TOKEN secret for its first publish (see CONTRIBUTING.md, Publishing to npm)."
+                  failed=1
+                  ;;
+              esac
+            fi
+          done
+          exit "$failed"
+
+      # Authentication: npm (>= 11.5.1, see above) first tries trusted
+      # publishing. It trades the job's OIDC token (id-token: write) for a
+      # short-lived publish token, which works once the package's settings on
+      # npmjs.com name this repository and workflow file as its trusted
+      # publisher. Otherwise npm falls back to NODE_AUTH_TOKEN, the NPM_TOKEN
+      # secret. The first publish of each package needs that secret; delete it
+      # when you add the trusted publishers, right before the next release (a
+      # new trusted publisher that has not published within 2 days expires).
+      # See CONTRIBUTING.md, Publishing to npm.
+      #
+      # Both publish steps skip a version that is already on npm. If the job
+      # fails after the main package was published (e.g. the lint plugin has
+      # no trusted publisher yet), fix the cause and re-run the failed job: it
+      # then publishes only what is still missing, instead of failing on the
+      # main package's existing version and never reaching the plugin.
       - name: Publish to npm
-        run: npm publish --provenance --access public
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
+            echo "::notice::$name@$version is already on npm, not publishing it again."
+          else
+            npm publish --provenance --access public
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # The lint plugin is a package of its own: bpmnlint loads
+      # "plugin:myext/recommended" only from an installed package named
+      # bpmnlint-plugin-myext, never from a folder inside the main package.
+      # Release Please bumps its version together with the root package
+      # ("extra-files" in release-please-config.json), so both are published
+      # with the same version from the same release.
+      - name: Publish the lint plugin to npm
+        run: |
+          name=$(node -p "require('./$PLUGIN_DIR/package.json').name")
+          version=$(node -p "require('./$PLUGIN_DIR/package.json').version")
+          if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
+            echo "::notice::$name@$version is already on npm, not publishing it again."
+          else
+            npm publish --workspace "$PLUGIN_DIR" --provenance --access public
+          fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  # Without the opt-in, say why the release did not reach npm.
+  publish-disabled:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' && vars.NPM_PUBLISH != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report that npm publishing is off
+        env:
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+        run: >-
+          echo "::notice title=Not published to npm::$TAG_NAME was released on
+          GitHub only, because the repository variable NPM_PUBLISH is not
+          'true'. See CONTRIBUTING.md, Publishing to npm."

@@ -4,7 +4,8 @@ module.exports = {
   configs: {
     recommended: {
       rules: {
-        'annotation-requires-category': 'error'
+        'annotation-requires-category': 'error',
+        'no-unrecognized-extension-elements': 'error'
       }
     }
   }

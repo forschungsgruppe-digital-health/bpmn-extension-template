@@ -4,33 +4,57 @@
   "description": "Template for a custom BPMN 2.0 / bpmn.io extension with automated conformance checks.",
   "type": "module",
   "license": "MIT",
+  "author": "Forschungsgruppe Digital Health",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/forschungsgruppe-digital-health/bpmn-extension-template.git"
+  },
+  "homepage": "https://github.com/forschungsgruppe-digital-health/bpmn-extension-template#readme",
+  "bugs": {
+    "url": "https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues"
+  },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "workspaces": [
     "extension/lint/bpmnlint-plugin-myext",
     "demo"
   ],
+  "main": "./extension/src/index.js",
+  "exports": {
+    ".": "./extension/src/index.js",
+    "./properties-panel": "./extension/src/properties-panel.js",
+    "./moddle": "./extension/model/myExtension.json",
+    "./xsd": "./extension/model/myExtension.xsd",
+    "./package.json": "./package.json"
+  },
   "files": [
-    "extension"
+    "extension",
+    "!extension/**/test"
   ],
   "scripts": {
-    "lint:valid": "bpmnlint \"examples/valid/**/*.bpmn\"",
-    "lint:invalid": "bpmnlint \"examples/invalid/**/*.bpmn\"",
+    "lint:valid": "node tools/lint.mjs examples/valid",
+    "lint:invalid": "node tools/lint.mjs examples/invalid",
+    "lint:invalid:expect-fail": "node tools/lint-expect-fail.mjs",
     "roundtrip": "node tools/moddle-roundtrip.mjs",
     "xsd": "bash tools/validate-xsd.sh",
     "xsd:gen": "node tools/moddle-to-xsd.mjs",
-    "xsd:gen:check": "node tools/moddle-to-xsd.mjs --check",
+    "xsd:gen:check": "node tools/moddle-to-xsd.mjs --check --strict",
     "xsd:ext": "node tools/validate-xsd-ext.mjs",
     "conventions": "node tools/check-package-conventions.mjs",
-    "validate": "npm run lint:valid && npm run roundtrip && npm run xsd && npm run conventions",
+    "versions": "node tools/check-versions.mjs",
+    "test:tools": "node --test \"tools/test/**/*.test.mjs\"",
+    "test:lint": "node --test \"extension/lint/**/test/**/*.test.mjs\"",
+    "src:syntax": "node tools/check-src-syntax.mjs",
+    "package:smoke": "node tools/package-smoke.mjs",
+    "validate": "npm run lint:valid && npm run lint:invalid:expect-fail && npm run roundtrip && npm run xsd && npm run xsd:gen:check && npm run xsd:ext && npm run conventions && npm run versions && npm run test:tools && npm run test:lint && npm run src:syntax && npm run demo:build && npm run package:smoke",
     "demo": "npm --prefix demo run dev",
     "demo:build": "npm --prefix demo run build"
   },
   "peerDependencies": {
     "bpmn-js": ">=17",
     "diagram-js": ">=14",
-    "@bpmn-io/properties-panel": ">=3",
+    "@bpmn-io/properties-panel": ">=3.2",
     "bpmn-js-properties-panel": ">=5"
   },
   "peerDependenciesMeta": {
@@ -38,7 +62,11 @@
     "bpmn-js-properties-panel": { "optional": true }
   },
   "devDependencies": {
+    "@bpmn-io/properties-panel": "^3.24.1",
+    "bpmn-js": "^18.0.0",
+    "bpmn-js-properties-panel": "^5.30.0",
     "bpmn-moddle": "^10.4.0",
-    "bpmnlint": "^11.0.0"
+    "bpmnlint": "^12.2.0",
+    "diagram-js": "^15.1.0"
   }
 }

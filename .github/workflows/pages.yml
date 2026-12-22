@@ -4,17 +4,24 @@ name: deploy-demo
 # Enable once under Settings -> Pages -> Source: "GitHub Actions".
 # Independent of validate.yml and release-please.yml — a demo deploy is not a
 # package gate and is not coupled to releases.
+#
+# Until Pages is enabled, pushes to main skip both jobs instead of failing, so
+# a repository generated from this template does not start with a red run.
+# After enabling Pages, deploy once by hand (Actions -> deploy-demo -> Run
+# workflow) or push to main. Re-running a skipped run does not help: a re-run
+# reuses the original event, which still says Pages was off.
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# Least-privilege token scopes required by actions/deploy-pages.
+# Least privilege: every job gets a read-only token by default. Only the deploy
+# job, which runs no third-party code from the dependency tree, is granted the
+# scopes actions/deploy-pages needs (see the job below). The build job runs
+# npm ci and vite build and never holds pages/id-token write.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Never run two Pages deploys at once; let an in-progress run finish.
 concurrency:
@@ -23,34 +30,65 @@ concurrency:
 
 jobs:
   build:
+    # Push: run only where Pages is enabled (`has_pages` in the event's
+    # repository data). A manual run always proceeds, so where Pages is still
+    # off it fails in configure-pages with a message saying so, instead of
+    # skipping without a word. deploy needs build, so it is skipped with it.
+    if: github.event.repository.has_pages || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # Job-level permissions replace the workflow-level block for this job.
+    permissions:
+      contents: read   # check out the repository
+      pages: read      # actions/configure-pages reads the Pages site settings
     steps:
-      - uses: actions/checkout@v7
+      # Reads the Pages site's URL before anything else runs, so a repository
+      # without Pages fails here, before the install and build.
+      - id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '22'
+          # No step pushes with git, so do not leave the token on disk where
+          # later steps (e.g. dependency install scripts) could read it.
+          persist-credentials: false
 
+      # The Node version in .nvmrc (CONTRIBUTING.md, Node.js versions).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          # npm's download cache (~/.npm), keyed on the hash of
+          # package-lock.json; npm checks every package it takes from there
+          # against the lockfile's integrity hash.
+          cache: npm
+
+      # Exactly the committed package-lock.json, the tree the gate checked
+      # (CONTRIBUTING.md, Lockfile).
       - name: Install dependencies (workspaces incl. demo)
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Build demo
-        # Project Pages serve from https://<owner>.github.io/<repo>/, so assets
-        # must be requested from that sub-path.
+        # Assets must be requested from the path the site is served from:
+        # /<repo>/ for a project site, / for a <owner>.github.io repository or a
+        # custom domain. configure-pages reports it without a trailing slash
+        # ("/<repo>" or ""), and Vite's `base` needs one.
         run: npm --prefix demo run build
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}/
 
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: demo/dist
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # Job-level permissions replace the workflow-level block for this job.
+    permissions:
+      pages: write      # create the Pages deployment
+      id-token: write   # OIDC token that proves where the deployment comes from
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

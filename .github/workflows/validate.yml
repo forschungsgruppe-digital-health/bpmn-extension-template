@@ -2,48 +2,126 @@ name: validate
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
+  # release-please.yml calls this workflow as its `verify` job, so the commit
+  # that gets published passes the same gate as every PR. Called this way, it
+  # receives no repository secrets (only the caller's read-only GITHUB_TOKEN),
+  # and its checks are named `verify / validate`, `verify / gate (Node 22)`
+  # and so on.
+  workflow_call:
+
+# Least privilege: the gate only reads the repository. Declared explicitly so
+# repos generated from this template stay read-only even when their owner's
+# default workflow permissions are read/write.
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older, now outdated run.
+# Pushes to main/dev get a group of their own (the run id), so they never
+# cancel or replace each other and every commit there keeps its own result.
+# When release-please.yml calls this workflow, the github context is the
+# caller's (a push), so the call gets a run-id group too: it never waits on or
+# cancels another run, and it never shares the caller's `release-please` group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  validate:
+  # The gate, once per Node.js major the package supports: 22, the major of
+  # the `engines` floor (>=22.12), and 24, the version in .nvmrc that the dev
+  # container, pages.yml and the publish job run on. setup-node installs the
+  # newest release of each. Node 22 reaches end-of-life on 2027-04-30; then
+  # drop it here and raise `engines` (CONTRIBUTING.md, Node.js versions). The
+  # list cannot read .nvmrc, so `npm run test:tools` checks that it holds the
+  # .nvmrc version and the `engines` floor.
+  #
+  # Never name these jobs `validate`: the ruleset on main requires a check of
+  # that name, and only the `validate` job below may report it.
+  gate:
+    name: gate (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    strategy:
+      # Let every Node version finish, so a failure shows whether it is
+      # specific to one of them.
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '22'
+          # No step pushes with git, so do not leave the token on disk where
+          # later steps (e.g. dependency install scripts) could read it.
+          persist-credentials: false
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          # Restores and saves npm's download cache (~/.npm), keyed on the
+          # hash of package-lock.json. npm checks every package it takes from
+          # there against the lockfile's integrity hash; node_modules itself
+          # is never cached.
+          cache: npm
+
+      # Installs exactly the committed package-lock.json (CONTRIBUTING.md,
+      # Lockfile): the tree every run and every contributor gets. npm ci fails
+      # if package.json and the lockfile disagree, and never rewrites the
+      # lockfile. npm audit (last step) reads that same lockfile, so it audits
+      # exactly the tree the gate runs against.
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        id: install
+        run: npm ci --no-audit --no-fund
 
       - name: Install xmllint
         run: sudo apt-get update && sudo apt-get install -y libxml2-utils
 
-      - name: Lint valid examples (must pass)
-        run: npm run lint:valid
+      # The full gate lives in package.json ("validate") so the local run and CI
+      # cannot drift apart: positive lint, negative lint (each fixture, linted
+      # on its own, rejected by exactly the rule its directory names),
+      # round-trip, XSD core, extension-XSD drift guard, XSD core +
+      # extension, package conventions, the version check (one
+      # release version in every file that carries it), tool smoke tests (they
+      # also require every action in .github/workflows/ to be pinned to a full
+      # commit SHA, and .nvmrc, the matrix above, the `engines` floor and the
+      # dev container image to agree on the Node versions), lint rule tests, a
+      # syntax check of extension/src/, the demo build, and the package smoke
+      # test. The demo build bundles the editor modules (extension/src/) from
+      # source against the real bpmn-js / properties-panel stack, so a broken
+      # import or a removed export fails here instead of in consumers' builds.
+      # The package smoke test packs the package, installs the tarball into a
+      # scratch consumer and bundles its "exports" entry points, then installs
+      # the packed lint plugin and lints the examples with it (the npm ci
+      # above leaves every package it needs in the npm cache).
+      - name: Full gate (npm run validate)
+        run: npm run validate
 
-      - name: Lint invalid examples (negative test, must fail)
+      # Known vulnerabilities in the installed tree (root, lint plugin, demo):
+      # fails on any advisory rated high or critical. It is not part of
+      # `npm run validate` because its result depends on the advisory database
+      # on the day of the run, not on the change. It runs even when the gate
+      # failed, so one run reports both; it needs only the install.
+      - name: Audit dependencies (npm audit)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm audit --audit-level=high
+
+  # The required status check (`validate`; `verify / validate` when
+  # release-please.yml calls this workflow). It passes only if the gate passed
+  # on every Node version. `always()` makes it run and fail when a gate job
+  # failed or was cancelled: a skipped job reports success, also as a required
+  # check, so this job must never be skipped.
+  validate:
+    needs: gate
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    # Checks out nothing and calls no API: it only reads the gate's result.
+    permissions: {}
+    steps:
+      - name: Require the gate to pass on every Node version
+        env:
+          RESULT: ${{ needs.gate.result }}
         run: |
-          if npm run lint:invalid; then
-            echo "::error::invalid examples unexpectedly passed lint — a rule is not firing"
+          if [ "$RESULT" != 'success' ]; then
+            echo "::error title=Gate did not pass::The gate did not pass on every Node version (result: $RESULT). See the gate (Node ...) jobs of this run."
             exit 1
-          else
-            echo "invalid examples correctly rejected"
           fi
-
-      - name: Moddle round-trip
-        run: npm run roundtrip
-
-      - name: XSD core conformance
-        run: npm run xsd
-
-      - name: Extension XSD up to date (drift guard)
-        run: npm run xsd:gen:check
-
-      - name: XSD extension conformance (BPMN core + extension)
-        run: npm run xsd:ext
-
-      - name: Package conventions
-        run: npm run conventions
+          echo "The gate passed on every Node version."

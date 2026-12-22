@@ -10,12 +10,22 @@ import {
   BpmnPropertiesProviderModule
 } from 'bpmn-js-properties-panel';
 
-// The extension under test — wired exactly as a real consumer would:
-//   - moddleExtensions: the descriptor (read/write the custom data)
-//   - additionalModules: the optional editor module (the properties-panel group)
-// Both come straight from the repo, so the demo exercises the real artifacts.
-import myExtModule from '../../extension/src/index.js';
-import myExtModdle from '../../extension/model/myExtension.json';
+// The extension under test, wired the way a consumer wires the package:
+//   - moddleExtensions: the descriptors (read/write the custom data)
+//   - additionalModules: the optional properties-panel module, which pulls in
+//     the extension's core module (extension/src/index.js) itself
+// The demo imports the sources by relative path so edits reload instantly. A
+// consumer imports the same files through the package's "exports" map:
+//   '../../extension/src/properties-panel.js' -> '<package>/properties-panel'
+//   the descriptor (see below)                -> '<package>/moddle'
+// (see "Consuming the extension" in the root README; `npm run package:smoke`
+// installs the packed package and bundles those imports).
+//
+// `virtual:moddle-extensions` (vite.config.js) is the { prefix: descriptor }
+// map that .bpmnlintrc registers under "moddleExtensions", the single list
+// bpmnlint and every check read, so no descriptor path or prefix is named here.
+import myExtPropertiesPanelModule from '../../extension/src/properties-panel.js';
+import moddleExtensions from 'virtual:moddle-extensions';
 import diagramXML from '../../examples/valid/minimal-valid.bpmn?raw';
 
 const modeler = new BpmnModeler({
@@ -24,20 +34,63 @@ const modeler = new BpmnModeler({
   additionalModules: [
     BpmnPropertiesPanelModule,
     BpmnPropertiesProviderModule,
-    myExtModule
+    myExtPropertiesPanelModule
   ],
-  moddleExtensions: {
-    myext: myExtModdle
-  }
+  moddleExtensions
 });
+
+// Toolbar status (#status). Import warnings and import/export errors are shown
+// there as well as logged to the console, so a diagram that lost extension data
+// on import (e.g. `unparsable content <myext:annotaton> detected`) or an export
+// that failed is visible without opening the dev tools.
+const statusEl = document.querySelector('#status');
+
+// Status of the last import. A successful download shows it again (clearing an
+// earlier export error), so import warnings stay visible until the next import.
+let importStatus = { kind: statusEl.dataset.kind, text: statusEl.textContent };
+
+// bpmn-js types warnings as strings, but passes plain objects with a `message`
+// (moddle's `{ message, error }`, the importer's `{ message, context }`);
+// import and export errors are Error objects.
+const messageOf = (problem) => (problem && problem.message) || String(problem);
+// moddle messages put line/column details on further lines: the toolbar shows
+// the first line, the tooltip the full text.
+const firstLine = (text) => text.split('\n')[0].trim();
+
+function showStatus({ kind, text, details = text }) {
+  statusEl.dataset.kind = kind;
+  statusEl.textContent = text;
+  statusEl.title = details;
+}
+
+function errorStatus(action, err) {
+  const message = messageOf(err);
+  return { kind: 'error', text: `${action} failed: ${firstLine(message)}`, details: message };
+}
 
 async function openDiagram(xml) {
   try {
-    await modeler.importXML(xml);
+    const { warnings } = await modeler.importXML(xml);
     modeler.get('canvas').zoom('fit-viewport');
+    if (warnings.length) {
+      console.warn(`imported diagram with ${warnings.length} warning(s)`, warnings);
+      const messages = warnings.map(messageOf);
+      importStatus = {
+        kind: 'warning',
+        text: `Imported with ${warnings.length} warning(s): ${firstLine(messages[0])}`,
+        details: messages.join('\n\n')
+      };
+    } else {
+      importStatus = { kind: 'ok', text: 'Imported, no warnings' };
+    }
   } catch (err) {
     console.error('failed to import diagram', err);
+    if (err.warnings?.length) {
+      console.warn(`import failed after ${err.warnings.length} warning(s)`, err.warnings);
+    }
+    importStatus = errorStatus('Import', err);
   }
+  showStatus(importStatus);
 }
 
 document.querySelector('#load-example').addEventListener('click', () => {
@@ -53,8 +106,10 @@ document.querySelector('#download').addEventListener('click', async () => {
     link.download = 'diagram.bpmn';
     link.click();
     URL.revokeObjectURL(link.href);
+    showStatus(importStatus);
   } catch (err) {
     console.error('failed to export diagram', err);
+    showStatus(errorStatus('Export', err));
   }
 });
 
