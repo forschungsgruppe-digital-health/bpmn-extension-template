@@ -167,7 +167,7 @@ Key descriptor conventions:
 ├── SECURITY.md                # how to report vulnerabilities, supported versions
 ├── .bpmnlintrc                # lint config: recommended + your plugin + moddle ext
 ├── .npmrc                     # engine-strict=true: npm install refuses Node < 22.12
-├── .nvmrc                     # Node.js major for CI and the dev container (24)
+├── .nvmrc                     # Node.js major for the dev container, Pages build, npm publish (24)
 ├── package.json               # entry points (exports), validation scripts, conventions
 ├── release-please-config.json # SemVer release automation (release-please-action v5)
 ├── .release-please-manifest.json
@@ -222,7 +222,7 @@ Key descriptor conventions:
 └── .github/
     ├── dependabot.yml          # weekly npm + Actions update PRs against dev
     └── workflows/              # every action pinned to a commit SHA
-        ├── validate.yml        # `npm run validate` + `npm audit` on push / PR (and for releases)
+        ├── validate.yml        # `npm run validate` + `npm audit` on Node 22 + 24, push / PR (and for releases)
         ├── pr-title.yml        # the PR title (= squash commit) is a Conventional Commit
         ├── pages.yml           # builds demo/ → GitHub Pages
         └── release-please.yml  # full gate → SemVer release PR + npm publish on merge (opt-in)

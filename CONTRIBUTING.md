@@ -318,10 +318,13 @@ The plan:
    24.
 2. Then one PR drops `'22'` from the matrix and raises `engines.node` to
    `>=24`, and updates the Node version stated in `.npmrc`, `README.md`, this
-   file and `AGENTS.md`. Consumers still on Node 22 can no longer install the
-   package, so this is a breaking change: mark it with `!` in the PR title
-   (e.g. `feat!: require Node.js 24`) and describe it in a
-   `BREAKING CHANGE:` footer. Below `1.0.0` it releases a minor version, from
+   file and `AGENTS.md`. The published package then declares Node 22
+   unsupported: npm warns consumers on Node 22 (`EBADENGINE`), and an install
+   with `engine-strict` refuses the package (this repository's `.npmrc` is not
+   published, so it does not decide that for them). That is a breaking
+   change: mark it with `!` in the PR title (e.g.
+   `feat!: require Node.js 24`) and describe it in a `BREAKING CHANGE:`
+   footer. Below `1.0.0` it releases a minor version, from
    `1.0.0` on a major (see
    [Commit messages](#commit-messages--conventional-commits)).
 3. To run on a newer major (Node 26 is Active LTS since 2026-10-28), change
