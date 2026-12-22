@@ -7,7 +7,10 @@ the properties panel, and download the resulting XML to see your custom data.
 This is a **private, non-published** workspace (it is not in the npm package's
 `files`). It exists to demonstrate and manually test the extension; the
 deterministic checks in the repo root (`npm run validate`) remain the source of
-truth for pass/fail.
+truth for pass/fail. One of them is this app's production build
+(`npm run demo:build`): it is the only check that bundles the published
+`extension/src/` module against the real bpmn-js stack, so a build failure here
+fails the gate.
 
 ## What it wires up
 

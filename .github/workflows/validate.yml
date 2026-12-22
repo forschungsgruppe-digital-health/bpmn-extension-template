@@ -24,6 +24,10 @@ jobs:
       # The full gate lives in package.json ("validate") so the local run and CI
       # cannot drift apart: positive lint, negative lint (asserted to fail for
       # the right reason), round-trip, XSD core, extension-XSD drift guard,
-      # XSD core + extension, package conventions, tool smoke tests.
+      # XSD core + extension, package conventions, tool smoke tests, a syntax
+      # check of extension/src/, and the demo build. The demo build is the only
+      # step that bundles the published editor module (extension/src/) against
+      # the real bpmn-js / properties-panel stack, so a broken import or a
+      # removed export fails here instead of in consumers' builds.
       - name: Full gate (npm run validate)
         run: npm run validate

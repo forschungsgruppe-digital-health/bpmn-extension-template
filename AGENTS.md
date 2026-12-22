@@ -12,7 +12,7 @@ checks. Node 22.12+, ES modules.
 - `examples/valid/` and `examples/invalid/` — abstract diagrams used as positive and negative validation fixtures.
 - `tools/` — deterministic checkers; their exit code is the source of truth for pass/fail.
 - `skills/` — agent skills that orchestrate the checkers.
-- `demo/` — private (non-published) bpmn-js modeler playground for trying the extension by hand; an npm workspace. NOT a pass/fail gate.
+- `demo/` — private (non-published) bpmn-js modeler playground for trying the extension by hand; an npm workspace. Using it is NOT a pass/fail gate, but its production build (`npm run demo:build`) is part of `npm run validate`: it is the only check that bundles `extension/src/` against bpmn-js.
 - `.devcontainer/` + `.github/workflows/pages.yml` — reproducible dev/Codespaces env and the GitHub Pages deploy for `demo/`.
 
 ## Always do
@@ -48,3 +48,4 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - Extension XSD (structure-only, part of the full check): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
 - Conventions: `npm run conventions`
 - Tool smoke tests: `npm run test:tools`
+- Editor module (`extension/src/`): syntax `npm run src:syntax`, bundle via the demo `npm run demo:build`

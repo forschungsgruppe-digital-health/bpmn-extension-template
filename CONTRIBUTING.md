@@ -26,8 +26,8 @@ npm run demo       # optional: interactive modeler playground at http://localhos
 
 `npm run validate` chains every check CI enforces, in this order: positive lint,
 negative lint, round-trip, XSD core, extension-XSD drift guard, XSD core +
-extension, conventions, and the tool smoke tests. It stops at the first failure.
-Individual checks:
+extension, conventions, the tool smoke tests, the `extension/src/` syntax check,
+and the demo build. It stops at the first failure. Individual checks:
 
 | Command | Purpose |
 |---------|---------|
@@ -41,6 +41,8 @@ Individual checks:
 | `npm run xsd:ext` | examples validate against BPMN core + the extension XSD |
 | `npm run conventions` | `package.json` follows bpmn.io naming rules |
 | `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`) |
+| `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
+| `npm run demo:build` | the demo bundles `extension/src/` against the real bpmn-js / properties-panel stack, so broken imports and removed exports fail |
 | `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
 
 For every lint rule you add, add a positive fixture in `examples/valid/` **and**

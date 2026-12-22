@@ -183,6 +183,7 @@ Key descriptor conventions:
 │   ├── validate-xsd-ext.mjs    # validate examples vs BPMN core + extension XSD
 │   ├── lint-expect-fail.mjs    # negative lint: examples/invalid/ must be rejected
 │   ├── check-package-conventions.mjs
+│   ├── check-src-syntax.mjs    # node --check over every script in extension/src/
 │   └── test/                   # smoke tests for the tools (npm run test:tools)
 ├── skills/                     # agent skills (vendor-neutral)
 │   ├── bpmn-conformance/
@@ -242,6 +243,9 @@ The demo (`npm run demo`) needs only Node; xmllint and bash are for the checks.
    broken one in `examples/invalid/` for every rule you add.
 7. **Run the full check:** `npm run validate` — the same gate CI runs.
 8. *(Optional)* add bpmn-js modules under `extension/src/` for editor behaviour.
+   `npm run validate` syntax-checks every script there and bundles the module
+   through the demo build, which only reaches what `extension/src/index.js`
+   imports. Wire new modules into `index.js` so the build covers them.
 
 ---
 
@@ -269,9 +273,13 @@ Three surfaces, one `demo/` build:
 | **GitHub Pages** | `.github/workflows/pages.yml` builds `demo/` and publishes a static site; enable **Settings → Pages → Source: GitHub Actions** | a permanent public "try it" link |
 
 The playground is a **private, non-published** workspace (excluded from the npm
-package) and is **not** a pass/fail gate — the deterministic checks remain the
-source of truth. Its bundle is public when deployed, so keep only
-abstract/synthetic diagrams in `examples/`.
+package). Trying it by hand is **not** a pass/fail gate — the deterministic
+checks remain the source of truth. Its production build, however, is part of
+the gate: `npm run validate` runs `npm run demo:build`, because bundling the
+demo is the only check that compiles the published `extension/src/` module
+against the real bpmn-js stack.
+Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
+`examples/`.
 
 ---
 
@@ -287,6 +295,8 @@ abstract/synthetic diagrams in `examples/`.
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules. |
 | Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths. |
+| Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
+| Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
 
 `npm run validate` runs every stage above in this order and stops at the first
 failure. CI runs the same script, so a green local `validate` predicts a green
@@ -323,7 +333,9 @@ reliable and independent of any particular agent or model.
   installs deps and `xmllint`, then runs `npm run validate` — the positive lint,
   the negative lint (asserting failure), the round-trip, the XSD core check, the
   extension-XSD drift guard (`xsd:gen:check`) and dual conformance (`xsd:ext`),
-  the conventions check, and the tool smoke tests (`test:tools`).
+  the conventions check, the tool smoke tests (`test:tools`), the
+  `extension/src/` syntax check (`src:syntax`) and the demo build
+  (`demo:build`).
 - **`pages.yml`** builds the `demo/` playground (`vite build`) and deploys it to
   GitHub Pages on every push to `main`. Enable it once under
   **Settings → Pages → Source: GitHub Actions**; it is independent of the

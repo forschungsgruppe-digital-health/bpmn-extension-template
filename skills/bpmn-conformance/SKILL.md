@@ -8,7 +8,7 @@ description: Validate a .bpmn file or a custom BPMN extension for BPMN 2.0 confo
 Run the deterministic checks in order and report results per stage. The
 pass/fail decision comes from the tools, never from your own reading.
 
-`npm run validate` runs all eight stages below in this order and stops at the
+`npm run validate` runs all ten stages below in this order and stops at the
 first failure; it is the same gate CI runs. Run a single stage on its own to
 narrow down or report a failure.
 
@@ -20,6 +20,11 @@ narrow down or report a failure.
 6. `npm run xsd:ext` — validates the examples against the BPMN core XSD **and** the extension XSD generated from the moddle descriptor, so structural errors in the custom data are caught too. Still structure-only; semantics stay in steps 1 and 2.
 7. `npm run conventions` — `package.json` follows the bpmn.io naming and publishing conventions.
 8. `npm run test:tools` — smoke tests for the checkers in `tools/` themselves (e.g. the XSD generator CLI entry point).
+9. `npm run src:syntax` — `node --check` over every script in `extension/src/`, the published bpmn-js editor module, including files nothing imports. Syntax only.
+10. `npm run demo:build` — bundles `extension/src/` with the demo against the real bpmn-js and properties-panel packages, so a wrong import or a removed export fails. It does not run the module, so a removed service method or a runtime error still passes.
+
+Steps 9 and 10 cover the editor module only. They say nothing about whether a
+diagram or the extension data conforms.
 
 ## Scope boundary — state this in every report
 The plain XSD step (4) checks the BPMN core only. Data under
