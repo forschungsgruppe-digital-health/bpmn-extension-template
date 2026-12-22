@@ -391,9 +391,11 @@ CI run. Run a single stage on its own to narrow down a failure.
 > drift guard and `xsd:ext` are part of `npm run validate`. The XSD is
 > **generated from the descriptor** — the single source of truth — and a
 > built-in self-check fails loudly if the `lax` wildcard ever skips your schema.
-> Its primitive types admit only values bpmn-moddle reads as written: a
+> Its `Boolean` and `Real` types are narrower than the XSD built-ins: a
 > `Boolean` is `true` or `false` (`xsd:boolean` would also admit `1` and `0`,
-> which moddle reads as `false`), and a `Real` excludes `INF`/`-INF`.
+> which moddle reads as `false`), and a `Real` excludes `INF`/`-INF` (read as
+> `NaN`). An out-of-range `Real` such as `1e400`, which moddle reads as
+> `Infinity`, still passes the XSD; the round-trip rejects it.
 > It still only covers **structure**; required attributes and cross-element
 > rules stay in the lint plugin. See [`docs/concepts.md`](docs/concepts.md).
 

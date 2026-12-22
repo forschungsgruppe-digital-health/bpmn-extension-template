@@ -67,7 +67,8 @@ const XSD_NS = 'http://www.w3.org/2001/XMLSchema';
 //     xsd:boolean, and its pattern facet sees the value only after whitespace
 //     collapsing, so the restriction is of xsd:string (whitespace preserved).
 //   - Real: xsd:double also admits "INF" and "-INF", which parseFloat reads as
-//     NaN.
+//     NaN. An out-of-range value such as "1e400" still passes (parseFloat
+//     reads it as Infinity); only tools/moddle-roundtrip.mjs rejects it.
 //   - Integer: every xsd:int reads as itself, so the built-in stays.
 const PRIMITIVES = {
   String: 'xsd:string',
