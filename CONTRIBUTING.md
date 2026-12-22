@@ -24,7 +24,7 @@ extension-XSD check run on their own (and in CI). Individual checks:
 | `npm run xsd` | BPMN core validates against `BPMN20.xsd` |
 | `npm run xsd:gen` / `xsd:ext` | (optional) generate the extension XSD; validate examples against BPMN core + that XSD |
 | `npm run conventions` | `package.json` follows bpmn.io naming rules |
-| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/*.test.mjs`, `node --test`) |
+| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`) |
 | `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
 
 For every lint rule you add, add a positive fixture in `examples/valid/` **and**
