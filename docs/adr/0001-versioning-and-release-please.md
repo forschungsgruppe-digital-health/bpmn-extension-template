@@ -45,6 +45,10 @@ the XSD, applied automatically by Release Please — and we leave the namespace
 - A reader of any artifact sees the same version; CI's drift guard fails loudly
   if the XSD and descriptor ever disagree, so a misconfigured updater cannot ship
   a silent inconsistency.
+- The release path is gated: `release-please.yml` runs the full gate
+  (`validate.yml`, drift guard included) on the commit pushed to `main` before
+  Release Please may tag it and before `npm publish`, so a failing check stops
+  the release instead of reporting after it.
 - The namespace stays stable across ordinary releases — diagrams keep parsing.
 - Cost: the descriptor carries a `version` field that moddle ignores, and the XSD
   carries a version comment. Both verified harmless (round-trip is clean).

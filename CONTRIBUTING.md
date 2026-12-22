@@ -123,12 +123,23 @@ Release-As: 1.0.0
 ## How a release happens
 
 1. You merge Conventional Commits into `main`.
-2. Release Please opens (and keeps updating) a **release PR** that bumps the
+2. On every push to `main`, `release-please.yml` first runs its `verify` job:
+   it calls `validate.yml`, so the pushed commit must pass the full
+   `npm run validate` gate (check `verify / validate`). Release Please runs
+   only after that.
+3. Release Please opens (and keeps updating) a **release PR** that bumps the
    version in `package.json` and `.release-please-manifest.json` and writes the
    `CHANGELOG.md`.
-3. When you merge that release PR, Release Please tags the commit and creates a
-   GitHub Release.
-4. The same workflow then publishes to npm (gated on `release_created`).
+4. When you merge that release PR, the gate runs again on the merge commit;
+   only if it passes does Release Please tag the commit and create a GitHub
+   Release.
+5. The same workflow then publishes to npm. The `publish` job needs both
+   `verify` and `release-please`, and runs only when a release was created
+   (`release_created`).
+
+If `verify` fails, nothing is tagged or published. Re-run the workflow if the
+failure was flaky; otherwise fix the problem in a normal PR. Release Please
+creates the pending release on the next push to `main` that passes the gate.
 
 > Publishing runs inside `release-please.yml`, not on a tag trigger: a tag
 > pushed by `GITHUB_TOKEN` does not start a second workflow, so a tag-triggered
@@ -137,3 +148,30 @@ Release-As: 1.0.0
 
 Never hand-edit the version in `package.json` or the manifest — let Release
 Please own it.
+
+### CI on release PRs (optional `RELEASE_PLEASE_TOKEN`)
+
+By default Release Please opens the release PR with `GITHUB_TOKEN`. Events
+made with `GITHUB_TOKEN` start no workflow, so `validate.yml` never runs on the
+release PR and its `validate` check never reports. This repository's ruleset
+on `main` requires that check, so it blocks the merge; until a token is set, an
+admin merges the release PR through the ruleset's admin bypass. The release
+itself is still gated: `verify` runs on the merge commit before anything is
+tagged or published.
+
+To get the `validate` check on release PRs, give Release Please its own token:
+
+- **Fine-grained personal access token:** limit it to this repository, give it
+  an expiry, and grant only *Contents*, *Pull requests* and *Issues* (labels)
+  read and write. Save it as the repository secret `RELEASE_PLEASE_TOKEN`. The
+  workflow uses it instead of `GITHUB_TOKEN` as soon as it exists. The job's
+  `permissions:` block does not limit a PAT, so the token's own scopes are the
+  limit.
+- **GitHub App** (no personal token, short-lived): install an app with the same
+  permissions on the repository and store its private key as a secret. In the
+  `release-please` job, add a step before Release Please that mints an
+  installation token (for example with `actions/create-github-app-token`), and
+  pass that step's output as `token`.
+
+Only the `release-please` job receives this token; `verify` and `publish` never
+see it.
