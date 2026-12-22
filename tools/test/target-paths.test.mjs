@@ -173,6 +173,29 @@ describe('paths that name no diagram', () => {
     }
   });
 
+  test('an empty path fails every check instead of checking the current directory', () => {
+    for (const [name, run] of Object.entries(checks)) {
+      const r = run(['']);
+      assert.equal(r.code, 1, `${name} should fail:\n${r.out}`);
+      assert.ok(r.out.includes('an empty path ("") names no file.'), `${name}:\n${r.out}`);
+      noExamples(name, r);
+    }
+  });
+
+  test('outside Windows, a file whose name has a "\\" fails every check instead of another file being checked', { skip: process.platform === 'win32' }, () => {
+    // Read as "back/slash.bpmn", the path would name the clean diagram next
+    // to it, and every check would pass without reading the broken one.
+    write('backslash/back/slash.bpmn', validFixture);
+    write('backslash/back\\slash.bpmn', userProcess);
+    // not write()'s return value, which turns "\" into "/"
+    const file = join(scratch, 'backslash', 'back\\slash.bpmn');
+    for (const [name, run] of Object.entries(checks)) {
+      const r = run([file]);
+      assert.equal(r.code, 1, `${name} should fail:\n${r.out}`);
+      assert.ok(r.out.includes(`${file} contains glob syntax`), `${name}:\n${r.out}`);
+    }
+  });
+
   test('an argument that looks like an option is a usage error', () => {
     for (const [name, run] of Object.entries(checks)) {
       const r = run(['--help']);

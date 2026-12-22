@@ -25,8 +25,9 @@
 // as arguments, e.g. `npm run roundtrip -- diagrams/order.bpmn`, so that a
 // diagram outside examples/ can be checked. A directory stands for the
 // diagrams under it, by the rule above; a file for itself, whatever its name.
-// A path that does not exist, a directory that holds no diagram and a path
-// with glob syntax are errors, never an empty or different list.
+// A path that does not exist (the empty path included), a directory that
+// holds no diagram and a path with glob syntax are errors, never an empty or
+// different list.
 //
 // CLI (used by tools/validate-xsd.sh):
 //   node tools/lib/diagrams.mjs --print0 <dir>...
@@ -37,7 +38,7 @@
 // prints the diagrams that resolveDiagrams finds for the paths, the same way,
 // and exits 1 with a message on any error it reports (so never prints nothing).
 import { readdirSync, realpathSync, statSync } from 'node:fs';
-import { join, posix, resolve } from 'node:path';
+import { join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** A file name that the discovery rule takes for a diagram. */
@@ -49,6 +50,13 @@ const GLOB_SYNTAX = /[*[\]{}\\]|[@?!+]\(|\([^)]*\||(?:^|\/)!/;
 
 /** Thrown when a directory cannot be searched or a diagram's path is unusable. */
 export class DiagramsError extends Error {}
+
+// A path as given, with "/" as the separator. Only on Windows is "\" a
+// separator; elsewhere it is part of a file name, which bpmnlint would read as
+// a glob escape, so it is kept for the glob syntax check to reject. Turning it
+// into "/" there would name another file, or none: bpmnlint then lints nothing
+// and exits 0.
+const slashes = (path) => (sep === '\\' ? path.split('\\').join('/') : path);
 
 const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -107,7 +115,7 @@ export function findDiagrams(dir, { cwd = process.cwd() } = {}) {
   };
   walk(start, '');
 
-  const base = dir.split('\\').join('/');
+  const base = slashes(dir);
   const paths = found.sort(byCodeUnit).map((rel) => posix.join(base, rel));
   const unusable = paths.filter((p) => GLOB_SYNTAX.test(p));
   if (unusable.length) {
@@ -131,9 +139,10 @@ export function findDiagrams(dir, { cwd = process.cwd() } = {}) {
  * @param {string[]} paths files or directories, relative to `cwd` or absolute
  * @param {{ cwd?: string }} [options]
  * @returns {string[]} never empty
- * @throws {DiagramsError} listing every path that does not exist, is neither
- *   a file nor a directory, is a directory without a diagram (or one that
- *   findDiagrams rejects), or is a file whose path contains glob syntax; or
+ * @throws {DiagramsError} listing every path that is empty, does not exist, is
+ *   neither a file nor a directory, is a directory without a diagram (or one
+ *   that findDiagrams rejects), or is a file whose path contains glob syntax
+ *   (on Windows, "\" is a separator; elsewhere it counts as glob syntax); or
  *   if `paths` is empty
  */
 export function resolveDiagrams(paths, { cwd = process.cwd() } = {}) {
@@ -142,7 +151,13 @@ export function resolveDiagrams(paths, { cwd = process.cwd() } = {}) {
   const found = [];
   const seen = new Set();
   for (const given of paths) {
-    const path = given.split('\\').join('/');
+    // resolve() would read "" as `cwd` and check every diagram under it, e.g.
+    // for an unset variable in `npm run roundtrip -- "$FILE"`.
+    if (given === '') {
+      problems.push('an empty path ("") names no file.');
+      continue;
+    }
+    const path = slashes(given);
     // a directory as given, without trailing slashes, for messages
     const shown = path.replace(/(.)\/+$/, '$1');
     let stat;

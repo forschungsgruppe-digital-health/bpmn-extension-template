@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DiagramsError, findDiagrams, resolveDiagrams } from '../lib/diagrams.mjs';
 
@@ -161,6 +161,19 @@ describe('resolveDiagrams', () => {
 
   test('no path at all is an error', () => {
     rejects([], /no file or directory given/);
+  });
+
+  test('an empty path is an error, not the current directory', () => {
+    tree('empty-arg', ['a.bpmn']);
+    rejects(['empty-arg/a.bpmn', ''], /^an empty path \(""\) names no file\.$/);
+  });
+
+  test('outside Windows, a "\\" in a path is kept and rejected as glob syntax, not read as "/"', { skip: sep === '\\' }, () => {
+    // "back\slash.bpmn" is one file here; read as "back/slash.bpmn" it would
+    // name another file, or none, and bpmnlint would lint nothing and pass.
+    tree('backslash', ['back\\slash.bpmn', 'dir\\name/a.bpmn', 'back/slash.bpmn']);
+    rejects(['backslash/back\\slash.bpmn'], /backslash\/back\\slash\.bpmn contains glob syntax/);
+    rejects(['backslash/dir\\name'], /backslash\/dir\\name\/a\.bpmn/);
   });
 
   test('a file whose path has glob syntax is an error, as in a directory', () => {
