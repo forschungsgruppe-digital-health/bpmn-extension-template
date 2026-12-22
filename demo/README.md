@@ -46,6 +46,12 @@ Or from here: `npm run dev` / `npm run build` / `npm run preview`.
   and auto-starts this server on a forwarded port (zero local setup). The preview
   opens on port 5173 once `npm install` finishes; on a cold first boot it may be
   briefly unavailable while dependencies install.
+  [`.devcontainer/start-demo.sh`](../.devcontainer/start-demo.sh) runs on every
+  attach and skips the start if the port already answers. The server binds the
+  container's loopback only (`--host 127.0.0.1 --strictPort`); port forwarding
+  tunnels to loopback, so binding all interfaces (bare `--host` / `0.0.0.0`)
+  is not needed. If the preview stays empty, check `/tmp/vite-demo.log` in the
+  container.
 - **GitHub Pages** — `.github/workflows/pages.yml` builds this app
   (`vite build`) and publishes it as a static site. Enable it under
   **Settings → Pages → Source: GitHub Actions**.
