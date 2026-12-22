@@ -273,7 +273,8 @@ after `npm install`, the cache holds every package it installs.
    through the demo build, which only reaches what `extension/src/index.js`
    imports. Wire new modules into `index.js` so the build covers them.
 9. **Turn on the security settings** and adapt `SECURITY.md`, see
-   [Repository security settings](#repository-security-settings).
+   [Repository security settings](#repository-security-settings). Best do it
+   right after step 1, so push protection is on before you push anything.
 
 ### Repository security settings
 

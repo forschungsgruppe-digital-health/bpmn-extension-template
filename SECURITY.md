@@ -12,7 +12,8 @@ lines get no backports.
 
 A fix ships in the next release from `main`, made by the normal Release Please
 workflow. That is a patch release of the newest minor line, or the next minor
-if unreleased features are already queued. To receive fixes, upgrade to the
+if unreleased features or breaking changes are already queued (see the release
+rules in [`CONTRIBUTING.md`](CONTRIBUTING.md)). To receive fixes, upgrade to the
 latest release. This policy will be revised when `1.0.0` is released.
 
 ## Scope
@@ -38,7 +39,7 @@ Out of scope:
 ## Reporting a vulnerability
 
 Do **not** open a public issue, pull request or discussion for a suspected
-vulnerability.
+vulnerability that is not public yet.
 
 Report it privately through GitHub's private vulnerability reporting: open the
 repository's **Security** tab and click **Report a vulnerability**, or go
@@ -53,6 +54,11 @@ Please include:
 
 If you cannot use private vulnerability reporting, open a public issue that
 asks for a private contact. Do not put any details of the vulnerability in it.
+
+A dependency with an already published advisory (for example a version range
+that still admits a vulnerable release) is public knowledge: a normal issue or
+pull request is fine for it. Dependabot security updates open such pull
+requests in the open anyway.
 
 ## What to expect
 
