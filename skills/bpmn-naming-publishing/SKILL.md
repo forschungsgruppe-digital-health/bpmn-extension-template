@@ -13,6 +13,12 @@ Run `npm run conventions`, then confirm:
   lists the same package, both ranges are identical. The peer table in
   `README.md` (*Versioning & publishing*) matches both files.
 - `license` is set and `type` is `module` (ship ES modules).
+- `repository.url` in the root `package.json` names the repository the
+  release runs in (`git+https://github.com/<owner>/<repo>.git`; in a repo
+  created from this template, your own), and `homepage` and `bugs` point
+  there too. npm provenance rejects a publish (E422) without a matching URL.
+  `npm run conventions` fails only if the URL is missing; whether it names the
+  right repository is checked by the `publish` job, for both packages.
 - `exports` in `package.json` lists every public import path (`.`,
   `./properties-panel`, `./moddle`, `./xsd`, `./package.json`), and
   `npm run package:smoke` passes. It installs the packed tarball as a consumer
@@ -45,8 +51,22 @@ Run `npm run conventions`, then confirm:
   Please PR is merged — **not** on a tag push (a tag pushed by `GITHUB_TOKEN`
   starts no second workflow). It publishes the main package and then the lint
   plugin (`npm publish --workspace extension/lint/bpmnlint-plugin-myext`), both
-  with the release version. An `NPM_TOKEN` repository secret with publish
-  rights for both packages must be set.
+  with the release version.
+- Publishing is opt-in: the `publish` job runs only if the repository variable
+  `NPM_PUBLISH` is `true`. The template and fresh copies leave it unset, so
+  they never publish the placeholder names. Recommend turning it on only once
+  the package names, both `repository` fields and `LICENSE` no longer carry
+  the template's values.
+- Authentication is npm trusted publishing (OIDC): the job upgrades npm to
+  11.5.1 or later if needed and keeps `id-token: write`, and each package on
+  npmjs.com lists `release-please.yml` of this repository as its trusted
+  publisher. A package that is not on npm yet cannot have a trusted
+  publisher, so its first publish needs the `NPM_TOKEN` repository secret (a
+  granular token with a short expiry); after that, the secret should be
+  deleted and tokens disallowed on the package. The steps are in
+  `CONTRIBUTING.md`, *Publishing to npm*. Before it publishes anything, the
+  job checks both `repository.url` values and, without `NPM_TOKEN`, that both
+  packages are already on npm.
 - Both the tag and the publish wait for the `verify` job, which runs the full
   `npm run validate` gate (via `validate.yml`) on the commit pushed to `main`;
   `publish` packs exactly that commit. Keep `publish` listing `verify` in its

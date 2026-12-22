@@ -44,7 +44,7 @@ stops at the first failure. Individual checks:
 | `npm run xsd:gen` | regenerate `extension/model/*.xsd` from the descriptor; commit the result |
 | `npm run xsd:gen:check` | the committed extension XSD is up to date and compiles, and the generator raised no warning (drift guard, `--strict`) |
 | `npm run xsd:ext` | examples validate against BPMN core + the extension XSD |
-| `npm run conventions` | `package.json` follows bpmn.io naming rules |
+| `npm run conventions` | `package.json` follows bpmn.io naming rules and has the `repository.url` npm provenance needs |
 | `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`) |
 | `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
 | `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
@@ -169,15 +169,19 @@ Release-As: 1.0.0
 4. When you merge that release PR, the gate runs again on the merge commit;
    only if it passes does Release Please tag the commit and create a GitHub
    Release.
-5. The same workflow then publishes to npm. The `publish` job needs both
-   `verify` and `release-please`, and runs only when a release was created
-   (`release_created`). It publishes the main package, then the lint plugin
-   from its workspace
+5. If publishing is turned on (repository variable `NPM_PUBLISH`, see
+   [Publishing to npm](#publishing-to-npm)), the same workflow then publishes
+   to npm. The `publish` job needs both `verify` and `release-please`, and
+   runs only when a release was created (`release_created`). It first checks
+   that both packages can be published, then publishes the main package and
+   the lint plugin from its workspace
    (`npm publish --workspace extension/lint/bpmnlint-plugin-myext`), both with
    the version of the release. Each publish step skips a version that is
    already on npm, so if `publish` fails after the main package went out (for
-   example because `NPM_TOKEN` may not publish the plugin), fix the cause and
+   example because the plugin has no trusted publisher yet), fix the cause and
    re-run the failed job: it publishes only the package that is missing.
+   With publishing off, the release exists on GitHub only, and the
+   `publish-disabled` job says so in a notice.
 
 If `verify` fails, that run tags and publishes nothing. If the failure was
 transient, re-run the failed jobs of that run: the gate checks the same commit
@@ -194,13 +198,68 @@ reports this as a warning. Nothing that failed the gate reaches npm.
 
 > Publishing runs inside `release-please.yml`, not on a tag trigger: a tag
 > pushed by `GITHUB_TOKEN` does not start a second workflow, so a tag-triggered
-> publish would never fire. Add an `NPM_TOKEN` repository secret, with publish
-> rights for both packages, to enable the publish steps.
+> publish would never fire.
 
 Never hand-edit any of these versions or `CHANGELOG.md`; let Release Please
 own them. `npm run xsd:gen` copies the descriptor's `version` into the XSD, so
 regenerating the XSD keeps its line in step. If you add a file that carries the
 release version, list it under `extra-files` and in the list above.
+
+### Publishing to npm
+
+Publishing is **off** until you turn it on: the `publish` job runs only if the
+repository variable `NPM_PUBLISH` is `true`. This template sets no such
+variable, and a repo created from it starts without one, so neither publishes
+the placeholder names (`bpmn-js-my-extension`, `bpmnlint-plugin-myext`); their
+releases exist on GitHub only.
+
+The job authenticates with
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers): npm trades
+the workflow's OIDC token (`id-token: write`) for a short-lived token that can
+publish only that one package, so no long-lived npm token has to stay in the
+repository. Trusted publishing needs npm 11.5.1 or later; Node 22 bundles npm
+10, so the job upgrades npm within major version 11 from the npm registry.
+npm can only add a trusted publisher to a package that is already on npm, so
+the **first** publish of each package uses a token. If no trusted publisher
+matches, npm falls back to the token in the `NPM_TOKEN` secret.
+
+Set it up once per repository:
+
+1. **Point the package metadata at your repository.** In the root
+   `package.json`, set `repository.url`
+   (`git+https://github.com/<owner>/<repo>.git`), `homepage` and `bugs`; in
+   `extension/lint/bpmnlint-plugin-myext/package.json`, set `repository.url`
+   and keep its `directory`. npm provenance rejects a publish (E422) whose
+   `repository.url` does not name the repository the workflow runs in, and
+   compares case-sensitively. `npm run conventions` fails if the root
+   `repository.url` is missing. Before it publishes anything, the `publish`
+   job checks both URLs against the repository it runs in.
+2. **Add a token for the first publish.** On npmjs.com, create a granular
+   access token with read and write access that may publish new packages,
+   with a short expiry. If your account requires two-factor authentication
+   for publishing, the token must be allowed to bypass it. Save it as the
+   repository secret `NPM_TOKEN` (*Settings → Secrets and variables →
+   Actions*). Skip this step if both packages are already on npm and list
+   this workflow as their trusted publisher (step 4).
+3. **Turn publishing on.** Set the repository variable `NPM_PUBLISH` to
+   `true` (same settings page, *Variables* tab). The next merged release PR
+   publishes both packages, with the token and with provenance. Without
+   `NPM_TOKEN`, the job stops before publishing anything if one of the
+   packages is not on npm yet.
+4. **After the first publish, switch to trusted publishing.** On npmjs.com,
+   open the *Settings* of **each** package and add a trusted publisher:
+   *GitHub Actions*, your user or organization, the repository name, the
+   workflow file `release-please.yml`, and no environment. Then delete the
+   `NPM_TOKEN` secret, revoke the token on npmjs.com, and under *Publishing
+   access* of each package choose *Require two-factor authentication and
+   disallow tokens*. Every later release publishes through OIDC, and trusted
+   publishing creates the provenance attestation as well.
+
+npm matches the workflow file name: if you rename `release-please.yml`,
+update the trusted publisher of both packages. Keep `id-token: write` on the
+`publish` job; trusted publishing and provenance both need it. Each package
+you add to the release needs its own first publish and trusted publisher. To
+stop publishing, set `NPM_PUBLISH` to anything other than `true` or delete it.
 
 ### CI on release PRs (optional `RELEASE_PLEASE_TOKEN`)
 

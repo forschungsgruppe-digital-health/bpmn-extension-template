@@ -59,9 +59,11 @@ Use [Conventional Commits](https://www.conventionalcommits.org/). Below
 `<type>!:`, `BREAKING CHANGE:` footer) → minor. From `1.0.0` on: `fix:`/`perf:`
 → patch, `feat:` → minor, breaking → major. `docs:`, `chore:`, `refactor:`,
 `test:`, `ci:`, `build:` and `style:` alone produce no release. Release Please
-turns these into a release PR and publishes on merge, but only after the full
-gate (`validate.yml`, called as the `verify` job) passes on that commit. See
-`CONTRIBUTING.md`.
+turns these into a release PR and tags the release on merge, but only after the
+full gate (`validate.yml`, called as the `verify` job) passes on that commit.
+Publishing to npm is opt-in (repository variable `NPM_PUBLISH`) and uses npm
+trusted publishing; never turn it on, or add or change `NPM_TOKEN`, without an
+explicit request. See `CONTRIBUTING.md` (*Publishing to npm*).
 
 ## Commands
 Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so `npm install` refuses older Node), `xmllint` on `PATH` for `xsd` and `xsd:ext`, and `bash` for `xsd` (`tools/validate-xsd.sh`). The dev container provides all three.

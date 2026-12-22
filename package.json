@@ -5,6 +5,14 @@
   "type": "module",
   "license": "MIT",
   "author": "Forschungsgruppe Digital Health",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/forschungsgruppe-digital-health/bpmn-extension-template.git"
+  },
+  "homepage": "https://github.com/forschungsgruppe-digital-health/bpmn-extension-template#readme",
+  "bugs": {
+    "url": "https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues"
+  },
   "engines": {
     "node": ">=22.12"
   },

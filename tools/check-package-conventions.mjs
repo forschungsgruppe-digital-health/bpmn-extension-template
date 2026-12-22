@@ -17,6 +17,16 @@ if (!pkg.license) {
   errors.push('missing "license" field');
 }
 
+// npm provenance compares "repository.url" with the repository the publish
+// workflow runs in and rejects the publish (E422) if it is missing.
+const repoUrl = pkg.repository?.url;
+if (typeof repoUrl !== 'string' || !repoUrl.trim()) {
+  errors.push(
+    'missing "repository.url" (npm provenance rejects the publish without it); set '
+    + '"repository": { "type": "git", "url": "git+https://github.com/<owner>/<repo>.git" }'
+  );
+}
+
 if (pkg.type !== 'module') {
   errors.push('"type" should be "module" (extensions ship ES modules)');
 }

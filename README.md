@@ -218,7 +218,7 @@ Key descriptor conventions:
 └── .github/workflows/
     ├── validate.yml            # runs `npm run validate` on push / PR (and for releases)
     ├── pages.yml               # builds demo/ → GitHub Pages
-    └── release-please.yml      # full gate → SemVer release PR + npm publish on merge
+    └── release-please.yml      # full gate → SemVer release PR + npm publish on merge (opt-in)
 ```
 
 ---
@@ -257,9 +257,10 @@ after `npm install`, the cache holds every package it installs.
    `MyExtension` → your name, and rename
    `extension/lint/bpmnlint-plugin-myext/` accordingly, together with the
    paths that name it: the `workspaces` entry in `package.json`, `extra-files`
-   in `release-please-config.json`, the lint-plugin publish step in
+   in `release-please-config.json`, `PLUGIN_DIR` in the `publish` job of
    `.github/workflows/release-please.yml`, and `name` and
-   `repository.directory` in the plugin's own `package.json`. Point the
+   `repository.directory` in the plugin's own `package.json`. Point
+   `repository.url`, `homepage` and `bugs` in the root `package.json` and the
    plugin's `repository.url` at your own repository (npm provenance rejects a
    URL other than the repository the release runs in) and update the link at
    the end of the plugin's `README.md`. Set a stable, owned `uri` in the
@@ -296,6 +297,14 @@ after `npm install`, the cache holds every package it installs.
 9. **Turn on the security settings** and adapt `SECURITY.md`, see
    [Repository security settings](#repository-security-settings). Best do it
    right after step 1, so push protection is on before you push anything.
+10. *(Optional)* **Publish to npm.** Publishing is off until you set the
+    repository variable `NPM_PUBLISH` to `true`; until then releases exist on
+    GitHub only, so a fresh copy never publishes the placeholder names. The
+    first publish of each package uses an `NPM_TOKEN` secret; after that,
+    register `release-please.yml` as the package's trusted publisher on
+    npmjs.com (npm trusted publishing, OIDC), delete the secret and disallow
+    tokens on the package. Follow
+    [Publishing to npm](CONTRIBUTING.md#publishing-to-npm) step by step.
 
 ### Repository security settings
 
@@ -386,8 +395,8 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. |
 | XSD drift guard | `npm run xsd:gen:check` | The committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from the descriptor, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. |
-| Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), and the round-trip fails on lossy or changed extension data. |
+| Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules and sets `repository.url`, which npm provenance requires. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, and the conventions check fails on a missing `repository.url`. |
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
@@ -451,7 +460,11 @@ reliable and independent of any particular agent or model.
   (`npm publish --workspace extension/lint/bpmnlint-plugin-myext`). A run whose
   gate fails tags and publishes nothing; for what then happens to a pending
   release, see [How a release happens](CONTRIBUTING.md#how-a-release-happens).
-  Add an `NPM_TOKEN` secret first, with publish rights for both packages.
+  Publishing is opt-in (repository variable `NPM_PUBLISH`); without it the
+  `publish-disabled` job only reports that the release was not published. It
+  authenticates with npm trusted publishing (OIDC, npm >= 11.5.1), after a
+  first publish of each package with an `NPM_TOKEN` secret; see
+  [Publishing to npm](CONTRIBUTING.md#publishing-to-npm).
 - **Release PRs and CI:** with the default `GITHUB_TOKEN`, Release Please's PR
   starts no workflow, so it never gets the `validate` check. Where `main`
   requires that check (as this repository's ruleset does), an admin merges the
@@ -464,11 +477,13 @@ locked down even when their default workflow permissions are read/write. Every
 workflow sets `permissions: contents: read` at the top, and only the jobs that
 need more declare it: `deploy` in `pages.yml` (`pages: write`,
 `id-token: write`), `release-please` (`contents: write`,
-`pull-requests: write`) and `publish` (`id-token: write`, for provenance).
+`pull-requests: write`) and `publish` (`id-token: write`, for trusted
+publishing and provenance).
 Every `actions/checkout` step sets `persist-credentials: false`, since no job
 pushes with git. Keep both rules when you add jobs or steps. Secrets stay
-where they are used: the `verify` call passes none to `validate.yml`, and the
-optional `RELEASE_PLEASE_TOKEN` reaches only the `release-please` job.
+where they are used: the `verify` call passes none to `validate.yml`, the
+optional `RELEASE_PLEASE_TOKEN` reaches only the `release-please` job, and the
+optional `NPM_TOKEN` only the publish steps.
 
 ---
 
@@ -493,7 +508,8 @@ under *Commit messages* in [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
 The flow: merge Conventional Commits → Release Please opens a release PR
 (bumping `package.json` + manifest, writing `CHANGELOG.md`) → merge it → the
-full gate passes on the merge commit → the release is tagged and published.
+full gate passes on the merge commit → the release is tagged, and published
+to npm if you [turned publishing on](CONTRIBUTING.md#publishing-to-npm).
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the commit convention and the
 rationale behind in-workflow publishing.
 
@@ -508,12 +524,12 @@ change `NAMESPACE_URI` in the lint plugin's `lib/namespace.js` with it. Diagrams
 still written in the old namespace are then not recognised by the new
 descriptor, and `myext/no-unrecognized-extension-elements` reports them.
 
-The release publishes **two** npm packages with that version: the main package
-(`bpmn-js-my-extension`) and the lint plugin (`bpmnlint-plugin-myext`, from its
-workspace). The plugin has to be a package of its own: bpmnlint loads
-`plugin:myext/...` only from an installed package named
-`bpmnlint-plugin-myext`. The main package ships the rule files too, but a
-`.bpmnlintrc` cannot reference them there.
+With publishing turned on, the release publishes **two** npm packages with
+that version: the main package (`bpmn-js-my-extension`) and the lint plugin
+(`bpmnlint-plugin-myext`, from its workspace). The plugin has to be a package
+of its own: bpmnlint loads `plugin:myext/...` only from an installed package
+named `bpmnlint-plugin-myext`. The main package ships the rule files too, but
+a `.bpmnlintrc` cannot reference them there.
 
 Follow bpmn.io naming conventions so the ecosystem can discover your package
 (enforced by `npm run conventions`):
@@ -550,6 +566,10 @@ Follow bpmn.io naming conventions so the ecosystem can discover your package
 - Declare every public import path in the `exports` map of `package.json`
   (checked by `npm run package:smoke`, not by `conventions`).
 - Ship **ES modules** (`"type": "module"`), set a `license`.
+- Set `repository.url` to the repository the release runs in, plus `homepage`
+  and `bugs`. npm provenance rejects a publish without a matching
+  `repository.url` (E422); `npm run conventions` fails if it is missing, and
+  the `publish` job compares it with the repository before publishing.
 
 Each peer is also a root `devDependency`, with the same range
 `demo/package.json` uses where the demo lists it. npm then installs one copy that both
