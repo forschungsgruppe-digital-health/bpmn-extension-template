@@ -8,7 +8,7 @@ description: Validate a .bpmn file or a custom BPMN extension for BPMN 2.0 confo
 Run the deterministic checks in order and report results per stage. The
 pass/fail decision comes from the tools, never from your own reading.
 
-`npm run validate` runs all twelve stages below in this order and stops at the
+`npm run validate` runs all thirteen stages below in this order and stops at the
 first failure; it is the same gate CI runs. Run a single stage on its own to
 narrow down or report a failure.
 
@@ -19,15 +19,16 @@ narrow down or report a failure.
 5. `npm run xsd:gen:check` — drift guard: the committed extension XSD must match what `npm run xsd:gen` generates from the moddle descriptor and must compile, and the generator must not warn (it runs with `--strict`). A `STRICT` result means the descriptor uses a feature the generator cannot express; `INVALID` means the generated schema does not compile.
 6. `npm run xsd:ext` — validates the examples against the BPMN core XSD **and** the extension XSD generated from the moddle descriptor, so structural errors in the custom data are caught too. It also fails on any element or attribute in the extension namespace that the XSD does not declare, which `lax` would skip. Its self-checks fail, with xmllint's message, when the schemas do not compile or the extension XSD is not applied. A `WARNING: self-check SKIPPED` line means the XSD declares nothing a canary can break, so it is not proven that xmllint applies it: say so in the report. Still structure-only; semantics stay in steps 1 and 2.
 7. `npm run conventions` — `package.json` follows the bpmn.io naming and publishing conventions.
-8. `npm run test:tools` — smoke tests for the checkers in `tools/` themselves (e.g. the XSD generator CLI entry point, that the round-trip fails on lossy or changed data, and that `xsd:ext` rejects undeclared extension names).
-9. `npm run test:lint` — RuleTester tests for the lint plugin's rules (`extension/lint/bpmnlint-plugin-myext/test/rules/`). Each case asserts the exact reports for one small diagram, so this is where individual rules and their edge cases are verified; step 2 only proves that the fixture set is rejected.
-10. `npm run src:syntax` — `node --check` over every script in `extension/src/`, the published bpmn-js editor module, including files nothing imports. Syntax only.
-11. `npm run demo:build` — bundles `extension/src/` with the demo against the real bpmn-js and properties-panel packages, so a wrong import or a removed export fails. It does not run the module, so a removed service method or a runtime error still passes.
-12. `npm run package:smoke` — the published packages work for a consumer: packs the main package, installs the tarball outside the repo with only the required peers, resolves every `exports` entry, and bundles the main entry with Vite (then `./properties-panel` with the optional peers). Then packs the lint plugin, installs it with the main package and bpmnlint, and lints the examples with the consumer `.bpmnlintrc`; the reports must equal the repo's own lint run. For the editor modules it checks resolution and bundling, not runtime behaviour. Needs the npm registry or a warm npm cache.
+8. `npm run versions` — the release version is the same in `.release-please-manifest.json`, the root and lint-plugin `package.json`, the descriptor's `version` and the XSD line marked `x-release-please-version`. A difference means Release Please missed a file or a version was edited by hand; report the file and never fix the value yourself. Step 5 does not cover this: it only compares the XSD with the descriptor.
+9. `npm run test:tools` — smoke tests for the checkers in `tools/` themselves (e.g. the XSD generator CLI entry point, that the round-trip fails on lossy or changed data, and that `xsd:ext` rejects undeclared extension names).
+10. `npm run test:lint` — RuleTester tests for the lint plugin's rules (`extension/lint/bpmnlint-plugin-myext/test/rules/`). Each case asserts the exact reports for one small diagram, so this is where individual rules and their edge cases are verified; step 2 only proves that the fixture set is rejected.
+11. `npm run src:syntax` — `node --check` over every script in `extension/src/`, the published bpmn-js editor module, including files nothing imports. Syntax only.
+12. `npm run demo:build` — bundles `extension/src/` with the demo against the real bpmn-js and properties-panel packages, so a wrong import or a removed export fails. It does not run the module, so a removed service method or a runtime error still passes.
+13. `npm run package:smoke` — the published packages work for a consumer: packs the main package, installs the tarball outside the repo with only the required peers, resolves every `exports` entry, and bundles the main entry with Vite (then `./properties-panel` with the optional peers). Then packs the lint plugin, installs it with the main package and bpmnlint, and lints the examples with the consumer `.bpmnlintrc`; the reports must equal the repo's own lint run. For the editor modules it checks resolution and bundling, not runtime behaviour. Needs the npm registry or a warm npm cache.
 
-Steps 10 to 12 cover the editor modules and the packages' entry points only.
+Steps 11 to 13 cover the editor modules and the packages' entry points only.
 They say nothing about whether a diagram or the extension data conforms (step
-12 lints the same examples as steps 1 and 2, only from the installed packages).
+13 lints the same examples as steps 1 and 2, only from the installed packages).
 
 ## Scope boundary — state this in every report
 The plain XSD step (4) checks the BPMN core only. Data under

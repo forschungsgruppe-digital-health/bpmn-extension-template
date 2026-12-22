@@ -132,9 +132,9 @@ Key descriptor conventions:
   element names.
 - `version` is the package release version (SemVer). Release Please updates it
   through `extra-files` in `release-please-config.json`, together with the root
-  `package.json`. Do not edit it by hand. It is not the data-format version:
-  that is the `/1.0` at the end of the `uri`, which you change only when you
-  break the format on purpose (see
+  `package.json`, and `npm run versions` fails if they differ. Do not edit it by
+  hand. It is not the data-format version: that is the `/1.0` at the end of the
+  `uri`, which you change only when you break the format on purpose (see
   [ADR-0001](docs/adr/0001-versioning-and-release-please.md)).
 - Types that hang off `extensionElements` use `"superClass": ["Element"]`.
 - XML attributes use `"isAttr": true`, repeatable children use
@@ -204,6 +204,7 @@ Key descriptor conventions:
 │   ├── validate-xsd-ext.mjs    # validate examples vs BPMN core + extension XSD
 │   ├── lint-expect-fail.mjs    # negative lint: examples/invalid/ must be rejected
 │   ├── check-package-conventions.mjs
+│   ├── check-versions.mjs      # the release version is the same in every file that carries it
 │   ├── check-src-syntax.mjs    # node --check over every script in extension/src/
 │   ├── package-smoke.mjs       # pack + install + import + bundle the package as a consumer
 │   └── test/                   # tests + fixtures for the tools (npm run test:tools)
@@ -400,7 +401,8 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | XSD drift guard | `npm run xsd:gen:check` | The committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from the descriptor, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. Also fails on any element or attribute in your namespace that the XSD does not declare (e.g. a misspelled `<myext:annotationn>`), which xmllint alone accepts. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules and sets `repository.url`, which npm provenance requires. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, and the conventions check fails on a missing `repository.url`. |
+| Version check | `npm run versions` | Every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Catches an updater that Release Please skipped, which the drift guard misses when the descriptor and XSD were both left behind. Read-only. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on a missing `repository.url`. |
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
@@ -453,9 +455,10 @@ reliable and independent of any particular agent or model.
   deps and `xmllint`, then runs `npm run validate` — the positive lint,
   the negative lint (asserting failure), the round-trip, the XSD core check, the
   extension-XSD drift guard (`xsd:gen:check`) and dual conformance (`xsd:ext`),
-  the conventions check, the tool smoke tests (`test:tools`), the lint rule
-  tests (`test:lint`), the `extension/src/` syntax check (`src:syntax`), the
-  demo build (`demo:build`), and the package smoke test (`package:smoke`).
+  the conventions check, the version check (`versions`), the tool smoke tests
+  (`test:tools`), the lint rule tests (`test:lint`), the `extension/src/` syntax
+  check (`src:syntax`), the demo build (`demo:build`), and the package smoke
+  test (`package:smoke`).
 - **`pages.yml`** builds the `demo/` playground (`vite build`) and deploys it to
   GitHub Pages on every push to `main`. Enable it once under
   **Settings → Pages → Source: GitHub Actions**; it is independent of the
@@ -526,9 +529,12 @@ rationale behind in-workflow publishing.
 One release bumps **all** of the extension's artifacts to the same version — via
 `extra-files` in `release-please-config.json` it updates the lint-plugin
 `package.json`, the moddle descriptor's `version`, and the generated XSD,
-alongside the root `package.json`. The namespace `uri` (`…/1.0`) is **not**
-bumped: it is the *data-format contract* version, changed by hand only when you
-intentionally break the format. See
+alongside the root `package.json`. `npm run versions`, part of the gate the
+release waits for, fails if any of them differs from
+`.release-please-manifest.json`, so an updater that Release Please skipped
+blocks the release instead of shipping mixed versions. The namespace `uri`
+(`…/1.0`) is **not** bumped: it is the *data-format contract* version, changed
+by hand only when you intentionally break the format. See
 [ADR-0001](docs/adr/0001-versioning-and-release-please.md). If you do change it,
 change `NAMESPACE_URI` in the lint plugin's `lib/namespace.js` with it. Diagrams
 still written in the old namespace are then not recognised by the new

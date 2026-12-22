@@ -49,8 +49,9 @@ jobs:
       # The full gate lives in package.json ("validate") so the local run and CI
       # cannot drift apart: positive lint, negative lint (asserted to fail for
       # the right reason), round-trip, XSD core, extension-XSD drift guard,
-      # XSD core + extension, package conventions, tool smoke tests, lint rule
-      # tests, a syntax check of extension/src/, the demo build, and the
+      # XSD core + extension, package conventions, the version check (one
+      # release version in every file that carries it), tool smoke tests, lint
+      # rule tests, a syntax check of extension/src/, the demo build, and the
       # package smoke test. The demo build bundles the editor modules
       # (extension/src/) from source against the real bpmn-js / properties-panel
       # stack, so a broken import or a removed export fails here instead of in

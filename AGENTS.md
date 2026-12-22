@@ -49,7 +49,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 ## Never do
 - Never report "XSD passed" as "extension valid" — the XSD does not cover `<extensionElements>`.
 - Never disable `myext/no-unrecognized-extension-elements` or drop `moddleExtensions` from `.bpmnlintrc` to make lint pass: without the descriptor the type-based rules see nothing.
-- Never hand-edit anything Release Please owns: `.release-please-manifest.json`, `CHANGELOG.md`, `version` in the root `package.json` and in `extension/lint/bpmnlint-plugin-myext/package.json`, the descriptor `version` in `extension/model/myExtension.json`, and the `x-release-please-version` line in `extension/model/myExtension.xsd` (`npm run xsd:gen` copies it from the descriptor). *How a release happens* in `CONTRIBUTING.md` lists them; the extension files are the `extra-files` in `release-please-config.json`. When another file starts carrying the release version, add it to both.
+- Never hand-edit anything Release Please owns: `.release-please-manifest.json`, `CHANGELOG.md`, `version` in the root `package.json` and in `extension/lint/bpmnlint-plugin-myext/package.json`, the descriptor `version` in `extension/model/myExtension.json`, and the `x-release-please-version` line in `extension/model/myExtension.xsd` (`npm run xsd:gen` copies it from the descriptor). *How a release happens* in `CONTRIBUTING.md` lists them; the extension files are the `extra-files` in `release-please-config.json`. When another file starts carrying the release version, add it to both and to the list in `tools/check-versions.mjs`. If `npm run versions` fails, report which file differs; never edit a version to make it pass.
 - Never publish manually or outside the release workflow without an explicit request.
 - Never put details of a not-yet-public vulnerability or a leaked secret in a public issue, PR or commit message; report it privately as `SECURITY.md` describes. Dependencies with an already published advisory can be handled in a normal issue or PR.
 
@@ -75,6 +75,7 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - XSD core: `npm run xsd`
 - Extension XSD (structure-only, part of the full check): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
 - Conventions: `npm run conventions`
+- Version check (read-only; every file that carries the release version agrees with `.release-please-manifest.json`): `npm run versions`
 - Tool smoke tests: `npm run test:tools`
 - Lint rule tests (bpmnlint RuleTester, one file per rule under `extension/lint/bpmnlint-plugin-myext/test/rules/`): `npm run test:lint`
 - Editor module (`extension/src/`): syntax `npm run src:syntax`, bundle via the demo `npm run demo:build`

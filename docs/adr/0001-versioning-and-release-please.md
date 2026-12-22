@@ -1,7 +1,7 @@
 # ADR-0001: One SemVer across all extension artifacts, namespace URI excluded
 
 - **Status:** accepted
-- **Date:** 2026-06-27
+- **Date:** 2026-06-27 (Consequences amended 2026-12-22: what is guaranteed, and by which check)
 - **Deciders:** maintainers
 
 ## Context
@@ -43,16 +43,46 @@ the XSD, applied automatically by Release Please — and we leave the namespace
 
 ## Consequences
 
-- A reader of any artifact sees the same version; CI's drift guard fails loudly
-  if the XSD and descriptor ever disagree, so a misconfigured updater cannot ship
-  a silent inconsistency.
-- The release path is gated: `release-please.yml` runs the full gate
-  (`validate.yml`, drift guard included) on the commit pushed to `main` before
-  Release Please may tag a release and before `npm publish`, and `publish`
-  packs exactly the commit the gate checked, so a failing check stops that
-  release run instead of reporting after it. A release PR whose merge commit
-  failed stays pending and is tagged at that merge commit by the next passing
-  run (see `CONTRIBUTING.md`).
+- One version across the artifacts is a property that two checks enforce, not
+  something Release Please guarantees by itself: it only logs an `extra-files`
+  path it cannot find and carries on, so a misconfigured updater leaves that
+  file at the old version without an error.
+  - The version check `npm run versions` (`tools/check-versions.mjs`) reads the
+    five places that carry the release version — `.release-please-manifest.json`,
+    `version` in the root and the lint-plugin `package.json`, the descriptor's
+    `version`, and the XSD line marked `x-release-please-version` — and fails
+    unless all of them equal the manifest. It only reads; it never repairs a
+    value. This is the check that catches any missed updater, including a
+    missed descriptor updater, which leaves the descriptor and the XSD in step
+    with each other but behind the package, and a missed lint-plugin updater,
+    after which the `publish` job would find the plugin's old version already
+    on npm and publish no new plugin.
+  - The drift guard `npm run xsd:gen:check` ties only the XSD to the
+    descriptor: the committed XSD, version line included, must equal what
+    `tools/moddle-to-xsd.mjs` generates from the descriptor. It reads no other
+    version, so on its own it does not catch a missed descriptor or
+    lint-plugin updater.
+- Both checks are part of `npm run validate`, so they run on every PR, on every
+  push to `main` and `dev`, and in the release path: `release-please.yml` runs
+  the full gate (`validate.yml`) on the commit pushed to `main` before Release
+  Please may tag a release and before `npm publish`, and `publish` packs
+  exactly the commit the gate checked. So a release run tags and publishes
+  only when the commit it checked carries one version in all five places, and
+  npm never gets the package or the lint plugin from a commit whose files
+  differ; a failing check stops that release run instead of reporting after
+  it.
+- What this does not guarantee: with the default `GITHUB_TOKEN`, the release
+  PR itself gets no CI, so a missed updater shows up only when the gate runs on
+  its merge commit on `main`, where it blocks the release until fixed (an
+  optional `RELEASE_PLEASE_TOKEN` moves the failure onto the release PR; see
+  `CONTRIBUTING.md`). The tag is not covered either: a release PR whose merge
+  commit failed stays pending, and the next passing run tags that merge
+  commit, whose files still differ, while `publish` packs the fixed commit
+  the gate checked (`CONTRIBUTING.md`, *How a release happens*; the `publish`
+  job warns about it). Only the five places above are compared: a file that
+  starts carrying the release version must be added to `extra-files` and to
+  the list in `tools/check-versions.mjs`. The namespace `uri` and the private
+  demo's `package.json` are not compared, by design.
 - The namespace stays stable across ordinary releases — diagrams keep parsing.
 - Cost: the descriptor carries a `version` field that moddle ignores, and the XSD
   carries a version comment. Both verified harmless (round-trip is clean).
@@ -61,8 +91,8 @@ the XSD, applied automatically by Release Please — and we leave the namespace
 
 - **An `xml` updater on a schema `version` attribute** — rejected: release-please
   attribute/namespace handling is less certain than the generic text updater, and
-  a silent miss would leave the XSD stale. The annotated comment + drift guard is
-  more robust.
+  a silent miss would leave the XSD stale. The annotated comment, checked by the
+  drift guard and the version check, is more robust.
 - **Separate Release Please components with the `linked-versions` plugin** —
   rejected as heavier (multiple changelogs/tags) than this template needs; one
   component with `extra-files` keeps a single version, changelog, and tag.
