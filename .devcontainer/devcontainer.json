@@ -9,8 +9,8 @@
 
   // Bring the modeler up automatically. Idempotent: start-demo.sh skips the
   // start if something already answers on 127.0.0.1:5173. The server binds
-  // loopback only (no --host); forwardPorts tunnels to the container's
-  // loopback, so the forwarded port works locally and in Codespaces.
+  // loopback only (--host 127.0.0.1, not 0.0.0.0); forwardPorts tunnels to the
+  // container's loopback, so the forwarded port works locally and in Codespaces.
   // Log: /tmp/vite-demo.log
   "postAttachCommand": "sh .devcontainer/start-demo.sh",
 
