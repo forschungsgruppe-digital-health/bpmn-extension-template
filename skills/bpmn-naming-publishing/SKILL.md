@@ -89,7 +89,11 @@ design.
   and `.github/workflows/pr-title.yml` checks them. When preparing a release,
   check that the titles of the commits merged into `main` since the last
   release carry the types that fit them: a breaking change needs a `!`, or it
-  releases the wrong bump.
+  releases the wrong bump. For a `dev` → `main` PR, Release Please reads the
+  commit override in its description instead (`CONTRIBUTING.md`, *Bringing
+  `dev` into `main`*): check that it lists every change since the previous
+  one, with the type that fits, and that the release PR's changelog shows
+  them.
 - Publishing runs inside `.github/workflows/release-please.yml` when the Release
   Please PR is merged — **not** on a tag push (a tag pushed by `GITHUB_TOKEN`
   starts no second workflow). It publishes the main package and then the lint
