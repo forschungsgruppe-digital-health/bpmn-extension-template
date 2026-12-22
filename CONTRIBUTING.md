@@ -4,6 +4,9 @@ Thanks for contributing. This project enforces conformance automatically, so
 most rules are checked for you — keep the pipeline green and follow the commit
 convention.
 
+Found a vulnerability or a leaked secret? Do not open an issue or pull request;
+report it privately as described in [`SECURITY.md`](SECURITY.md).
+
 ## Development setup
 
 Prerequisites (the [dev container](.devcontainer/devcontainer.json) provides

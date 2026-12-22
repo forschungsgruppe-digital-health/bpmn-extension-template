@@ -25,6 +25,11 @@ Run `npm run conventions`, then confirm:
   holder. Neither may still say `Forschungsgruppe Digital Health` (the
   template's holder). Leave `skills/architecture-review/LICENSE` (the vendored
   skill's upstream notice) as is.
+- In a repo created from this template, `SECURITY.md` sends reporters to your
+  own repository's private vulnerability reporting (or another private
+  contact), not to `forschungsgruppe-digital-health/bpmn-extension-template`,
+  and the repo's security settings are on (`README.md`, *Repository security
+  settings*).
 - Publishing runs inside `.github/workflows/release-please.yml` when the Release
   Please PR is merged — **not** on a tag push (a tag pushed by `GITHUB_TOKEN`
   starts no second workflow). An `NPM_TOKEN` repository secret must be set.
