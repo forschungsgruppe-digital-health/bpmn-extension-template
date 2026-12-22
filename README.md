@@ -258,7 +258,7 @@ abstract/synthetic diagrams in `examples/`.
 | Stage | Command | What it proves |
 |-------|---------|----------------|
 | Lint (positive) | `npm run lint:valid` | Valid diagrams satisfy `bpmnlint:recommended` + your rules. |
-| Lint (negative) | `npm run lint:invalid:expect-fail` | Broken diagrams in `examples/invalid/` **are** rejected, and at least one error comes from your plugin's rules. Fails if lint passes, if bpmnlint or a rule crashes, or if a fixture reports a parse error or import warning. (`npm run lint:invalid` is the raw lint run, which exits non-zero.) |
+| Lint (negative) | `npm run lint:invalid:expect-fail` | bpmnlint **rejects** the broken diagrams in `examples/invalid/`, with at least one error from your plugin's rules. Fails if lint passes, if bpmnlint or a rule crashes, or if a fixture reports a parse error or import warning. It checks the fixtures as a set, not which rule fires on which file. (`npm run lint:invalid` is the raw lint run, which exits non-zero.) |
 | Round-trip | `npm run roundtrip` | Custom extension data parses and serialises through `bpmn-moddle` without warnings or loss. |
 | XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. |
 | XSD drift guard | `npm run xsd:gen:check` | The committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from the descriptor. |

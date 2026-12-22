@@ -13,7 +13,7 @@ first failure; it is the same gate CI runs. Run a single stage on its own to
 narrow down or report a failure.
 
 1. `npm run lint:valid` — bpmnlint (`recommended` + plugin rules) over `examples/valid/`. Must pass.
-2. `npm run lint:invalid:expect-fail` — negative test over `examples/invalid/`. Passes only if bpmnlint rejects the fixtures with at least one error from a plugin rule. It fails if lint passes (a rule is broken, switched off or set to `warn`), if bpmnlint or a rule crashes, or if any fixture reports a parse error or import warning. `npm run lint:invalid` is the raw lint run behind it and exits non-zero.
+2. `npm run lint:invalid:expect-fail` — negative test over `examples/invalid/`. Passes only if bpmnlint rejects the fixtures with at least one error from a plugin rule. It fails if lint passes (a rule is broken, switched off or set to `warn`), if bpmnlint or a rule crashes, or if any fixture reports a parse error or import warning. It checks the fixtures as a set, not which rule fires on which fixture, so do not report every individual rule as verified from this step alone. `npm run lint:invalid` is the raw lint run behind it and exits non-zero.
 3. `npm run roundtrip` — moddle `fromXML`/`toXML` with the custom extension registered. Confirms extension data parses and serialises without warnings or loss.
 4. `npm run xsd` — validates the BPMN **core** against the official BPMN20.xsd.
 5. `npm run xsd:gen:check` — drift guard: the committed extension XSD must match what `npm run xsd:gen` generates from the moddle descriptor.
