@@ -5,43 +5,67 @@ description: Check npm packaging and naming conventions before publishing a bpmn
 
 # Naming & publishing conventions
 
-Run `npm run conventions` and `npm run versions`, then confirm:
+Run `npm run conventions` and `npm run versions`, then confirm the points
+below. `npm run conventions` checks both packages (the root `package.json` and
+every lint plugin under `extension/lint/`) against their manifest and the files
+`npm pack --dry-run` lists. Before a release, or before turning publishing
+on, also run `npm run conventions -- --publish`: the `publish` job runs it and
+stops on any template placeholder left. It fails on the template itself by
+design.
 
 - Package name starts with `bpmn-js-` (modules) or `bpmnlint-plugin-` (lint plugins); scoped names like `@org/bpmn-js-foo` are fine.
-- `bpmn-js` / `diagram-js` are declared as `peerDependencies`, not `dependencies`.
+- `bpmn-js` / `diagram-js` are declared as (non-optional) `peerDependencies`,
+  not `dependencies`. `npm run conventions` enforces this and also rejects
+  `bpmn-js`, `diagram-js` and both properties-panel packages in
+  `dependencies` or `optionalDependencies`.
 - Every peer also has a root `devDependencies` entry. Where `demo/package.json`
   lists the same package, both ranges are identical. The peer table in
   `README.md` (*Versioning & publishing*) matches both files.
-- `license` is set and `type` is `module` (ship ES modules).
+- `license` is set, each package directory has its `LICENSE` file, and `type`
+  is `module` (ship ES modules).
 - `repository.url` in the root `package.json` names the repository the
   release runs in (`git+https://github.com/<owner>/<repo>.git`; in a repo
   created from this template, your own), and `homepage` and `bugs` point
   there too. npm provenance rejects a publish (E422) without a matching URL.
-  `npm run conventions` fails only if the URL is missing; whether it names the
-  right repository is checked by the `publish` job, for both packages.
+  `npm run conventions` fails only if the URL is missing (in either package);
+  whether it names the right repository is checked by the `publish` job, for
+  both packages.
 - `exports` in `package.json` lists every public import path (`.`,
   `./properties-panel`, `./moddle`, `./xsd`, `./package.json`), and
-  `npm run package:smoke` passes. It installs the packed tarball as a consumer
-  and fails on an entry that does not resolve, is missing from the tarball, or
-  (for the main entry) imports an optional peer.
+  `npm run package:smoke` passes. `npm run conventions` fails if there is
+  neither `exports` nor `main`, `exports` has no `.` entry, or a target is
+  not in the tarball; the smoke test installs the packed tarball as a
+  consumer and fails on an entry that does not resolve, is missing from the
+  tarball, or (for the main entry) imports an optional peer.
 - `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` are optional
   peers, and only the `./properties-panel` entry point imports them.
+  `npm run conventions` fails if a shipped script imports a package that is
+  not declared: one of the bpmn.io UI packages that is no peer (an optional
+  or a required one), or any other package that is neither a dependency nor
+  a peer. Whether the main entry stays free of the optional peers is
+  `npm run package:smoke`'s check.
 - The lint plugin (`extension/lint/bpmnlint-plugin-myext/package.json`) is
-  published as its own package. `npm run conventions` does not read it, so
-  check by hand: the name starts with `bpmnlint-plugin-`, `license` is set,
-  there are no `dependencies` (its rules `require` only Node built-ins and the
-  plugin's own files), `bpmnlint` is a peer (`^11.5.0 || ^12.0.0`), `files`
-  lists `index.js`, `lib` and `rules`, `repository` has the URL of the
-  repository the release runs in (in a repo created from this template, your
-  own; npm provenance rejects any other) and the plugin's `directory`, and
-  there is no `exports` map. `npm run package:smoke`
-  must pass: it installs the packed plugin and lints the examples with it.
+  published as its own package. `npm run conventions` checks that the name
+  starts with `bpmnlint-plugin-`, `license` is set and the tarball has a
+  LICENSE, `repository.url` is set, there is no `exports` map, `bpmnlint` is
+  a peer and not a dependency, `main` is in the tarball, every package a
+  shipped file `require`s is declared and every relative `require` is in the
+  tarball. Check by hand: there are no `dependencies` (the template's choice:
+  its rules `require` only Node built-ins and the plugin's own files; the
+  check would accept a declared one), the `bpmnlint` peer range is
+  `^11.5.0 || ^12.0.0`, `files` lists `index.js`, `lib` and `rules`, and
+  `repository` has the URL of the repository the release runs in (in a repo
+  created from this template, your own; npm provenance rejects any other) and
+  the plugin's `directory`. `npm run package:smoke` must pass: it installs
+  the packed plugin and lints the examples with it.
 - In a repo created from this template, `LICENSE` and its copy
   `extension/lint/bpmnlint-plugin-myext/LICENSE` name your own copyright
   holder and year, and the `author` field in `package.json` names your own
   holder. None of them may still say `Forschungsgruppe Digital Health` (the
-  template's holder). Leave `skills/architecture-review/LICENSE` (the vendored
-  skill's upstream notice) as is.
+  template's holder); `npm run conventions -- --publish` catches `<year>` and
+  `<your name>` but not the template's holder, so check that by hand. Leave
+  `skills/architecture-review/LICENSE` (the vendored skill's upstream notice)
+  as is.
 - In a repo created from this template, `SECURITY.md` sends reporters to your
   own repository's private vulnerability reporting (or another private
   contact), not to `forschungsgruppe-digital-health/bpmn-extension-template`,
@@ -64,7 +88,9 @@ Run `npm run conventions` and `npm run versions`, then confirm:
   `NPM_PUBLISH` is `true`. The template and fresh copies leave it unset, so
   they never publish the placeholder names. Recommend turning it on only once
   the package names, both `repository` fields and `LICENSE` no longer carry
-  the template's values.
+  the template's values and `npm run conventions -- --publish` passes. That
+  check also rejects the descriptor's placeholder `prefix` (`myext`), `name`
+  (`MyExtension`) and an `example.com` namespace `uri`.
 - Authentication is npm trusted publishing (OIDC): the job upgrades npm to
   11.5.1 or later if needed and keeps `id-token: write`, and each package on
   npmjs.com lists `release-please.yml` of this repository as its trusted

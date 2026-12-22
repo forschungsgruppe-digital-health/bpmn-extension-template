@@ -119,8 +119,14 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Enforce naming & publishing conventions
-        run: npm run conventions
+      # The conventions check of the gate (both packages), plus --publish: it
+      # also stops on any template placeholder left in what would be
+      # published ("<year>"/"<your name>" in a LICENSE, a my-extension/myext
+      # package name or descriptor prefix, an example.com namespace URI). The
+      # gate itself runs without the flag, because the template consists of
+      # such placeholders on purpose.
+      - name: Enforce naming & publishing conventions, no template placeholders
+        run: npm run conventions -- --publish
 
       # Check both packages before publishing either, so that neither reaches
       # npm while the other one would fail:

@@ -46,7 +46,7 @@ Individual checks:
 | `npm run xsd:gen` | regenerate `extension/model/*.xsd` from every registered descriptor; commit the result |
 | `npm run xsd:gen:check` | every committed extension XSD is up to date and compiles, and the generator raised no warning (drift guard, `--strict`) |
 | `npm run xsd:ext` | examples validate against BPMN core + each extension XSD, use no extension element or attribute the XSD does not declare, and bind no extension prefix to another URI |
-| `npm run conventions` | `package.json` follows bpmn.io naming rules and has the `repository.url` npm provenance needs |
+| `npm run conventions` | both published packages (root `package.json` and the lint plugin) follow the bpmn.io naming and packaging rules: names, `license` and LICENSE file, the `repository.url` npm provenance needs, the bpmn.io UI stack as peers only, an entry point (`exports` with a `.` entry, or `main`) whose targets are in the tarball (`npm pack --dry-run`), and a declaration for every package a shipped script imports. `npm run conventions -- --publish` (run by the `publish` job) also fails on the template's placeholders |
 | `npm run versions` | every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Read-only (see *How a release happens*) |
 | `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus two repository guards: the skill links, and that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)) |
 | `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
@@ -419,7 +419,12 @@ Publishing is **off** until you turn it on: the `publish` job runs only if the
 repository variable `NPM_PUBLISH` is `true`. This template sets no such
 variable, and a repo created from it starts without one, so neither publishes
 the placeholder names (`bpmn-js-my-extension`, `bpmnlint-plugin-myext`); their
-releases exist on GitHub only.
+releases exist on GitHub only. With publishing on, the job still stops before
+publishing anything if a placeholder is left: it runs
+`npm run conventions -- --publish`, which rejects `<year>`/`<your name>` in a
+`LICENSE`, a `my-extension`/`myext` package name, the descriptor's `prefix`
+`myext` or `name` `MyExtension`, and an `example.com` URI. Run it yourself
+before you turn publishing on.
 
 The job authenticates with
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers): npm trades
@@ -440,7 +445,7 @@ Set it up once per repository:
    and keep its `directory`. npm provenance rejects a publish (E422) whose
    `repository.url` does not name the repository the workflow runs in, and
    compares case-sensitively, and it accepts only a **public** repository.
-   `npm run conventions` fails if the root `repository.url` is missing.
+   `npm run conventions` fails if either `repository.url` is missing.
    Before it publishes anything, the `publish` job checks both URLs against
    the repository it runs in and stops if that repository is private.
 2. **Add a token for the first publish.** On npmjs.com, create a granular

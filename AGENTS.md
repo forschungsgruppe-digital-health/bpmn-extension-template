@@ -89,7 +89,7 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - Round-trip: `npm run roundtrip`
 - XSD core: `npm run xsd`
 - Extension XSD (structure-only, part of the full check): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
-- Conventions: `npm run conventions`
+- Conventions (both packages): `npm run conventions`; publish guard against the template's placeholders: `npm run conventions -- --publish` (fails on the template by design)
 - Version check (read-only; every file that carries the release version agrees with `.release-please-manifest.json`): `npm run versions`
 - Tool smoke tests, plus the skill-link and action-pin guards: `npm run test:tools`
 - Lint rule tests (bpmnlint RuleTester, one file per rule under `extension/lint/bpmnlint-plugin-myext/test/rules/`): `npm run test:lint`
