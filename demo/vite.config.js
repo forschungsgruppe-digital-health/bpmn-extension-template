@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite';
 
-// For GitHub Pages (project site) the app is served from /<repo>/, so assets
-// must be requested from that sub-path. The Pages workflow sets BASE_PATH;
-// locally (dev / preview) it defaults to "/".
+// On GitHub Pages the app is served from the site's base path: /<repo>/ for a
+// project site, / for a <owner>.github.io repository or a custom domain, and
+// assets must be requested from there. The Pages workflow sets BASE_PATH from
+// actions/configure-pages; locally (dev / preview) it defaults to "/".
 export default defineConfig({
   base: process.env.BASE_PATH || '/',
   resolve: {
