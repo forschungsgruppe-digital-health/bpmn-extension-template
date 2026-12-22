@@ -43,7 +43,7 @@ stops at the first failure. Individual checks:
 | `npm run xsd` | BPMN core validates against `BPMN20.xsd` |
 | `npm run xsd:gen` | regenerate `extension/model/*.xsd` from the descriptor; commit the result |
 | `npm run xsd:gen:check` | the committed extension XSD is up to date and compiles, and the generator raised no warning (drift guard, `--strict`) |
-| `npm run xsd:ext` | examples validate against BPMN core + the extension XSD |
+| `npm run xsd:ext` | examples validate against BPMN core + the extension XSD and use no extension element or attribute the XSD does not declare |
 | `npm run conventions` | `package.json` follows bpmn.io naming rules and has the `repository.url` npm provenance needs |
 | `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`) |
 | `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |

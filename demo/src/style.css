@@ -34,7 +34,35 @@ body {
   flex: 1;
 }
 
+/* Import/export status; the full message is in the tooltip (title). It and the
+   buttons keep their width; the hint wraps instead. */
+.toolbar .status {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: #555;
+}
+
+.toolbar .status[data-kind='warning'] {
+  border-color: #e0b000;
+  background: #fff4ce;
+  color: #6b4a00;
+}
+
+.toolbar .status[data-kind='error'] {
+  border-color: #d13438;
+  background: #fde7e9;
+  color: #a4262c;
+}
+
 .toolbar button {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 5px 12px;
   border: 1px solid #1a5dab;
   background: #1a5dab;
