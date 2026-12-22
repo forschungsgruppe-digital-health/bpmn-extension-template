@@ -6,7 +6,7 @@ at it too.
 
 ## Project
 A template for a custom BPMN 2.0 / bpmn.io extension with automated conformance
-checks. Node 22, ES modules.
+checks. Node 22.12+, ES modules.
 
 - `extension/` — the custom extension you author (moddle model descriptor, lint plugin, optional bpmn-js modules).
 - `examples/valid/` and `examples/invalid/` — abstract diagrams used as positive and negative validation fixtures.

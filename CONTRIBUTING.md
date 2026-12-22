@@ -7,7 +7,7 @@ convention.
 ## Development setup
 
 ```bash
-npm install        # Node 22+; sets up the workspaces (lint plugin + demo)
+npm install        # Node 22.12+; sets up the workspaces (lint plugin + demo)
 npm run validate   # positive lint, round-trip, XSD core, conventions
 npm run demo       # optional: interactive modeler playground at http://localhost:5173
 ```

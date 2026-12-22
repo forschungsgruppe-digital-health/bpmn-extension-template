@@ -6,7 +6,7 @@
   "license": "MIT",
   "author": "Forschungsgruppe Digital Health",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "workspaces": [
     "extension/lint/bpmnlint-plugin-myext",
