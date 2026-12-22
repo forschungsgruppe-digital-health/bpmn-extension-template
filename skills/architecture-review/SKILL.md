@@ -55,8 +55,8 @@ reviewed change, never mixed into other work. To re-sync:
 > - **"Tests pass"** (and "What tests were run?") means `npm run validate`
 >   exits 0. It is the full gate CI runs and chains `lint:valid`,
 >   `lint:invalid:expect-fail`, `roundtrip`, `xsd`, `xsd:gen:check`, `xsd:ext`,
->   `conventions`, `test:tools`, `src:syntax` and `demo:build`. The
->   `bpmn-conformance` skill describes each stage. The raw
+>   `conventions`, `test:tools`, `test:lint`, `src:syntax` and `demo:build`.
+>   The `bpmn-conformance` skill describes each stage. The raw
 >   `npm run lint:invalid` exits non-zero by design (negative fixtures), so a
 >   non-zero exit from it is not a test failure.
 > - **"Build succeeds"** (and "Did the build pass?") means `npm run demo:build`

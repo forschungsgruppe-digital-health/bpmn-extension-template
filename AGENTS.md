@@ -48,4 +48,5 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - Extension XSD (structure-only, part of the full check): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
 - Conventions: `npm run conventions`
 - Tool smoke tests: `npm run test:tools`
+- Lint rule tests (bpmnlint RuleTester, one file per rule under `extension/lint/bpmnlint-plugin-myext/test/rules/`): `npm run test:lint`
 - Editor module (`extension/src/`): syntax `npm run src:syntax`, bundle via the demo `npm run demo:build`

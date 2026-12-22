@@ -26,8 +26,9 @@ npm run demo       # optional: interactive modeler playground at http://localhos
 
 `npm run validate` chains every check CI enforces, in this order: positive lint,
 negative lint, round-trip, XSD core, extension-XSD drift guard, XSD core +
-extension, conventions, the tool smoke tests, the `extension/src/` syntax check,
-and the demo build. It stops at the first failure. Individual checks:
+extension, conventions, the tool smoke tests, the lint rule tests, the
+`extension/src/` syntax check, and the demo build. It stops at the first
+failure. Individual checks:
 
 | Command | Purpose |
 |---------|---------|
@@ -41,12 +42,22 @@ and the demo build. It stops at the first failure. Individual checks:
 | `npm run xsd:ext` | examples validate against BPMN core + the extension XSD |
 | `npm run conventions` | `package.json` follows bpmn.io naming rules |
 | `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`) |
+| `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
 | `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
 | `npm run demo:build` | the demo bundles `extension/src/` against the real bpmn-js / properties-panel stack, so broken imports and removed exports fail |
 | `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
 
 For every lint rule you add, add a positive fixture in `examples/valid/` **and**
-a deliberately broken one in `examples/invalid/`.
+a deliberately broken one in `examples/invalid/`, plus a RuleTester test in
+`extension/lint/bpmnlint-plugin-myext/test/rules/<rule>.test.mjs`. The fixtures
+prove the rule fires in a real diagram; the test pins down each valid and
+invalid case and the exact report (`id`, `message`, `path`). Copy
+`annotation-requires-category.test.mjs`: it runs bpmnlint's
+`bpmnlint/lib/testers/rule-tester` under `node --test` and fails any case whose
+diagram imports with warnings or whose `<myext:annotation>` elements do not
+come out as typed `myext:Annotation`, so a case cannot pass because the
+descriptor was not applied. Test files are not published
+(`"!extension/**/test"` in `files`).
 
 When you bump a peer (`bpmn-js`, `diagram-js`, `@bpmn-io/properties-panel`,
 `bpmn-js-properties-panel`), change its range in the root `devDependencies` and,

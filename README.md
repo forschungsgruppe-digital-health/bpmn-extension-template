@@ -179,7 +179,8 @@ Key descriptor conventions:
 │   ├── lint/
 │   │   └── bpmnlint-plugin-myext/
 │   │       ├── index.js
-│   │       └── rules/annotation-requires-category.js
+│   │       ├── rules/annotation-requires-category.js
+│   │       └── test/rules/     # RuleTester tests (npm run test:lint)
 │   └── src/                    # optional bpmn-js modules
 │       ├── index.js            # the additionalModules entry
 │       └── MyExtPropertiesProvider.js  # sample properties-panel group
@@ -247,7 +248,10 @@ The demo (`npm run demo`) needs only Node; xmllint and bash are for the checks.
 4. **Model your data** in `extension/model/<your>.json`, then regenerate the
    extension XSD with `npm run xsd:gen` and commit `extension/model/<your>.xsd`
    alongside it (the drift guard in `npm run validate` fails on a stale XSD).
-5. **Write rules** in the lint plugin for any constraint the XSD cannot check.
+5. **Write rules** in the lint plugin for any constraint the XSD cannot check,
+   each with a RuleTester test in
+   `extension/lint/bpmnlint-plugin-myext/test/rules/<rule>.test.mjs` (see the
+   one for `annotation-requires-category`; `npm run test:lint` runs them).
    The rules see your types only because `.bpmnlintrc` registers the descriptor
    under `moddleExtensions`, and bpmnlint honours that key only from **11.5**
    on. Older versions ignore it, so your rules silently report nothing. The
@@ -309,6 +313,7 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules. |
 | Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, and the XSD it generates for the fixtures in `tools/test/fixtures/` compiles and accepts what bpmn-moddle writes (`extends` attributes, references, children in any order). |
+| Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
 
@@ -347,9 +352,9 @@ reliable and independent of any particular agent or model.
   installs deps and `xmllint`, then runs `npm run validate` — the positive lint,
   the negative lint (asserting failure), the round-trip, the XSD core check, the
   extension-XSD drift guard (`xsd:gen:check`) and dual conformance (`xsd:ext`),
-  the conventions check, the tool smoke tests (`test:tools`), the
-  `extension/src/` syntax check (`src:syntax`) and the demo build
-  (`demo:build`).
+  the conventions check, the tool smoke tests (`test:tools`), the lint rule
+  tests (`test:lint`), the `extension/src/` syntax check (`src:syntax`) and the
+  demo build (`demo:build`).
 - **`pages.yml`** builds the `demo/` playground (`vite build`) and deploys it to
   GitHub Pages on every push to `main`. Enable it once under
   **Settings → Pages → Source: GitHub Actions**; it is independent of the
