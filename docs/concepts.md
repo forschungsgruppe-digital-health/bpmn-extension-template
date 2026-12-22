@@ -318,7 +318,7 @@ editor and back. See [`demo/README.md`](../demo/README.md).
 | **`superClass: ["Element"]`** | Marks a descriptor type as something that can live under `extensionElements`. |
 | **`isAttr` / `isMany` / `isBody`** | Property flags: XML attribute / repeatable child element / element text content. |
 | **`xml.tagAlias: "lowerCase"`** | Descriptor setting that writes each type as an XML element starting with a lowercase letter (type `Annotation` → `<myext:annotation>`). Without it, element names must equal the type names. |
-| **descriptor `version`** | The package release version, kept in sync by Release Please. moddle ignores it, and it is not the data-format version in the namespace URI. |
+| **descriptor `version`** | The package release version, kept in sync by Release Please and checked against the other release files by `npm run versions`. moddle ignores it, and it is not the data-format version in the namespace URI. |
 | **bpmnlint** | The BPMN linter; runs `recommended` plus your plugin's rules over the parsed model. |
 | **lint plugin** | A package (`bpmnlint-plugin-*`) of custom rules enforcing semantics the descriptor and XSD cannot express. |
 | **generic element** | What bpmn-moddle makes of an element it has no descriptor type for, e.g. `myext:` data when the descriptor is not registered or the namespace URI differs: kept and written back, but untyped (`$descriptor.isGeneric`), so type checks such as `is(element, 'myext:Annotation')` miss it. `myext/no-unrecognized-extension-elements` reports it. |

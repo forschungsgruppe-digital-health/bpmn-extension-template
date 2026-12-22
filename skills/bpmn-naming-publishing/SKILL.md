@@ -5,7 +5,7 @@ description: Check npm packaging and naming conventions before publishing a bpmn
 
 # Naming & publishing conventions
 
-Run `npm run conventions`, then confirm:
+Run `npm run conventions` and `npm run versions`, then confirm:
 
 - Package name starts with `bpmn-js-` (modules) or `bpmnlint-plugin-` (lint plugins); scoped names like `@org/bpmn-js-foo` are fine.
 - `bpmn-js` / `diagram-js` are declared as `peerDependencies`, not `dependencies`.
