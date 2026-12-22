@@ -32,7 +32,9 @@ npm run demo       # optional: interactive modeler playground at http://localhos
 negative lint, round-trip, XSD core, extension-XSD drift guard, XSD core +
 extension, conventions, the version check, the tool smoke tests, the lint rule
 tests, the `extension/src/` syntax check, the demo build, and the package smoke
-test. It stops at the first failure. Individual checks:
+test. It stops at the first failure. CI's `validate` job then also runs
+`npm audit --audit-level=high` (see [npm audit in CI](#npm-audit-in-ci)).
+Individual checks:
 
 | Command | Purpose |
 |---------|---------|
@@ -46,7 +48,7 @@ test. It stops at the first failure. Individual checks:
 | `npm run xsd:ext` | examples validate against BPMN core + the extension XSD and use no extension element or attribute the XSD does not declare |
 | `npm run conventions` | `package.json` follows bpmn.io naming rules and has the `repository.url` npm provenance needs |
 | `npm run versions` | every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Read-only (see *How a release happens*) |
-| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`) |
+| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus two repository guards: the skill links, and that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)) |
 | `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
 | `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
 | `npm run demo:build` | the demo bundles `extension/src/` against the real bpmn-js / properties-panel stack, so broken imports and removed exports fail |
@@ -94,10 +96,104 @@ removing or renaming one is a breaking change.
 
 ## Pull requests
 
-- Branch from `main`; keep PRs focused.
+- Branch from `dev` and open the PR against `dev`; keep PRs focused.
 - `npm run validate` must pass locally before opening the PR.
-- CI (`.github/workflows/validate.yml`) runs the same `npm run validate` on the PR.
+- CI (`.github/workflows/validate.yml`) runs the same `npm run validate` on the
+  PR, then `npm audit --audit-level=high` (see [npm audit in CI](#npm-audit-in-ci)).
 - Record non-obvious architectural decisions as an ADR under `docs/adr/`.
+
+## Dependency updates and pinned actions
+
+### Dependabot
+
+[`.github/dependabot.yml`](.github/dependabot.yml) makes Dependabot open a
+weekly round of version updates, against `dev` like every other fix or feature
+PR:
+
+- **npm**: one entry for the root `package.json` and both workspaces (lint
+  plugin and demo). The bpmn-io packages (`bpmn-js`,
+  `bpmn-js-properties-panel`, `@bpmn-io/*`, `diagram-js`, `bpmn-moddle`,
+  `bpmnlint`) come as one grouped PR, since they must fit together and root
+  and demo must resolve one copy of each. Every other package (today only
+  Vite, in the demo) gets a PR of its own. A range changes only when a new version falls outside it
+  (`versioning-strategy: increase-if-necessary`), so in practice for a new
+  major. Releases inside a range need no PR while no `package-lock.json` is
+  committed: CI installs the newest version each range allows. (With a
+  committed lockfile, Dependabot updates the lockfile for them instead.)
+- **GitHub Actions**: one grouped PR for all actions. It updates each pinned
+  SHA together with its version comment (see [Pinned actions](#pinned-actions)).
+
+The commit messages are Conventional Commits: `build(deps): …` and
+`build(deps-dev): …` for npm, `ci(deps): …` for actions. Neither type starts a
+release, which fits: the package has no runtime dependencies, so no update
+changes what consumers install.
+
+CI runs the full gate on every Dependabot PR; review it like any other. When
+an update raises the major of a peer (`bpmn-js`, `diagram-js`, the properties
+panels) or of `bpmnlint`, follow the peer-bump steps under
+[Development setup](#development-setup): root and `demo/package.json` ranges
+must still match, and the peer table in the README must be updated. Decide the
+`peerDependencies` ranges of the package and of the lint plugin yourself: they
+are a promise to consumers.
+
+Dependabot **security** updates are a repository setting (see
+[Repository security settings](README.md#repository-security-settings)), not
+part of `dependabot.yml`. They ignore `target-branch` and open against the
+default branch, `main`: change such a PR's base branch to `dev` before you
+merge it. They skip the `commit-message` settings too, so make sure the PR
+title, which becomes the squash commit, is a Conventional Commit of a
+no-release type such as `build(deps): …`. A repository without a `dev` branch must create one or delete both
+`target-branch` lines from `dependabot.yml`; otherwise Dependabot reports an
+error and opens no version updates.
+
+### npm audit in CI
+
+After the gate, the `validate` job runs `npm audit --audit-level=high`. It fails
+on any known vulnerability rated high or critical in the installed tree: root,
+lint plugin and demo, dev dependencies included. It also runs when the gate
+failed, so one run reports both. It is not part of `npm run validate`, because
+its result depends on the advisory database on the day of the run, not on your
+change: a new advisory can turn a PR red that touched no dependency. Since
+`validate.yml` is also the `verify` job of `release-please.yml`, a failing
+audit holds back tagging and publishing too.
+
+When it fails, run `npm audit` locally (after `npm install`, which writes the
+`package-lock.json` it reads) to see the advisory and the fixed version. Then
+merge the Dependabot security update if one is open, or raise the range in a
+`build(deps): …` PR. For a vulnerable transitive dependency with a fixed
+release, an `overrides` entry in the root `package.json` can force it. If no
+fixed version exists yet, open an issue before you lower `--audit-level` in
+`validate.yml`.
+
+### Pinned actions
+
+Every action in `.github/workflows/` is referenced by a full commit SHA, with
+the release it belongs to in a comment:
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+```
+
+A tag such as `@v7` can be moved to other code at any time, and the next run
+would execute that code with the job's token (the `release-please` job can
+write to the repository). Dependabot updates the SHA and the comment together.
+`npm run test:tools` (part of `npm run validate`) fails on a `uses:` that is
+not pinned to a full SHA, has no version comment, or pins one action to two
+different SHAs or versions. Local references such as
+`uses: ./.github/workflows/validate.yml` need no pin.
+
+To add an action or change one by hand, look up the commit of the full release
+tag (`v7.0.1`, not the major tag `v7`) and pin that:
+
+```sh
+gh api repos/actions/checkout/git/ref/tags/v7.0.1 --jq '.object.type + " " + .object.sha'
+# If the type is "tag" (an annotated tag), resolve it to its commit:
+gh api repos/actions/checkout/git/tags/<sha from above> --jq '.object.sha'
+```
+
+Update every reference of the action in the same change, and give the job only
+the permissions the action needs (see
+[Continuous integration](README.md#continuous-integration)).
 
 ## Commit messages — Conventional Commits
 
