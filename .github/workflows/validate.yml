@@ -30,18 +30,22 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # No step pushes with git, so do not leave the token on disk where
           # later steps (e.g. dependency install scripts) could read it.
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
+      # npm audit (last step) reads package-lock.json. The repo commits none
+      # (.gitignore), so it audits the lockfile this install writes: exactly
+      # the tree the gate runs against.
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        id: install
+        run: npm install --no-fund
 
       - name: Install xmllint
         run: sudo apt-get update && sudo apt-get install -y libxml2-utils
@@ -50,15 +54,25 @@ jobs:
       # cannot drift apart: positive lint, negative lint (asserted to fail for
       # the right reason), round-trip, XSD core, extension-XSD drift guard,
       # XSD core + extension, package conventions, the version check (one
-      # release version in every file that carries it), tool smoke tests, lint
-      # rule tests, a syntax check of extension/src/, the demo build, and the
-      # package smoke test. The demo build bundles the editor modules
-      # (extension/src/) from source against the real bpmn-js / properties-panel
-      # stack, so a broken import or a removed export fails here instead of in
-      # consumers' builds. The package smoke test packs the package, installs
-      # the tarball into a scratch consumer and bundles its "exports" entry
-      # points, then installs the packed lint plugin and lints the examples
-      # with it (the npm install above leaves every package it needs in the npm
-      # cache).
+      # release version in every file that carries it), tool smoke tests (they
+      # also require every action in .github/workflows/ to be pinned to a full
+      # commit SHA), lint rule tests, a syntax check of extension/src/, the
+      # demo build, and the package smoke test. The demo build bundles the
+      # editor modules (extension/src/) from source against the real bpmn-js /
+      # properties-panel stack, so a broken import or a removed export fails
+      # here instead of in consumers' builds. The package smoke test packs the
+      # package, installs the tarball into a scratch consumer and bundles its
+      # "exports" entry points, then installs the packed lint plugin and lints
+      # the examples with it (the npm install above leaves every package it
+      # needs in the npm cache).
       - name: Full gate (npm run validate)
         run: npm run validate
+
+      # Known vulnerabilities in the installed tree (root, lint plugin, demo):
+      # fails on any advisory rated high or critical. It is not part of
+      # `npm run validate` because its result depends on the advisory database
+      # on the day of the run, not on the change. It runs even when the gate
+      # failed, so one run reports both; it needs only the install.
+      - name: Audit dependencies (npm audit)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm audit --audit-level=high

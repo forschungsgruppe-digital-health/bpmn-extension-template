@@ -9,8 +9,9 @@ Run the deterministic checks in order and report results per stage. The
 pass/fail decision comes from the tools, never from your own reading.
 
 `npm run validate` runs all thirteen stages below in this order and stops at the
-first failure; it is the same gate CI runs. Run a single stage on its own to
-narrow down or report a failure.
+first failure; it is the same gate CI runs. (CI then also runs `npm audit`, a
+dependency check that says nothing about conformance.) Run a single stage on
+its own to narrow down or report a failure.
 
 1. `npm run lint:valid` — bpmnlint (`recommended` + plugin rules) over `examples/valid/`. Must pass. A `myext/no-unrecognized-extension-elements` error means bpmn-moddle left myext data untyped (the descriptor is not registered in `.bpmnlintrc`, or the diagram uses another namespace URI), so the type-based rules did not check that data; report it as such.
 2. `npm run lint:invalid:expect-fail` — negative test over `examples/invalid/`. Lints each fixture on its own and passes only if bpmnlint rejects every one with at least one error from a plugin rule. It fails if lint passes on a fixture (a rule is broken, switched off or set to `warn`), if bpmnlint or a rule crashes, or if any fixture reports a parse error or import warning. It does not check which plugin rule fires on which fixture, so do not report every individual rule as verified from this step alone. `npm run lint:invalid` is the raw lint run behind it and exits non-zero.
@@ -20,7 +21,7 @@ narrow down or report a failure.
 6. `npm run xsd:ext` — validates the examples against the BPMN core XSD **and** the extension XSD generated from the moddle descriptor, so structural errors in the custom data are caught too. It also fails on any element or attribute in the extension namespace that the XSD does not declare, which `lax` would skip. Its self-checks fail, with xmllint's message, when the schemas do not compile or the extension XSD is not applied. A `WARNING: self-check SKIPPED` line means the XSD declares nothing a canary can break, so it is not proven that xmllint applies it: say so in the report. Still structure-only; semantics stay in steps 1 and 2.
 7. `npm run conventions` — `package.json` follows the bpmn.io naming and publishing conventions.
 8. `npm run versions` — the release version is the same in `.release-please-manifest.json`, the root and lint-plugin `package.json`, the descriptor's `version` and the XSD line marked `x-release-please-version`. A difference means Release Please missed a file or a version was edited by hand; report the file and never fix the value yourself. Step 5 does not cover this: it only compares the XSD with the descriptor.
-9. `npm run test:tools` — smoke tests for the checkers in `tools/` themselves (e.g. the XSD generator CLI entry point, that the round-trip fails on lossy or changed data, and that `xsd:ext` rejects undeclared extension names).
+9. `npm run test:tools` — smoke tests for the checkers in `tools/` themselves (e.g. the XSD generator CLI entry point, that the round-trip fails on lossy or changed data, and that `xsd:ext` rejects undeclared extension names). It also runs two repository guards, the agent skill links and the pinning of every GitHub Action to a commit SHA; a failure there is not a conformance finding.
 10. `npm run test:lint` — RuleTester tests for the lint plugin's rules (`extension/lint/bpmnlint-plugin-myext/test/rules/`). Each case asserts the exact reports for one small diagram, so this is where individual rules and their edge cases are verified; step 2 only proves that the fixture set is rejected.
 11. `npm run src:syntax` — `node --check` over every script in `extension/src/`, the published bpmn-js editor module, including files nothing imports. Syntax only.
 12. `npm run demo:build` — bundles `extension/src/` with the demo against the real bpmn-js and properties-panel packages, so a wrong import or a removed export fails. It does not run the module, so a removed service method or a runtime error still passes.

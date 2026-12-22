@@ -15,6 +15,7 @@ checks. Node 22.12+, ES modules.
 - `.claude/skills/`, `.agents/skills/` — relative symlinks to `skills/<name>`, where Claude Code and Codex discover project skills.
 - `demo/` — private (non-published) bpmn-js modeler playground for trying the extension by hand; an npm workspace. Using it is NOT a pass/fail gate, but its production build (`npm run demo:build`) is part of `npm run validate`: it bundles `extension/src/` from source against bpmn-js (`npm run package:smoke` bundles the packed package's entry points).
 - `.devcontainer/` + `.github/workflows/pages.yml` — reproducible dev/Codespaces env and the GitHub Pages deploy for `demo/`.
+- `.github/dependabot.yml` — weekly Dependabot update PRs against `dev` for the npm dependencies and the GitHub Actions.
 
 ## Skills
 Follow the matching procedure for these tasks:
@@ -39,6 +40,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 - Keep the lint plugin (`extension/lint/bpmnlint-plugin-myext/`, published as its own package `bpmnlint-plugin-myext`) free of dependencies: rules may `require` only Node built-ins and the plugin's own files (`lib/`, `rules/`; list any new top-level folder in its `files`), so inline small helpers (as `annotation-requires-category` does with `is()`). Keep its `LICENSE` identical to the root `LICENSE`. `npm run package:smoke` checks both.
 - When bumping a peer (`bpmn-js`, `diagram-js`, the properties panels), change its root `devDependencies` range and, where the demo lists it, `demo/package.json` together (it does not list `diagram-js`, which it gets through `bpmn-js`), and update the peer table in `README.md` (*Versioning & publishing*), so root and demo resolve one copy.
 - In `.github/workflows/`, keep `permissions: contents: read` at workflow level, grant any extra scope on the one job that needs it, and set `persist-credentials: false` on every `actions/checkout` step (see *Continuous integration* in `README.md`).
+- Pin every action you add or change to the full commit SHA of a release, with that release in a comment (`uses: actions/checkout@<40-char sha> # v7.0.1`), and update every reference of the action together. Resolve the SHA with `gh api` as *Pinned actions* in `CONTRIBUTING.md` shows; never guess or shorten it. `npm run test:tools` fails on an unpinned `uses:`.
 
 ## Ask first
 - Adding a runtime dependency (extensions should rely on `peerDependencies`).
@@ -68,7 +70,7 @@ explicit request. See `CONTRIBUTING.md` (*Publishing to npm*).
 ## Commands
 Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so `npm install` refuses older Node), `xmllint` on `PATH` for `xsd` and `xsd:ext`, and `bash` for `xsd` (`tools/validate-xsd.sh`). The dev container provides all three.
 
-- Full check, the same gate CI runs: `npm run validate` (everything below except `xsd:gen` and the raw `lint:invalid`)
+- Full check, the same gate CI runs: `npm run validate` (everything below except `xsd:gen` and the raw `lint:invalid`). CI then also runs `npm audit --audit-level=high`, which depends on the advisory database rather than on the change (*npm audit in CI* in `CONTRIBUTING.md`)
 - Lint, valid (must pass): `npm run lint:valid`
 - Lint, invalid (must fail): `npm run lint:invalid:expect-fail` asserts it; `npm run lint:invalid` is the raw run, which exits non-zero
 - Round-trip: `npm run roundtrip`
@@ -76,7 +78,7 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - Extension XSD (structure-only, part of the full check): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
 - Conventions: `npm run conventions`
 - Version check (read-only; every file that carries the release version agrees with `.release-please-manifest.json`): `npm run versions`
-- Tool smoke tests: `npm run test:tools`
+- Tool smoke tests, plus the skill-link and action-pin guards: `npm run test:tools`
 - Lint rule tests (bpmnlint RuleTester, one file per rule under `extension/lint/bpmnlint-plugin-myext/test/rules/`): `npm run test:lint`
 - Editor module (`extension/src/`): syntax `npm run src:syntax`, bundle via the demo `npm run demo:build`
 - Package smoke test (pack, install as a consumer, resolve `exports`, bundle the entry points, then lint the examples with the packed lint plugin; needs the npm registry or a warm cache): `npm run package:smoke`

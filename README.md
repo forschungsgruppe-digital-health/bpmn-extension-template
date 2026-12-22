@@ -216,10 +216,12 @@ Key descriptor conventions:
 ├── .claude/skills/             # symlinks to skills/* — loaded by Claude Code
 ├── .agents/skills/             # symlinks to skills/* — loaded by Codex
 ├── .devcontainer/             # reproducible dev env / Codespaces (modeler preinstalled)
-└── .github/workflows/
-    ├── validate.yml            # runs `npm run validate` on push / PR (and for releases)
-    ├── pages.yml               # builds demo/ → GitHub Pages
-    └── release-please.yml      # full gate → SemVer release PR + npm publish on merge (opt-in)
+└── .github/
+    ├── dependabot.yml          # weekly npm + Actions update PRs against dev
+    └── workflows/              # every action pinned to a commit SHA
+        ├── validate.yml        # `npm run validate` + `npm audit` on push / PR (and for releases)
+        ├── pages.yml           # builds demo/ → GitHub Pages
+        └── release-please.yml  # full gate → SemVer release PR + npm publish on merge (opt-in)
 ```
 
 ---
@@ -248,7 +250,10 @@ after `npm install`, the cache holds every package it installs.
 
 ### Steps
 
-1. **Create your repo** from this template and clone it.
+1. **Create your repo** from this template and clone it. Create a `dev`
+   branch as well (`git push origin main:dev`): pull requests and Dependabot's
+   version updates target it (see
+   [Dependency updates](CONTRIBUTING.md#dependency-updates-and-pinned-actions)).
 2. **Install dependencies:** `npm install` (Node 22.12+, see
    [Prerequisites](#prerequisites)). It also installs the bpmn-js UI stack (root
    `devDependencies`, the same ranges the `demo/` workspace uses) and Vite — that
@@ -332,6 +337,14 @@ often leave them off. Enable them in the new repo under **Settings**, section
   reporters to.
 - *(Optional)* **Code scanning → CodeQL default setup** (JavaScript/TypeScript,
   GitHub Actions). This template repo does not enable it.
+- *(Optional)* under **Settings → Actions → General**: require actions to be
+  pinned to a full-length commit SHA, so GitHub refuses to run a workflow with
+  an unpinned action, and allow only actions created by GitHub plus
+  `googleapis/release-please-action`. The workflows here already pin every
+  action, and `npm run test:tools` checks it on every PR (see
+  [Continuous integration](#continuous-integration)). The SHA requirement
+  applies to the workflow files of every branch, so turn it on only once the
+  pinned workflows are on every branch that runs them (e.g. `main` and `dev`).
 
 With an admin token you can do the same with the GitHub CLI:
 
@@ -345,6 +358,10 @@ gh api -X PATCH repos/$R --input - <<'EOF'
                            "secret_scanning_push_protection": {"status": "enabled"}}}
 EOF
 gh api -X PATCH repos/$R/code-scanning/default-setup -f state=configured  # optional: CodeQL
+# optional: pinned actions only, from GitHub plus release-please-action
+gh api -X PUT repos/$R/actions/permissions -F enabled=true -f allowed_actions=selected -F sha_pinning_required=true
+gh api -X PUT repos/$R/actions/permissions/selected-actions -F github_owned_allowed=true \
+  -F verified_allowed=false -f 'patterns_allowed[]=googleapis/release-please-action@*'
 ```
 
 These features are free for public repositories. Private vulnerability
@@ -407,7 +424,7 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. Also fails on any element or attribute in your namespace that the XSD does not declare (e.g. a misspelled `<myext:annotationn>`), which xmllint alone accepts. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules and sets `repository.url`, which npm provenance requires. |
 | Version check | `npm run versions` | Every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Catches an updater that Release Please skipped, which the drift guard misses when the descriptor and XSD were both left behind. Read-only. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on a missing `repository.url`. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on a missing `repository.url`. Two repository guards run here too: the agent skill links, and every action under `.github/` must be pinned to a full commit SHA with its version in a comment. |
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
@@ -415,7 +432,9 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 
 `npm run validate` runs every stage above in this order and stops at the first
 failure. CI runs the same script, so a green local `validate` predicts a green
-CI run. Run a single stage on its own to narrow down a failure.
+gate in CI; CI then also audits the dependencies (`npm audit`, see
+[Continuous integration](#continuous-integration)). Run a single stage on its
+own to narrow down a failure.
 
 > **Important scope boundary.** The XSD core step (`npm run xsd`) validates the
 > **BPMN core only**. Elements under `<extensionElements>` are parsed with
@@ -463,7 +482,11 @@ reliable and independent of any particular agent or model.
   the conventions check, the version check (`versions`), the tool smoke tests
   (`test:tools`), the lint rule tests (`test:lint`), the `extension/src/` syntax
   check (`src:syntax`), the demo build (`demo:build`), and the package smoke
-  test (`package:smoke`).
+  test (`package:smoke`). After the gate it runs
+  `npm audit --audit-level=high`, which fails on any high or critical advisory
+  in the installed tree; it is kept out of `npm run validate` because its
+  result depends on the advisory database, not on the change (see
+  [npm audit in CI](CONTRIBUTING.md#npm-audit-in-ci)).
 - **`pages.yml`** builds the `demo/` playground (`vite build`) and deploys it to
   GitHub Pages on every push to `main`. Enable it once under
   **Settings → Pages → Source: GitHub Actions**; it is independent of the
@@ -513,6 +536,15 @@ pushes with git. Keep both rules when you add jobs or steps. Secrets stay
 where they are used: the `verify` call passes none to `validate.yml`, the
 optional `RELEASE_PLEASE_TOKEN` reaches only the `release-please` job, and the
 optional `NPM_TOKEN` only the publish steps.
+
+Every action is pinned to a full commit SHA, with its release in a comment
+(`actions/checkout@<sha> # v7.0.1`): a tag can be moved to other code, which
+the next run would execute with the job's token. `npm run test:tools` fails on
+a `uses:` that is not pinned this way. Dependabot
+([`.github/dependabot.yml`](.github/dependabot.yml)) opens weekly update PRs
+against `dev` for the actions (one grouped PR that updates SHA and comment
+together) and for the npm dependencies (the bpmn-io packages grouped). See
+[Dependency updates and pinned actions](CONTRIBUTING.md#dependency-updates-and-pinned-actions).
 
 ---
 
