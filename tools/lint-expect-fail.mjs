@@ -101,7 +101,9 @@ if (broken.length) {
 // Report rows look like "  <element id>  error  <message>  <rule name>"; the
 // id may be empty and the rule name is the last column. Parse errors and
 // import warnings (the only rows without a rule name) were rejected above.
-const ROW = /^\s+(?:(?!(?:warning|rule-error)\s)\S+\s+)?error\s+.*\S\s+(\S+)\s*$/;
+// The lookahead stops an id-less "warning"/"info"/"rule-error" row whose
+// message starts with the word "error" from being counted as an error.
+const ROW = /^\s+(?:(?!(?:warning|info|rule-error)\s)\S+\s+)?error\s+.*\S\s+(\S+)\s*$/;
 const fired = lines.map((l) => ROW.exec(l)?.[1]).filter(Boolean);
 if (!fired.length) {
   fail(`bpmnlint exited 1 but reported no rule error; cannot tell which rule fired.`);
