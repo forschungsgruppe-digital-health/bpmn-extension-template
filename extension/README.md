@@ -5,7 +5,8 @@ Author your extension here. The parts:
 - `model/` — the moddle descriptor (JSON) that defines the data your extension
   persists into the BPMN XML. This is the **required** core and the single
   source of truth. (`model/*.xsd` is *generated* from it by `npm run xsd:gen`
-  for optional XSD-native validation — never hand-edit it.)
+  for XSD-native validation and checked by `npm run validate`; regenerate and
+  commit it after every descriptor change, never hand-edit it.)
 - `lint/bpmnlint-plugin-myext/` — custom bpmnlint rules that enforce the
   semantics of your extension data.
 - `src/` — *optional* bpmn-js modules (custom renderer, palette entries,

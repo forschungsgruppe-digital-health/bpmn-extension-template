@@ -16,7 +16,8 @@ checks. Node 22.12+, ES modules.
 - `.devcontainer/` + `.github/workflows/pages.yml` — reproducible dev/Codespaces env and the GitHub Pages deploy for `demo/`.
 
 ## Always do
-- Run `npm run validate` before proposing a commit or PR.
+- Run `npm run validate` before proposing a commit or PR. It is the full gate, the same one CI runs.
+- After changing the moddle descriptor, run `npm run xsd:gen` and commit the regenerated `extension/model/*.xsd` with it.
 - Keep custom data in its own namespace; never reuse the `bpmn:` prefix for extension data.
 - Treat `tools/` output as the decision. Do not declare conformance from your own reading of a diagram.
 
@@ -36,11 +37,11 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `fix:` → pat
 into a release PR and publishes on merge. See `CONTRIBUTING.md`.
 
 ## Commands
-- Full check: `npm run validate`
+- Full check, the same gate CI runs: `npm run validate` (everything below except `xsd:gen` and the raw `lint:invalid`)
 - Lint, valid (must pass): `npm run lint:valid`
-- Lint, invalid (must fail): `npm run lint:invalid`
+- Lint, invalid (must fail): `npm run lint:invalid:expect-fail` asserts it; `npm run lint:invalid` is the raw run, which exits non-zero
 - Round-trip: `npm run roundtrip`
 - XSD core: `npm run xsd`
-- Extension XSD (optional, structure-only): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
+- Extension XSD (structure-only, part of the full check): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
 - Conventions: `npm run conventions`
 - Tool smoke tests: `npm run test:tools`
