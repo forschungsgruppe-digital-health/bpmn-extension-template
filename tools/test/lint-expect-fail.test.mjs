@@ -9,8 +9,9 @@
 //     own fixture;
 //   - a rule set to "warn", a fixture in another rule's directory, a fixture
 //     that a second rule rejects as well, one outside a rule directory or in
-//     a directory that names no rule, a crash, and a plugin rule without a
-//     fixture all fail;
+//     a directory that names no rule, a crash (an unloadable moddle
+//     extension, a rule that throws), and a plugin rule without a fixture all
+//     fail;
 //   - a fixture for a bpmnlint core rule, in its own directory, passes;
 //   - a negative fixture with a structural error fails the structural checks
 //     too (the round-trip, xsd and xsd:ext check examples/invalid/ as well).
@@ -180,6 +181,35 @@ describe('the negative lint', () => {
     const r = negativeLint(dir);
     fails(r, 'lint:invalid:expect-fail', /2 of 2 fixture\(s\)/);
     assert.match(failure(r.out, MISSING_CATEGORY), /bpmnlint crashed[\s\S]*Could not load moddle extension <myext>/);
+  });
+
+  test('a rule that throws on its own fixture is a crash, not a rejection', () => {
+    // bpmnlint reports a rule that throws as a "rule-error" row under the
+    // rule's name, counts it as a warning (exit 0) and logs the exception to
+    // stderr. The plugin sits in a node_modules next to the copy: bpmnlint
+    // resolves plugins from the working directory upwards, and the copy's own
+    // node_modules is the repository's.
+    const dir = copy();
+    const plugin = join(dir, '..', 'node_modules', 'bpmnlint-plugin-throwing');
+    write(plugin, 'package.json', { name: 'bpmnlint-plugin-throwing', version: '0.0.0', main: 'index.js' });
+    write(plugin, 'index.js', 'module.exports = { configs: {} };\n');
+    write(
+      plugin,
+      'rules/on-task.js',
+      "module.exports = () => ({ check(node) { if (node.$type === 'bpmn:Task') throw new Error('rule exploded'); } });\n"
+    );
+    lintConfig(dir, (rc) => {
+      rc.rules = { 'throwing/on-task': 'error' };
+    });
+    const own = 'examples/invalid/throwing/on-task/task.bpmn';
+    write(dir, own, validFixture);
+    const r = negativeLint(dir);
+    fails(r, 'lint:invalid:expect-fail');
+    assert.match(
+      failure(r.out, own),
+      /bpmnlint crashed \(exit 0, output on stderr\)[\s\S]*rule <throwing\/on-task> failed with error/
+    );
+    assert.doesNotMatch(r.out, ok(own, 'throwing/on-task'));
   });
 
   test('a configuration bpmnlint cannot resolve fails before any fixture', () => {
