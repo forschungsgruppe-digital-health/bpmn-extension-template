@@ -29,7 +29,11 @@
 //     would become child elements outside <extensionElements>, which BPMN20.xsd
 //     rejects: they are warned about and not emitted. So is an xml.tagAlias
 //     that differs from the extended package's (bpmn: "lowerCase"): moddle
-//     would then write the extended element as e.g. <bpmn:Task>.
+//     would then write the extended element as e.g. <bpmn:Task>. So is
+//     extending an element whose BPMN/DI/DC XSD type has no such wildcard
+//     (e.g. bpmn:Documentation, dc:Bounds): no attribute of ours is allowed there.
+//   - property names with this descriptor's prefix ("myext:priority") are the
+//     unprefixed property; any other prefix is warned about and not emitted
 //   - isAttr properties          -> XSD attributes (optional; "required" is a lint concern)
 //   - isBody property            -> simpleContent text (or mixed content if combined with children)
 //   - typed child properties     -> refs to the referenced type's global element
@@ -69,6 +73,16 @@ const PROPERTY_KEYS = new Set([
 // that a descriptor "extends" with THAT descriptor's tagAlias, not the
 // element's own, so the two must agree or the element gets a wrong tag.
 const BUILTIN_TAG_ALIAS = { bpmn: 'lowerCase', bpmndi: undefined, dc: undefined, di: 'lowerCase' };
+
+// bpmn-moddle types whose XSD type (BPMN20.xsd and the DI/DC schemas it
+// imports) has no xsd:anyAttribute wildcard: a foreign attribute on them is
+// invalid BPMN, whatever the extension XSD declares. All other concrete BPMN
+// and DI elements inherit the wildcard from tBaseElement or di:DiagramElement.
+const NO_ANY_ATTRIBUTE = new Set([
+  'bpmn:Documentation', 'bpmn:Extension', 'bpmn:ExtensionElements', 'bpmn:Import',
+  'bpmndi:BPMNDiagram', 'bpmndi:BPMNLabelStyle', 'di:Diagram', 'di:Style',
+  'dc:Bounds', 'dc:Font', 'dc:Point'
+]);
 
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const tagName = (name, tagAlias) => (tagAlias === 'lowerCase' ? lowerFirst(name) : name);
@@ -197,8 +211,20 @@ export function generateXsd(descriptor) {
 
   for (const t of types) {
     unknownKeys(`type ${t.name}`, t, TYPE_KEYS);
-    const props = (t.properties || []).filter((p) => !p.isVirtual);
     for (const p of t.properties || []) unknownKeys(`${t.name}.${p.name}`, p, PROPERTY_KEYS);
+    // moddle reads a property name "myext:priority" as "priority" in this
+    // descriptor's namespace and writes it like that. A name with any other
+    // prefix is not modelled; emitted as is, it would not compile (not an NCName).
+    const props = [];
+    for (const p of t.properties || []) {
+      if (p.isVirtual) continue;
+      const name = local(p.name);
+      if (name.includes(':')) {
+        warnings.push(`${t.name}.${p.name}: property name with a foreign prefix is not modelled -> not emitted`);
+        continue;
+      }
+      props.push(name === p.name ? p : { ...p, name });
+    }
 
     const extended = t.extends || [];
     if (extended.length) {
@@ -214,6 +240,9 @@ export function generateXsd(descriptor) {
         const [pkg, name] = target.split(':');
         if (Object.hasOwn(BUILTIN_TAG_ALIAS, pkg) && BUILTIN_TAG_ALIAS[pkg] !== tagAlias) {
           warnings.push(`type ${t.name}: bpmn-moddle writes the extended ${target} with this descriptor's xml.tagAlias, as <${pkg}:${tagName(name, tagAlias)}> instead of <${pkg}:${tagName(name, BUILTIN_TAG_ALIAS[pkg])}>, which BPMN20.xsd rejects`);
+        }
+        if (NO_ANY_ATTRIBUTE.has(target) && props.some((p) => p.isAttr)) {
+          warnings.push(`type ${t.name}: the XSD type of ${target} has no xsd:anyAttribute wildcard, so BPMN20.xsd rejects any attribute of this extension on it`);
         }
       }
       if (foreign.length) {

@@ -14,7 +14,7 @@ Check every `extension/model/*.json` descriptor against these rules:
 - Attributes use `"isAttr": true`; repeatable children use `"isMany": true`; text content uses `"isBody": true`.
 - The `prefix` is never `bpmn`, `bpmndi`, `dc`, or `di` — custom data must live in its own namespace.
 - Flag any attempt to extend top-level `bpmn:Definitions`: the stock XSD does not cleanly allow it.
-- A type with `"extends"` (e.g. `["bpmn:Task"]`) adds attributes to the extended BPMN element. It should have only `"isAttr": true` properties, and `xml.tagAlias` must be `"lowerCase"` when it extends `bpmn:` types, or bpmn-moddle writes the element as `<bpmn:Task>`. `npm run xsd:gen:check` reports both as generator warnings.
+- A type with `"extends"` (e.g. `["bpmn:Task"]`) adds attributes to the extended BPMN element. It should have only `"isAttr": true` properties, and `xml.tagAlias` must be `"lowerCase"` when it extends `bpmn:` types, or bpmn-moddle writes the element as `<bpmn:Task>`. Flag `extends` of elements that `BPMN20.xsd` gives no foreign attributes (e.g. `bpmn:Documentation`, `dc:Bounds`). `npm run xsd:gen:check` reports all three as generator warnings.
 
 Confirm the descriptor still parses by running `npm run roundtrip`.
 Report findings; do not edit unless asked.

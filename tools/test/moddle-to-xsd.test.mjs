@@ -152,6 +152,23 @@ describe('"extends" types: attributes on BPMN elements', () => {
     assert.match(r.out, /priority/);
   });
 
+  test('warns when the extended element admits no foreign attributes (bpmn:Documentation)', async () => {
+    // tDocumentation has no xsd:anyAttribute wildcard: BPMN20.xsd rejects the
+    // attribute bpmn-moddle writes, whatever the extension XSD declares.
+    const docExt = { ...d, types: [{ name: 'DocExt', extends: ['bpmn:Documentation'], properties: [{ name: 'lang', type: 'String', isAttr: true }] }] };
+    const r = generateXsd(docExt);
+    assert.ok(
+      r.warnings.some((w) => /^type DocExt: the XSD type of bpmn:Documentation has no xsd:anyAttribute wildcard/.test(w)),
+      r.warnings.join('\n') || '(no warnings)'
+    );
+    const xml = await moddleWrites(docExt, (moddle) => ({
+      documentation: [moddle.create('bpmn:Documentation', { text: 'abstract', lang: 'en' })]
+    }));
+    assert.match(xml, /<bpmn:documentation fx:lang="en">/);
+    const v = validate(docExt, r.xsd, xml);
+    assert.equal(v.code, 3, `BPMN20.xsd must reject fx:lang on <bpmn:documentation>:\n${v.out}`);
+  });
+
   test('warns when the tagAlias does not match the extended BPMN package', async () => {
     // bpmn-moddle writes the extended element with the extension's tagAlias:
     // without "lowerCase" the task becomes <bpmn:Task>, invalid BPMN.
@@ -252,6 +269,12 @@ describe('descriptor features outside the supported subset produce a warning', (
       warning: /^type NoteExt: extends \["Note"\] of this descriptor's own types is not modelled/
     },
     {
+      name: 'a property name with a foreign prefix',
+      types: [{ name: 'Annotation', superClass: ['Element'], properties: [{ name: 'bpmn:name', type: 'String', isAttr: true }] }],
+      warning: /^Annotation\.bpmn:name: property name with a foreign prefix is not modelled/,
+      check: (xsd) => assert.doesNotMatch(xsd, /bpmn:name/)
+    },
+    {
       name: 'a property key the generator does not model',
       types: [
         { name: 'Annotation', superClass: ['Element'], properties: [{ name: 'item', type: 'Note', xml: { serialize: 'xsi:type' } }] },
@@ -341,6 +364,40 @@ describe('supported descriptor features generate without warnings', () => {
     );
     assert.deepEqual(warnings, []);
     assert.doesNotMatch(xsd, /cache/);
+  });
+
+  test('a property name with the descriptor\'s prefix ("fx:priority") is the unprefixed property', async () => {
+    // camunda-bpmn-moddle names properties like this ("camunda:errorMessage").
+    // Emitted verbatim, name="fx:priority" is not an NCName and the schema
+    // does not compile.
+    const d = inline([
+      { name: 'TaskExt', extends: ['bpmn:Task'], properties: [{ name: 'fx:priority', type: 'Integer', isAttr: true }] },
+      {
+        name: 'Annotation',
+        superClass: ['Element'],
+        properties: [
+          { name: 'fx:category', type: 'String', isAttr: true },
+          { name: 'fx:label', type: 'String' }
+        ]
+      }
+    ]);
+    const { xsd, warnings } = generateXsd(d);
+    assert.deepEqual(warnings, []);
+    assert.doesNotMatch(xsd, /name="fx:/);
+    assert.deepEqual(compileXsd(xsd), COMPILES);
+    const xml = await moddleWrites(d, (moddle) => ({
+      'fx:priority': 2,
+      extensionElements: moddle.create('bpmn:ExtensionElements', {
+        values: [moddle.create('fx:Annotation', { 'fx:category': 'review', 'fx:label': 'abstract' })]
+      })
+    }));
+    assert.match(xml, / fx:priority="2"/);
+    assert.match(xml, /<fx:annotation category="review">/);
+    await assertModdleReads(d, xml);
+    const r = validate(d, xsd, xml);
+    assert.equal(r.code, 0, r.out);
+    const wrong = validate(d, xsd, diagram(d, { task: ' fx:priority="high"' }));
+    assert.equal(wrong.code, 3, `fx:priority="high" must be rejected:\n${wrong.out}`);
   });
 
   test('a prefixed child type ("fx:Note") is the descriptor\'s own type', () => {

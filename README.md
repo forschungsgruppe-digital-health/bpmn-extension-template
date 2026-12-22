@@ -145,6 +145,8 @@ Key descriptor conventions:
   `"isAttr": true` properties (anything else is written outside
   `extensionElements`, which `BPMN20.xsd` rejects) and keep
   `"xml": { "tagAlias": "lowerCase" }`, or bpmn-moddle writes `<bpmn:Task>`.
+  A few elements (e.g. `bpmn:Documentation`, `dc:Bounds`) accept no foreign
+  attributes in `BPMN20.xsd`, so do not extend those.
 - `npm run xsd:gen` covers a subset of the descriptor format, listed at the top
   of [`tools/moddle-to-xsd.mjs`](tools/moddle-to-xsd.mjs), and warns about
   anything else. The drift guard `npm run xsd:gen:check` runs it with
