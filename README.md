@@ -349,7 +349,9 @@ properties panel, and download the XML to see your custom data. It wires the
 properties-panel module `extension/src/properties-panel.js`, which includes the
 core module `extension/src/index.js` (`additionalModules` — the *UI* layer), so
 it exercises your actual artifacts, not copies. See [`docs/concepts.md`](docs/concepts.md) for
-what each slot does.
+what each slot does. A status in the toolbar shows import warnings (count and
+first message) and import or export errors, so dropped extension data is
+visible without the browser console (see [`demo/README.md`](demo/README.md#import-and-export-status)).
 
 ```bash
 npm install     # installs the demo too (it is a workspace)

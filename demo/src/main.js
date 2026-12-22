@@ -37,13 +37,58 @@ const modeler = new BpmnModeler({
   }
 });
 
+// Toolbar status (#status). Import warnings and import/export errors are shown
+// there as well as logged to the console, so a diagram that lost extension data
+// on import (e.g. `unparsable content <myext:annotaton> detected`) or an export
+// that failed is visible without opening the dev tools.
+const statusEl = document.querySelector('#status');
+
+// Status of the last import. A successful download shows it again (clearing an
+// earlier export error), so import warnings stay visible until the next import.
+let importStatus = { kind: statusEl.dataset.kind, text: statusEl.textContent };
+
+// bpmn-js types warnings as strings, but passes plain objects with a `message`
+// (moddle's `{ message, error }`, the importer's `{ message, context }`);
+// import and export errors are Error objects.
+const messageOf = (problem) => (problem && problem.message) || String(problem);
+// moddle messages put line/column details on further lines: the toolbar shows
+// the first line, the tooltip the full text.
+const firstLine = (text) => text.split('\n')[0].trim();
+
+function showStatus({ kind, text, details = text }) {
+  statusEl.dataset.kind = kind;
+  statusEl.textContent = text;
+  statusEl.title = details;
+}
+
+function errorStatus(action, err) {
+  const message = messageOf(err);
+  return { kind: 'error', text: `${action} failed: ${firstLine(message)}`, details: message };
+}
+
 async function openDiagram(xml) {
   try {
-    await modeler.importXML(xml);
+    const { warnings } = await modeler.importXML(xml);
     modeler.get('canvas').zoom('fit-viewport');
+    if (warnings.length) {
+      console.warn(`imported diagram with ${warnings.length} warning(s)`, warnings);
+      const messages = warnings.map(messageOf);
+      importStatus = {
+        kind: 'warning',
+        text: `Imported with ${warnings.length} warning(s): ${firstLine(messages[0])}`,
+        details: messages.join('\n\n')
+      };
+    } else {
+      importStatus = { kind: 'ok', text: 'Imported, no warnings' };
+    }
   } catch (err) {
     console.error('failed to import diagram', err);
+    if (err.warnings?.length) {
+      console.warn(`import failed after ${err.warnings.length} warning(s)`, err.warnings);
+    }
+    importStatus = errorStatus('Import', err);
   }
+  showStatus(importStatus);
 }
 
 document.querySelector('#load-example').addEventListener('click', () => {
@@ -59,8 +104,10 @@ document.querySelector('#download').addEventListener('click', async () => {
     link.download = 'diagram.bpmn';
     link.click();
     URL.revokeObjectURL(link.href);
+    showStatus(importStatus);
   } catch (err) {
     console.error('failed to export diagram', err);
+    showStatus(errorStatus('Export', err));
   }
 });
 
