@@ -327,4 +327,10 @@ guidance once.
 
 ## License
 
-MIT. Replace the placeholder in `LICENSE` with your name and year.
+MIT — Copyright (c) 2026 Forschungsgruppe Digital Health. See [`LICENSE`](LICENSE).
+
+**Created your repo from this template?** Before you publish, replace the
+copyright holder and year in `LICENSE` and the `author` field in `package.json`
+with your own; npm ships `LICENSE` in every package. Leave
+`skills/architecture-review/LICENSE` untouched: it is the upstream notice for
+the vendored skill (Copyright (c) 2025 Addy Osmani) and must stay with it.

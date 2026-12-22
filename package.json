@@ -4,6 +4,7 @@
   "description": "Template for a custom BPMN 2.0 / bpmn.io extension with automated conformance checks.",
   "type": "module",
   "license": "MIT",
+  "author": "Forschungsgruppe Digital Health",
   "engines": {
     "node": ">=22"
   },
