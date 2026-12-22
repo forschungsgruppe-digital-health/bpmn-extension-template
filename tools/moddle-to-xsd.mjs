@@ -41,6 +41,10 @@
 //   - isReference properties     -> the referenced id: an xsd:string attribute, or
 //                                   (non-attribute) a local element named after the property
 //   - isVirtual properties       -> skipped (moddle never serializes them)
+//   - primitive types            -> String: xsd:string, Integer: xsd:int,
+//                                   Boolean: <prefix>:moddleBoolean ("true" | "false"),
+//                                   Real: <prefix>:moddleReal (xsd:double without INF/-INF);
+//                                   see PRIMITIVES for why
 // Child elements go into <xsd:choice minOccurs="0" maxOccurs="unbounded">:
 // moddle reads them in any order, so the XSD must not enforce the descriptor
 // order. XSD 1.0 cannot combine "any order" with per-child counts, so the
@@ -53,12 +57,46 @@ import { fileURLToPath } from 'node:url';
 
 const XSD_NS = 'http://www.w3.org/2001/XMLSchema';
 
-// moddle primitive -> XSD built-in type
+// moddle primitive -> XSD type. bpmn-moddle reads a Boolean as `value ===
+// "true"`, an Integer with parseInt and a Real with parseFloat. Where the XSD
+// built-in admits values that bpmn-moddle silently changes, the primitive maps
+// to a simple type of its own (SIMPLE_TYPES below, emitted into the target
+// namespace only if used), so `npm run xsd:ext` rejects those values:
+//   - Boolean: xsd:boolean also admits "1", "0" and surrounding whitespace,
+//     which bpmn-moddle reads as false. An enumeration facet is not allowed on
+//     xsd:boolean, and its pattern facet sees the value only after whitespace
+//     collapsing, so the restriction is of xsd:string (whitespace preserved).
+//   - Real: xsd:double also admits "INF" and "-INF", which parseFloat reads as
+//     NaN.
+//   - Integer: every xsd:int reads as itself, so the built-in stays.
 const PRIMITIVES = {
   String: 'xsd:string',
-  Boolean: 'xsd:boolean',
+  Boolean: 'moddleBoolean',
   Integer: 'xsd:int',
-  Real: 'xsd:double'
+  Real: 'moddleReal'
+};
+
+// No name starts with "t", so none can clash with a generated complex type
+// (t<TypeName>): XSD simple and complex types share one symbol space.
+const SIMPLE_TYPES = {
+  moddleBoolean: [
+    '  <!-- moddle Boolean: exactly "true" or "false". bpmn-moddle reads any other value, including',
+    '       the xsd:boolean values "1" and "0", as false. -->',
+    '  <xsd:simpleType name="moddleBoolean">',
+    '    <xsd:restriction base="xsd:string">',
+    '      <xsd:enumeration value="true"/>',
+    '      <xsd:enumeration value="false"/>',
+    '    </xsd:restriction>',
+    '  </xsd:simpleType>'
+  ],
+  moddleReal: [
+    '  <!-- moddle Real: an xsd:double other than INF and -INF, which bpmn-moddle reads as NaN. -->',
+    '  <xsd:simpleType name="moddleReal">',
+    '    <xsd:restriction base="xsd:double">',
+    '      <xsd:pattern value="[+\\-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([Ee][+\\-]?[0-9]+)?|NaN"/>',
+    '    </xsd:restriction>',
+    '  </xsd:simpleType>'
+  ]
 };
 
 // Descriptor keys this generator understands. "meta" and "isAbstract" do not
@@ -126,6 +164,15 @@ export function generateXsd(descriptor) {
     types.filter((t) => !isExtendsOnly(t)).map((t) => [t.name, tagName(t.name, tagAlias)])
   );
 
+  // moddle primitive -> qualified XSD type name; records the simple types used
+  const usedSimpleTypes = new Set();
+  const xsdType = (type) => {
+    const name = PRIMITIVES[type];
+    if (!name || !Object.hasOwn(SIMPLE_TYPES, name)) return name;
+    usedSimpleTypes.add(name);
+    return `${prefix}:${name}`;
+  };
+
   const unknownKeys = (owner, obj, known) => {
     for (const key of Object.keys(obj)) {
       if (!known.has(key)) warnings.push(`${owner}: "${key}" is not modelled by this generator (ignored)`);
@@ -133,7 +180,7 @@ export function generateXsd(descriptor) {
   };
 
   const attrLine = (owner, p, indent) => {
-    const type = PRIMITIVES[p.type] || 'xsd:string';
+    const type = xsdType(p.type) || 'xsd:string';
     if (!PRIMITIVES[p.type] && !p.isReference) {
       warnings.push(`${owner}.${p.name}: non-primitive attribute type "${p.type}" mapped to xsd:string`);
     }
@@ -149,7 +196,7 @@ export function generateXsd(descriptor) {
   const childParticle = (owner, p) => {
     if (PRIMITIVES[p.type]) {
       // primitive-valued child element: <prefix:propertyName>text</prefix:propertyName>
-      return { key: `${prefix}:${p.name}`, line: `<xsd:element name="${p.name}" type="${PRIMITIVES[p.type]}"/>` };
+      return { key: `${prefix}:${p.name}`, line: `<xsd:element name="${p.name}" type="${xsdType(p.type)}"/>` };
     }
     if (p.isReference) {
       // moddle writes the referenced element's id as text: <prefix:propertyName>Id_1</prefix:propertyName>.
@@ -294,7 +341,7 @@ export function generateXsd(descriptor) {
       out.push('  </xsd:complexType>');
     } else if (body) {
       // text content + attributes -> simpleContent
-      const base = PRIMITIVES[body.type] || 'xsd:string';
+      const base = xsdType(body.type) || 'xsd:string';
       out.push(`  <xsd:complexType name="t${t.name}">`);
       out.push('    <xsd:simpleContent>');
       out.push(`      <xsd:extension base="${base}">`);
@@ -319,6 +366,11 @@ export function generateXsd(descriptor) {
       }
     }
     out.push('');
+  }
+
+  // the restricted primitive types, in a fixed order
+  for (const [name, lines] of Object.entries(SIMPLE_TYPES)) {
+    if (usedSimpleTypes.has(name)) out.push(...lines, '');
   }
 
   out.push('</xsd:schema>');

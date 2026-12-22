@@ -1,4 +1,4 @@
-// Tests for the schema tools/moddle-to-xsd.mjs generates (issue #32).
+// Tests for the schema tools/moddle-to-xsd.mjs generates (issues #32 and #29).
 //
 // The generated XSD must compile and must accept what bpmn-moddle actually
 // writes and reads. For the fixture descriptors in fixtures/moddle-to-xsd/,
@@ -129,7 +129,7 @@ describe('"extends" types: attributes on BPMN elements', () => {
 
   test('declares global attributes and no element', () => {
     assert.match(xsd, /^ {2}<xsd:attribute name="priority" type="xsd:int"\/>$/m);
-    assert.match(xsd, /^ {2}<xsd:attribute name="urgent" type="xsd:boolean" default="false"\/>$/m);
+    assert.match(xsd, /^ {2}<xsd:attribute name="urgent" type="fx:moddleBoolean" default="false"\/>$/m);
     assert.doesNotMatch(xsd, /<xsd:element\b/);
   });
 
@@ -150,6 +150,24 @@ describe('"extends" types: attributes on BPMN elements', () => {
     const r = validate(d, xsd, diagram(d, { task: ' fx:priority="high"' }));
     assert.equal(r.code, 3, `fx:priority="high" must be rejected by the global attribute declaration:\n${r.out}`);
     assert.match(r.out, /priority/);
+  });
+
+  // Issue #29: xsd:boolean admits these, but bpmn-moddle reads them as false.
+  for (const value of ['1', '0', 'TRUE', ' true']) {
+    test(`rejects the Boolean value ${JSON.stringify(value)}, which bpmn-moddle reads as false`, () => {
+      const r = validate(d, xsd, diagram(d, { task: ` fx:urgent="${value}"` }));
+      assert.equal(r.code, 3, `fx:urgent=${JSON.stringify(value)} must be rejected:\n${r.out}`);
+      assert.match(r.out, /urgent/);
+    });
+  }
+
+  test('accepts the Boolean values bpmn-moddle reads as written', async () => {
+    for (const value of ['true', 'false']) {
+      const xml = diagram(d, { task: ` fx:urgent="${value}"` });
+      await assertModdleReads(d, xml);
+      const r = validate(d, xsd, xml);
+      assert.equal(r.code, 0, r.out);
+    }
   });
 
   test('warns when the extended element admits no foreign attributes (bpmn:Documentation)', async () => {
@@ -243,6 +261,80 @@ describe('child elements: references and any order', () => {
     assert.equal(r.code, 3, `<fx:bogus/> must be rejected:\n${r.out}`);
     assert.match(r.out, /bogus/);
   });
+});
+
+describe('primitive types admit only values bpmn-moddle reads as written (issue #29)', () => {
+  const d = inline([
+    { name: 'TaskExt', extends: ['bpmn:Task'], properties: [{ name: 'weight', type: 'Real', isAttr: true }] },
+    { name: 'Flag', superClass: ['Element'], properties: [{ name: 'value', type: 'Boolean', isBody: true }] },
+    {
+      name: 'Annotation',
+      superClass: ['Element'],
+      properties: [
+        { name: 'done', type: 'Boolean' },
+        { name: 'flag', type: 'Flag' }
+      ]
+    }
+  ]);
+  const { xsd, warnings } = generateXsd(d);
+
+  test('generates without warnings and compiles', () => {
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(compileXsd(xsd), COMPILES);
+  });
+
+  test('Boolean and Real map to restricted types, each declared once', () => {
+    assert.match(xsd, /^ {2}<xsd:attribute name="weight" type="fx:moddleReal"\/>$/m);
+    assert.match(xsd, /^ {6}<xsd:extension base="fx:moddleBoolean">$/m);
+    assert.match(xsd, /^ {6}<xsd:element name="done" type="fx:moddleBoolean"\/>$/m);
+    assert.equal(xsd.match(/<xsd:simpleType name="moddleBoolean">/g).length, 1);
+    assert.equal(xsd.match(/<xsd:simpleType name="moddleReal">/g).length, 1);
+    assert.doesNotMatch(xsd, /xsd:boolean"|type="xsd:double"/);
+  });
+
+  test('a restricted type is declared only if a property uses it', () => {
+    const plain = generateXsd(
+      inline([{ name: 'Annotation', superClass: ['Element'], properties: [{ name: 'size', type: 'Integer', isAttr: true }] }])
+    );
+    assert.deepEqual(plain.warnings, []);
+    assert.doesNotMatch(plain.xsd, /simpleType/);
+  });
+
+  test('accepts the values as bpmn-moddle writes them', async () => {
+    const xml = await moddleWrites(d, (moddle) => ({
+      weight: 1.5,
+      extensionElements: moddle.create('bpmn:ExtensionElements', {
+        values: [moddle.create('fx:Annotation', { done: true, flag: moddle.create('fx:Flag', { value: false }) })]
+      })
+    }));
+    assert.match(xml, / fx:weight="1.5"/);
+    assert.match(xml, /<fx:done>true<\/fx:done>/);
+    assert.match(xml, /<fx:flag>false<\/fx:flag>/);
+    await assertModdleReads(d, xml);
+    const r = validate(d, xsd, xml);
+    assert.equal(r.code, 0, r.out);
+  });
+
+  test('accepts Real spellings that bpmn-moddle reads as the same number', () => {
+    for (const value of ['1e3', '.5', '-0', '+2.50', 'NaN']) {
+      const r = validate(d, xsd, diagram(d, { task: ` fx:weight="${value}"` }));
+      assert.equal(r.code, 0, `fx:weight=${JSON.stringify(value)}:\n${r.out}`);
+    }
+  });
+
+  const rejected = [
+    ['a Real "INF" (bpmn-moddle: NaN)', { task: ' fx:weight="INF"' }, /weight/],
+    ['a Real "-INF" (bpmn-moddle: NaN)', { task: ' fx:weight="-INF"' }, /weight/],
+    ['a Boolean child element "1"', { ext: '<fx:annotation><fx:done>1</fx:done></fx:annotation>' }, /done/],
+    ['a Boolean body "0"', { ext: '<fx:annotation><fx:flag>0</fx:flag></fx:annotation>' }, /flag/]
+  ];
+  for (const [name, parts, mentions] of rejected) {
+    test(`rejects ${name}`, () => {
+      const r = validate(d, xsd, diagram(d, parts));
+      assert.equal(r.code, 3, r.out);
+      assert.match(r.out, mentions);
+    });
+  }
 });
 
 describe('descriptor features outside the supported subset produce a warning', () => {

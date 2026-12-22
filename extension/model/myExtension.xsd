@@ -14,7 +14,7 @@
       <xsd:element ref="myext:note"/>
     </xsd:choice>
     <xsd:attribute name="category" type="xsd:string"/>
-    <xsd:attribute name="reviewed" type="xsd:boolean" default="false"/>
+    <xsd:attribute name="reviewed" type="myext:moddleBoolean" default="false"/>
   </xsd:complexType>
 
   <xsd:element name="note" type="myext:tNote"/>
@@ -25,5 +25,14 @@
       </xsd:extension>
     </xsd:simpleContent>
   </xsd:complexType>
+
+  <!-- moddle Boolean: exactly "true" or "false". bpmn-moddle reads any other value, including
+       the xsd:boolean values "1" and "0", as false. -->
+  <xsd:simpleType name="moddleBoolean">
+    <xsd:restriction base="xsd:string">
+      <xsd:enumeration value="true"/>
+      <xsd:enumeration value="false"/>
+    </xsd:restriction>
+  </xsd:simpleType>
 
 </xsd:schema>
