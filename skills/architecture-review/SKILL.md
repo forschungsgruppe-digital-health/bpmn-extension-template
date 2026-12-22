@@ -30,9 +30,11 @@ Re-sync policy: change content from upstream only on purpose, in its own
 reviewed change, never mixed into other work. To re-sync:
   1. List upstream changes to the file; everything newer than the base
      revision is drift:
-       gh api 'repos/addyosmani/agent-skills/commits?path=skills/code-review-and-quality/SKILL.md&sha=main'
-  2. Diff this body against upstream at the base revision. Only the local
-     adaptations above may show up; anything else is an unrecorded local edit.
+       gh api 'repos/addyosmani/agent-skills/commits?path=skills/code-review-and-quality/SKILL.md&sha=main&per_page=100'
+  2. Diff this file against upstream at the base revision (from the repo root).
+     Only the local adaptations above may show up; anything else is an
+     unrecorded local edit:
+       gh api -H 'Accept: application/vnd.github.raw' 'repos/addyosmani/agent-skills/contents/skills/code-review-and-quality/SKILL.md?ref=<base revision SHA>' | diff - skills/architecture-review/SKILL.md
   3. Take the upstream changes, re-apply the adaptations, and update the base
      revision SHA, dates and blob here (and the LICENSE if upstream changed it).
 -->
