@@ -1,12 +1,20 @@
 #!/usr/bin/env node
 //
-// Round-trip every example diagram through bpmn-moddle with the custom
-// extension registered, and fail unless the data comes back unchanged.
+// Round-trip every example diagram, or the diagrams given as arguments,
+// through bpmn-moddle with the custom extension registered, and fail unless
+// the data comes back unchanged.
 //
 // The descriptors are the ones .bpmnlintrc registers under "moddleExtensions"
 // (tools/lib/config.mjs; the run fails if an extension/model/*.json is not
-// registered there), the diagrams every one under examples/
-// (tools/lib/diagrams.mjs). Each diagram goes through these stages:
+// registered there). The diagrams are every one under examples/
+// (tools/lib/diagrams.mjs), or, with arguments, the files and the diagrams
+// under the directories they name (resolveDiagrams; a path that does not
+// exist or a directory without a diagram fails):
+//
+//   node tools/moddle-roundtrip.mjs                       # examples/, the gate
+//   node tools/moddle-roundtrip.mjs diagrams/order.bpmn   # npm run roundtrip -- <path>...
+//
+// Each diagram goes through these stages:
 //
 //   0. namespace  A registered prefix bound to another URI than its
 //                 descriptor's uri (xmlns:myext=".../my-extension/1.1") fails:
@@ -45,15 +53,23 @@
 // what the file says. This is the check that actually covers your
 // <extensionElements>, which the XSD does not.
 //
-// Finally, the run fails unless every descriptor of this repository is
-// exercised: at least one positive fixture must hold data of its types.
+// Finally, a run without arguments fails unless every descriptor of this
+// repository is exercised: at least one positive fixture must hold data of its
+// types. With arguments it checks the diagrams named and skips this coverage
+// check, which only a run over all of examples/valid/ can decide. A file
+// under examples/valid/ is a positive fixture however its path is spelled
+// (./examples/valid/a.bpmn, an absolute path); any other file needs no
+// extension data, and data in another format version of the namespace is left
+// to the lint (myext/no-unrecognized-extension-elements), as for the negative
+// fixtures.
 //
 // Requires a prior `npm ci`.
 import { readFileSync, realpathSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BpmnModdle } from 'bpmn-moddle';
 import { bindingProblems, ConfigError, loadDescriptors } from './lib/config.mjs';
-import { DiagramsError, findDiagrams } from './lib/diagrams.mjs';
+import { DiagramsError, findDiagrams, resolveDiagrams } from './lib/diagrams.mjs';
 import { namespaceDeclarations } from './validate-xsd-ext.mjs';
 
 // moddle primitives that bpmn-moddle converts from the XML string on read
@@ -360,11 +376,17 @@ const isMain = (() => {
 })();
 
 if (isMain) {
+  const args = process.argv.slice(2);
+  if (args.some((a) => a.startsWith('-'))) {
+    console.error('usage: node tools/moddle-roundtrip.mjs [<file or directory>...]  (write a path that starts with "-" as ./-name)');
+    process.exit(2);
+  }
+  const explicit = args.length > 0;
   let registered;
   let files;
   try {
     registered = loadDescriptors();
-    files = findDiagrams('examples');
+    files = explicit ? resolveDiagrams(args) : findDiagrams('examples');
   } catch (err) {
     if (!(err instanceof ConfigError || err instanceof DiagramsError)) throw err;
     console.error(err.message);
@@ -381,10 +403,13 @@ if (isMain) {
     process.exit(1);
   }
 
+  // A positive fixture: a file under examples/valid/, however the path is spelled.
+  const isPositive = (file) => relative(process.cwd(), resolve(file)).split('\\').join('/').startsWith('examples/valid/');
+
   let failed = 0;
   const exercised = new Set();
   for (const file of files) {
-    const positive = file.startsWith('examples/valid/');
+    const positive = isPositive(file);
     let problems;
     try {
       const result = await roundtrip.check(readFileSync(file, 'utf8'), { positive });
@@ -403,8 +428,15 @@ if (isMain) {
   }
 
   // Every descriptor must be exercised by a positive fixture, or the checks
-  // pass over its types without ever seeing them.
-  for (const { path, descriptor } of own) {
+  // pass over its types without ever seeing them. Only a run over all of
+  // examples/ can tell.
+  if (explicit) {
+    console.log(
+      `note: ${files.length} diagram(s) from the paths given. The check that every descriptor is used by a ` +
+        'positive fixture is skipped; it runs without arguments (npm run roundtrip).'
+    );
+  }
+  for (const { path, descriptor } of explicit ? [] : own) {
     if (exercised.has(descriptor.prefix)) continue;
     failed++;
     console.error(

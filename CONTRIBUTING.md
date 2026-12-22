@@ -62,6 +62,13 @@ Individual checks:
 | `npm run package:smoke` | packs the package, installs the tarball into a scratch consumer with only the required peers, resolves every `exports` entry and bundles the main entry with Vite (then `./properties-panel` with the optional peers). Then packs the lint plugin, installs it with the main package and bpmnlint (npm's linked strategy) and lints the examples with the consumer `.bpmnlintrc`; the reports must equal the repo's. Needs the npm registry or a warm npm cache |
 | `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
 
+Without arguments, the checks above read the diagrams under `examples/` only,
+which is what the gate runs. To check a diagram anywhere else, name it: `node tools/lint.mjs <file>...`,
+`npm run roundtrip -- <file>...`, `npm run xsd -- <file>...` and
+`npm run xsd:ext -- <file>...` take files or directories and fail on a path
+that does not exist or a directory without a diagram (see
+[Checking your own diagrams](README.md#checking-your-own-diagrams)).
+
 bpmnlint, the round-trip, the XSD generator (and its drift guard),
 `xsd:ext`, the version check, the tests and the demo read the descriptors from
 `"moddleExtensions"` in `.bpmnlintrc` and nothing else (`tools/lib/config.mjs`;

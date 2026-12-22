@@ -390,12 +390,15 @@ describe('CLI', () => {
     if (scratch) rmSync(scratch, { recursive: true, force: true });
   });
 
-  // Run the CLI in a directory whose examples/ holds the given diagrams.
-  function run(name, diagrams) {
+  // Run the CLI, with `args`, in a directory whose examples/valid/ holds the
+  // given diagrams and whose diagrams/ holds the `others`.
+  function run(name, diagrams, { args = [], others = {} } = {}) {
     const dir = join(scratch, name);
     mkdirSync(join(dir, 'examples', 'valid'), { recursive: true });
     for (const [file, xml] of Object.entries(diagrams)) writeFileSync(join(dir, 'examples', 'valid', file), xml);
-    const r = spawnSync(process.execPath, [cli], { cwd: dir, encoding: 'utf8' });
+    mkdirSync(join(dir, 'diagrams'));
+    for (const [file, xml] of Object.entries(others)) writeFileSync(join(dir, 'diagrams', file), xml);
+    const r = spawnSync(process.execPath, [cli, ...args], { cwd: dir, encoding: 'utf8' });
     if (r.error) throw r.error;
     return { code: r.status, stdout: r.stdout, stderr: r.stderr };
   }
@@ -430,6 +433,39 @@ describe('CLI', () => {
     const r = run('case', { 'A.BPMN': validFixture });
     assert.equal(r.code, 0, r.stderr);
     assert.match(r.stdout, /^OK {3}examples\/valid\/A\.BPMN$/m);
+  });
+
+  const noData = validFixture.replace(/<myext:annotation[\s\S]*<\/myext:annotation>/, '');
+
+  test('with paths, checks only the diagrams named and skips the descriptor coverage check (issue #36)', () => {
+    const r = run('paths', { 'a.bpmn': withReviewed(' reviewed="1"') }, {
+      args: ['diagrams/plain.bpmn'],
+      others: { 'plain.bpmn': noData }
+    });
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^OK {3}diagrams\/plain\.bpmn$/m);
+    assert.doesNotMatch(`${r.stdout}${r.stderr}`, /examples\/valid\/a\.bpmn|no positive fixture/);
+    assert.match(r.stdout, /^note: 1 diagram\(s\) from the paths given/m);
+  });
+
+  test('with paths, a file under examples/valid/ is still a positive fixture, however it is spelled (issue #36)', () => {
+    const r = run('paths-positive', { 'a.bpmn': noData }, { args: ['./examples/valid/a.bpmn'] });
+    assert.equal(r.code, 1, r.stdout);
+    assert.match(r.stderr, /^FAIL \.\/examples\/valid\/a\.bpmn\n {5}- fixture: no myext data/m);
+    assert.doesNotMatch(r.stderr, /FAIL .*: no positive fixture/);
+  });
+
+  test('with paths, a lossy value fails as in the gate (issue #36)', () => {
+    const r = run('paths-lossy', {}, { args: ['diagrams'], others: { 'b.bpmn': withReviewed(' reviewed="1"') } });
+    assert.equal(r.code, 1, r.stdout);
+    assert.match(r.stderr, /^FAIL diagrams\/b\.bpmn\n {5}- read: .*myext:reviewed "1" is read as false/m);
+  });
+
+  test('exits 1 when a path does not exist (issue #36)', () => {
+    const r = run('paths-missing', { 'a.bpmn': validFixture }, { args: ['diagrams/typo.bpmn'] });
+    assert.equal(r.code, 1, r.stdout);
+    assert.match(r.stderr, /^diagrams\/typo\.bpmn does not exist\.$/m);
+    assert.equal(r.stdout, '');
   });
 
   test('exits 1 when no positive fixture holds extension data (issue #34)', () => {
