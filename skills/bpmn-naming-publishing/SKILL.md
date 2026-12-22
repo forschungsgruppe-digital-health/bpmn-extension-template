@@ -25,8 +25,10 @@ Run `npm run conventions`, then confirm:
   check by hand: the name starts with `bpmnlint-plugin-`, `license` is set,
   there are no `dependencies` (its rules `require` only Node built-ins and the
   plugin's own files), `bpmnlint` is a peer (`^11.5.0 || ^12.0.0`), `files`
-  lists `index.js` and `rules`, `repository` has the repo URL and the
-  plugin's `directory`, and there is no `exports` map. `npm run package:smoke`
+  lists `index.js`, `lib` and `rules`, `repository` has the URL of the
+  repository the release runs in (in a repo created from this template, your
+  own; npm provenance rejects any other) and the plugin's `directory`, and
+  there is no `exports` map. `npm run package:smoke`
   must pass: it installs the packed plugin and lints the examples with it.
 - In a repo created from this template, `LICENSE` and its copy
   `extension/lint/bpmnlint-plugin-myext/LICENSE` name your own copyright

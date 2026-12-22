@@ -33,13 +33,16 @@ npx bpmnlint "diagrams/**/*.bpmn"
 
 Needs bpmnlint 11.5 or later, the first release that reads
 `moddleExtensions`. Without that entry bpmnlint does not know the `myext:`
-types, and these rules report nothing.
+types: `annotation-requires-category` then checks nothing, and
+`no-unrecognized-extension-elements` reports every `myext:` element as not
+recognised.
 
 ## Rules
 
 | Rule | `recommended` | Reports |
 |------|---------------|---------|
 | `annotation-requires-category` | `error` | a `myext:Annotation` whose `category` attribute is missing, empty or whitespace only |
+| `no-unrecognized-extension-elements` | `error` | `myext:` data that bpmnlint could not type: the descriptor is not registered (`moddleExtensions`), or the diagram uses another namespace URI, e.g. another format version |
 
 More in
 [Linting diagrams with the plugin](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template#linting-diagrams-with-the-plugin).

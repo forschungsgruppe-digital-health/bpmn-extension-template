@@ -305,9 +305,10 @@ function ruleLoadHint(consumer, stderr) {
   const res = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(id)})`], { cwd: consumer, encoding: 'utf8' });
   if (res.status === 0) return '';
   const error = res.stderr.split('\n').find((l) => /^\w*Error\b/.test(l)) || res.stderr.trim();
-  return `\nrequire("${id}") in the consumer: ${error}\nHint: the rule file must be in the tarball ` +
-    '("files"), and a rule may require only Node built-ins, files of its plugin and packages the ' +
-    'plugin declares in "dependencies" or "peerDependencies".';
+  return `\nrequire("${id}") in the consumer: ${error}\nHint: the rule file and every plugin file it ` +
+    'requires (e.g. under lib/) must be in the tarball ("files"), and a rule may require only Node ' +
+    'built-ins, files of its plugin and packages the plugin declares in "dependencies" or ' +
+    '"peerDependencies".';
 }
 
 // The repo's .bpmnlintrc as a consumer writes it: a "moddleExtensions" path
