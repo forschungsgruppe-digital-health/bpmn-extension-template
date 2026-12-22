@@ -4,7 +4,9 @@
 //
 // Every other check reads the sources in place. This one tests the PUBLISHED
 // shape of the package: the tarball, its `files`, its `exports` map, and
-// whether the entry points bundle with the peers a consumer actually has.
+// whether the entry points bundle with the peers a consumer actually has. It
+// does the same for the lint plugin, which is published as a package of its
+// own: does it load from its tarball and lint like it does in the repo?
 //
 //   1. `npm pack` the package (the tarball `npm publish` would upload) and
 //      check that every `exports` target is in it.
@@ -19,6 +21,16 @@
 //      optional peer with a stub, and the build fails on its first named import.
 //   5. If "./properties-panel" is exported: install the optional peers too and
 //      bundle that entry together with bpmn-js-properties-panel.
+//   6. For every workspace that is a bpmnlint plugin (bpmnlint-plugin-*, a
+//      package of its own): `npm pack` it, check that the tarball has its
+//      "main" and a LICENSE, and install it with the main package and bpmnlint
+//      into a second consumer with npm's linked install strategy, where a
+//      package sees only what it declares (as under pnpm). Lint the examples
+//      there with the repo's .bpmnlintrc, its "moddleExtensions" paths turned
+//      into the package's exports ("bpmn-js-my-extension/moddle"): the reports
+//      must equal the repo's own lint run, and examples/invalid/ must fail with
+//      an error from the plugin. This is the consumer .bpmnlintrc the README
+//      documents.
 //
 // Exit 0 = every step passed; exit 1 = a step failed (the message says which).
 // Needs a prior `npm install` (for the pinned peer versions and Vite, which
@@ -27,13 +39,13 @@
 // directory for debugging.
 import { spawnSync } from 'node:child_process';
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync
+  cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
+import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const KEEP = process.argv.includes('--keep');
@@ -91,9 +103,8 @@ function installedVersion(name) {
   return readJson(file).version;
 }
 
-function install(consumer, pkgName, tarball, peers) {
-  const dependencies = { [pkgName]: `file:${tarball}` };
-  for (const name of peers) dependencies[name] = installedVersion(name);
+// Write a consumer package.json with `dependencies` and install them.
+function installDependencies(consumer, dependencies, npmArgs = []) {
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({
     name: 'package-smoke-consumer',
     private: true,
@@ -103,8 +114,14 @@ function install(consumer, pkgName, tarball, peers) {
   npm([
     'install', '--prefix', consumer,
     '--no-audit', '--no-fund', '--no-package-lock', '--ignore-scripts',
-    '--prefer-offline', '--loglevel=error'
+    '--prefer-offline', '--loglevel=error', ...npmArgs
   ], consumer);
+}
+
+function install(consumer, pkgName, tarball, peers) {
+  const dependencies = { [pkgName]: `file:${tarball}` };
+  for (const name of peers) dependencies[name] = installedVersion(name);
+  installDependencies(consumer, dependencies);
   return peers.map((name) => `${name}@${dependencies[name]}`).join(', ');
 }
 
@@ -226,6 +243,180 @@ async function bundle(vite, consumer, label, entry, expectedFiles) {
       missing.map((s) => `  ${s}`).join('\n'));
   }
   return ids.length;
+}
+
+// --- lint plugins ------------------------------------------------------------
+
+// bpmnlint loads "plugin:<key>/<config>" only from an installed package named
+// bpmnlint-plugin-<key> (@scope/bpmnlint-plugin-<key> for "@scope/<key>").
+const LINT_PLUGIN_NAME = /^(@[^/]+\/)?bpmnlint-plugin-(.+)$/;
+
+// The workspaces that are bpmnlint plugins, i.e. packages of their own.
+function lintPluginWorkspaces(pkg) {
+  const patterns = Array.isArray(pkg.workspaces) ? pkg.workspaces : pkg.workspaces?.packages || [];
+  return patterns
+    .flatMap((pattern) => globSync(pattern, { cwd: ROOT }))
+    .filter((dir) => existsSync(join(ROOT, dir, 'package.json')))
+    .map((dir) => ({ dir: posix(dir), manifest: readJson(join(ROOT, dir, 'package.json')) }))
+    .filter(({ manifest }) => !manifest.private && LINT_PLUGIN_NAME.test(manifest.name || ''))
+    .map((plugin) => {
+      const [, scope = '', key] = LINT_PLUGIN_NAME.exec(plugin.manifest.name);
+      return { ...plugin, key: scope + key };
+    });
+}
+
+// Plugin keys a bpmnlint config uses: "myext" for an extends entry
+// "plugin:myext/recommended" or a rule "myext/annotation-requires-category".
+function configuredPluginKeys(config) {
+  const keys = new Set();
+  for (const entry of [].concat(config.extends || [])) {
+    const m = /^plugin:(.+)\/[^/]+$/.exec(entry);
+    if (m) keys.add(m[1]);
+  }
+  for (const rule of Object.keys(config.rules || {})) {
+    const i = rule.lastIndexOf('/');
+    if (i > 0) keys.add(rule.slice(0, i));
+  }
+  return keys;
+}
+
+// Run the bpmnlint CLI installed for `cwd` on `pattern`, with the .bpmnlintrc
+// in `cwd`. The absolute paths bpmnlint prints are made relative to `cwd`, so
+// two runs on copies of the same files compare equal.
+function bpmnlint(cwd, pattern) {
+  const bin = createRequire(join(cwd, 'package.json')).resolve('bpmnlint/bin/bpmnlint.js');
+  const res = spawnSync(process.execPath, ['--no-warnings', bin, pattern], { cwd, encoding: 'utf8' });
+  if (res.error) fail(`could not run bpmnlint: ${res.error.message}`);
+  const clean = (text) => stripVTControlCharacters(text || '')
+    .split(realpathSync(cwd) + sep).join('<cwd>/')
+    .trimEnd();
+  return { status: res.status, stdout: clean(res.stdout), stderr: clean(res.stderr) };
+}
+
+// bpmnlint reports a rule that throws while it loads (e.g. on a require of an
+// undeclared package) only as "cannot resolve rule <name> from <plugin>".
+// Load that rule in the consumer directly to show the underlying error.
+function ruleLoadHint(consumer, stderr) {
+  const m = /cannot resolve rule <([^>]+)> from <([^>]+)>/.exec(stderr);
+  if (!m) return '';
+  const [, rule, plugin] = m;
+  const pluginName = LINT_PLUGIN_NAME.test(plugin) ? plugin : plugin.replace(/^(@[^/]+\/)?/, '$1bpmnlint-plugin-');
+  const id = `${pluginName}/rules/${rule}`;
+  const res = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(id)})`], { cwd: consumer, encoding: 'utf8' });
+  if (res.status === 0) return '';
+  const error = res.stderr.split('\n').find((l) => /^\w*Error\b/.test(l)) || res.stderr.trim();
+  return `\nrequire("${id}") in the consumer: ${error}\nHint: the rule file and every plugin file it ` +
+    'requires (e.g. under lib/) must be in the tarball ("files"), and a rule may require only Node ' +
+    'built-ins, files of its plugin and packages the plugin declares in "dependencies" or ' +
+    '"peerDependencies".';
+}
+
+// The repo's .bpmnlintrc as a consumer writes it: a "moddleExtensions" path
+// into this repo becomes the package specifier that exports the same file
+// ("./extension/model/myExtension.json" -> "bpmn-js-my-extension/moddle").
+function consumerLintConfig(pkg, subpaths, config) {
+  const moddleExtensions = {};
+  for (const [prefix, ref] of Object.entries(config.moddleExtensions || {})) {
+    if (!/^\.\.?\//.test(ref)) {
+      moddleExtensions[prefix] = ref;
+      continue;
+    }
+    const file = resolve(ROOT, ref);
+    const subpath = Object.keys(subpaths).find((s) => !s.includes('*') &&
+      exportTargets(subpaths[s]).some((target) => resolve(ROOT, target) === file));
+    if (!subpath) {
+      fail(`.bpmnlintrc: moddleExtensions["${prefix}"] -> ${ref} is not exported by ${pkg.name}, ` +
+        'so a consumer of the lint plugin cannot register it. Add it to "exports".');
+    }
+    moddleExtensions[prefix] = specifier(pkg.name, subpath);
+  }
+  return { ...config, moddleExtensions };
+}
+
+// Pack a lint-plugin workspace, install it from the tarball the way a consumer
+// does, and lint the examples with it. The install uses npm's linked strategy:
+// every package sees only its own declared dependencies (as under pnpm), so a
+// rule that requires a package the plugin does not declare fails to load.
+// The result must equal the repo's own lint run, report for report.
+function smokeLintPlugin({ scratch, packDir, pkg, subpaths, tarball, plugin }) {
+  const { dir, manifest, key } = plugin;
+
+  const rc = join(ROOT, '.bpmnlintrc');
+  if (!existsSync(rc)) fail(`there is no .bpmnlintrc to lint with the plugin ${manifest.name}.`);
+  const config = readJson(rc);
+  if (!configuredPluginKeys(config).has(key)) {
+    fail(`.bpmnlintrc does not use the lint plugin ${manifest.name} ` +
+      `(no "plugin:${key}/..." in "extends", no "${key}/..." rule), so its rules are never run.`);
+  }
+
+  const [packed] = JSON.parse(npm([
+    'pack', '--json', '--workspace', dir, '--pack-destination', packDir, '--loglevel=error'
+  ], ROOT));
+  const pluginTarball = join(packDir, basename(packed.filename));
+  const files = new Set(packed.files.map((f) => posix(f.path)));
+  ok(`npm pack --workspace ${dir}: ${basename(pluginTarball)} (${files.size} files)`);
+
+  const main = posix(manifest.main || 'index.js').replace(/^\.\//, '');
+  if (![main, `${main}.js`, `${main}/index.js`].some((f) => files.has(f))) {
+    fail(`${manifest.name}: its "main" ${main} is not in the tarball (check "files").`);
+  }
+  // npm ships only the LICENSE in the package's own directory, not the repo's.
+  if (!files.has('LICENSE')) {
+    fail(`${manifest.name}: the tarball has no LICENSE. Add ${dir}/LICENSE (a copy of the root LICENSE).`);
+  }
+  if (manifest.license === pkg.license && existsSync(join(ROOT, 'LICENSE')) &&
+      !readFileSync(join(ROOT, dir, 'LICENSE')).equals(readFileSync(join(ROOT, 'LICENSE')))) {
+    fail(`${dir}/LICENSE differs from the root LICENSE; keep the copy in step.`);
+  }
+  ok(`${manifest.name} tarball ships ${main} and LICENSE`);
+
+  const consumer = join(scratch, `lint-consumer-${basename(dir)}`);
+  mkdirSync(consumer);
+  // Only the required peers of the main package: npm would otherwise install
+  // the newest bpmn-js, which may not be in the cache.
+  const peers = Object.keys(pkg.peerDependencies || {})
+    .filter((p) => !pkg.peerDependenciesMeta?.[p]?.optional);
+  const dependencies = {
+    [manifest.name]: `file:${pluginTarball}`,
+    [pkg.name]: `file:${tarball}`,
+    bpmnlint: installedVersion('bpmnlint')
+  };
+  for (const name of peers) dependencies[name] = installedVersion(name);
+  installDependencies(consumer, dependencies, ['--install-strategy=linked']);
+  ok(`install ${manifest.name} + ${pkg.name} + bpmnlint@${dependencies.bpmnlint} (linked strategy)`);
+
+  const consumerConfig = consumerLintConfig(pkg, subpaths, config);
+  writeFileSync(join(consumer, '.bpmnlintrc'), JSON.stringify(consumerConfig, null, 2));
+  cpSync(join(ROOT, 'examples'), join(consumer, 'examples'), { recursive: true });
+  const refs = Object.entries(consumerConfig.moddleExtensions).map(([k, v]) => `${k}: ${v}`).join(', ');
+
+  // A report row "  <id>  error  <message>  <key>/<rule>"; the id may be empty.
+  // The lookahead stops an id-less "warning"/"info"/"rule-error" row whose
+  // message starts with "error" from counting (see tools/lint-expect-fail.mjs).
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pluginError = new RegExp(
+    `^\\s+(?:(?!(?:warning|info|rule-error)\\s)\\S+\\s+)?error\\s+.*\\s${escapedKey}/\\S+\\s*$`, 'm'
+  );
+
+  for (const [kind, mustFail] of [['valid', false], ['invalid', true]]) {
+    const pattern = `examples/${kind}/**/*.bpmn`;
+    const got = bpmnlint(consumer, pattern);
+    const want = bpmnlint(ROOT, pattern);
+    if (got.stderr || got.status !== (mustFail ? 1 : 0)) {
+      fail(`bpmnlint with the installed ${manifest.name} exited ${got.status} on ${pattern} ` +
+        `(expected ${mustFail ? 1 : 0}):\n${got.stderr || got.stdout}${ruleLoadHint(consumer, got.stderr)}`);
+    }
+    if (mustFail && !pluginError.test(got.stdout)) {
+      fail(`bpmnlint with the installed ${manifest.name} rejected ${pattern}, but no rule of the plugin ` +
+        `reported an error:\n${got.stdout}`);
+    }
+    if (got.status !== want.status || got.stdout !== want.stdout || got.stderr !== want.stderr) {
+      fail(`bpmnlint with the installed ${manifest.name} reports something else on ${pattern} than in ` +
+        `the repo:\n--- repo (exit ${want.status})\n${want.stdout}${want.stderr}\n` +
+        `--- consumer (exit ${got.status})\n${got.stdout}${got.stderr}`);
+    }
+  }
+  ok(`lint the examples with the installed ${manifest.name} (${refs}): same reports as in the repo`);
 }
 
 // --- main --------------------------------------------------------------------
@@ -367,6 +558,13 @@ async function main() {
         ''
       ].join('\n'), [resolvedFile['./properties-panel'], resolvedFile['./moddle']]);
       ok(`bundle "${panelSpec}" with Vite and the properties panel (${panelModules} modules)`);
+    }
+
+    // 6. lint plugins: install each packed plugin and lint the examples with it
+    const plugins = lintPluginWorkspaces(pkg);
+    if (!plugins.length) console.log('  skip no bpmnlint-plugin-* workspace to check');
+    for (const plugin of plugins) {
+      smokeLintPlugin({ scratch, packDir, pkg, subpaths, tarball, plugin });
     }
 
     console.log('package smoke test OK');

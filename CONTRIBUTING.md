@@ -49,7 +49,7 @@ stops at the first failure. Individual checks:
 | `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
 | `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
 | `npm run demo:build` | the demo bundles `extension/src/` against the real bpmn-js / properties-panel stack, so broken imports and removed exports fail |
-| `npm run package:smoke` | packs the package, installs the tarball into a scratch consumer with only the required peers, resolves every `exports` entry and bundles the main entry with Vite (then `./properties-panel` with the optional peers). Needs the npm registry or a warm npm cache |
+| `npm run package:smoke` | packs the package, installs the tarball into a scratch consumer with only the required peers, resolves every `exports` entry and bundles the main entry with Vite (then `./properties-panel` with the optional peers). Then packs the lint plugin, installs it with the main package and bpmnlint (npm's linked strategy) and lints the examples with the consumer `.bpmnlintrc`; the reports must equal the repo's. Needs the npm registry or a warm npm cache |
 | `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
 
 For every lint rule you add, add a positive fixture in `examples/valid/` **and**
@@ -64,7 +64,18 @@ come out as typed `myext:Annotation`, so a case cannot pass because the
 descriptor was not applied. A rule about data the descriptor does *not* type
 needs cases parsed without it as well; `no-unrecognized-extension-elements.test.mjs`
 shows how. Test files are not published
-(`"!extension/**/test"` in `files`).
+(`"!extension/**/test"` in the root `files`; the plugin's own `files` lists
+only `index.js`, `lib` and `rules`).
+
+The plugin is published as a package of its own (`bpmnlint-plugin-myext`) and
+declares no dependencies, only a `bpmnlint` peer. A rule may therefore
+`require` only Node built-ins and files of the plugin (`lib/`, `rules/`);
+inline small helpers instead (`annotation-requires-category` inlines `is()`
+from `bpmnlint-utils`). A new dependency of the plugin is a runtime
+dependency, so ask first (`AGENTS.md`). A new top-level folder of the plugin
+must also go into its `files`. `npm run package:smoke` loads the rules from
+the packed plugin in an install where a package sees only what it declares,
+and fails on any other `require` and on a file missing from the tarball.
 
 When you bump a peer (`bpmn-js`, `diagram-js`, `@bpmn-io/properties-panel`,
 `bpmn-js-properties-panel`), change its range in the root `devDependencies` and,
@@ -160,7 +171,13 @@ Release-As: 1.0.0
    Release.
 5. The same workflow then publishes to npm. The `publish` job needs both
    `verify` and `release-please`, and runs only when a release was created
-   (`release_created`).
+   (`release_created`). It publishes the main package, then the lint plugin
+   from its workspace
+   (`npm publish --workspace extension/lint/bpmnlint-plugin-myext`), both with
+   the version of the release. Each publish step skips a version that is
+   already on npm, so if `publish` fails after the main package went out (for
+   example because `NPM_TOKEN` may not publish the plugin), fix the cause and
+   re-run the failed job: it publishes only the package that is missing.
 
 If `verify` fails, that run tags and publishes nothing. If the failure was
 transient, re-run the failed jobs of that run: the gate checks the same commit
@@ -177,8 +194,8 @@ reports this as a warning. Nothing that failed the gate reaches npm.
 
 > Publishing runs inside `release-please.yml`, not on a tag trigger: a tag
 > pushed by `GITHUB_TOKEN` does not start a second workflow, so a tag-triggered
-> publish would never fire. Add an `NPM_TOKEN` repository secret to enable the
-> publish step.
+> publish would never fire. Add an `NPM_TOKEN` repository secret, with publish
+> rights for both packages, to enable the publish steps.
 
 Never hand-edit any of these versions or `CHANGELOG.md`; let Release Please
 own them. `npm run xsd:gen` copies the descriptor's `version` into the XSD, so

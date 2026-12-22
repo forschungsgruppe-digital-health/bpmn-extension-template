@@ -16,6 +16,13 @@ Author your extension here. The parts:
   `no-unrecognized-extension-elements` reports myext data that bpmn-moddle
   left untyped, because the descriptor is not registered or the diagram uses
   another namespace URI; type-based rules never see such data.
+  The plugin is published as its own npm package, `bpmnlint-plugin-myext`,
+  with the release version (bpmnlint loads `plugin:myext/...` only from a
+  package of that name); see "Linting diagrams with the plugin" in the root
+  `README.md` for the consumer `.bpmnlintrc`. It has no dependencies: a rule
+  may `require` only Node built-ins and the plugin's own files (`lib/`,
+  `rules/`). Its `README.md` is the package's npm page (list each new rule
+  there), and its `LICENSE` is a copy of the root `LICENSE`.
 - `src/` — *optional* bpmn-js modules (custom renderer, palette entries,
   context-pad actions, modeling rules, properties-panel groups). These change
   the editor/viewer behaviour but are not needed for the data to be valid.

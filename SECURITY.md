@@ -20,8 +20,9 @@ latest release. This policy will be revised when `1.0.0` is released.
 
 In scope:
 
-- The npm package published from this repository (the contents of
-  `extension/`: moddle descriptor, generated XSD, lint plugin, bpmn-js modules).
+- The npm packages published from this repository: the main package (the
+  contents of `extension/`: moddle descriptor, generated XSD, lint plugin,
+  bpmn-js modules) and the lint plugin on its own (`bpmnlint-plugin-myext`).
 - The workflows under `.github/workflows/` (CI, the GitHub Pages deploy and the
   release/publish workflow), the dev container, and the checkers in `tools/`.
 - The demo modeler (`demo/`) deployed to GitHub Pages.
