@@ -9,7 +9,7 @@
 //
 // Requires Node >= 22 (uses fs.globSync) and a prior `npm install`.
 import { readFileSync, globSync } from 'node:fs';
-import BpmnModdle from 'bpmn-moddle';
+import { BpmnModdle } from 'bpmn-moddle';
 
 const descriptor = JSON.parse(
   readFileSync(new URL('../extension/model/myExtension.json', import.meta.url))
@@ -30,8 +30,14 @@ for (const file of files) {
       failed++;
       continue;
     }
-    // serialise the parsed model back to prove it round-trips without loss
-    await moddle.toXML(rootElement);
+    // serialise the parsed model back; export warnings count as a failure too
+    const { warnings: exportWarnings } = await moddle.toXML(rootElement);
+    if (exportWarnings && exportWarnings.length) {
+      console.error(`WARN ${file} (export)`);
+      exportWarnings.forEach((w) => console.error(`     - ${w.message}`));
+      failed++;
+      continue;
+    }
     console.log(`OK   ${file}`);
   } catch (err) {
     console.error(`FAIL ${file}: ${err.message}`);
