@@ -196,15 +196,15 @@ Key descriptor conventions:
 │   └── src/main.js             # Modeler wired to the descriptor + src module
 ├── examples/
 │   ├── valid/                  # positive fixtures — must pass lint
-│   └── invalid/                # negative fixtures — must fail lint
+│   └── invalid/<rule id>/      # negative fixtures — each rejected by exactly that rule
 ├── tools/
-│   ├── lib/                    # shared by the checks: descriptors from .bpmnlintrc, diagram discovery
+│   ├── lib/                    # shared by the checks: descriptors from .bpmnlintrc, diagram discovery, lint plugin rules
 │   ├── lint.mjs                # bpmnlint over a directory's diagrams (lint:valid, lint:invalid)
 │   ├── validate-xsd.sh         # BPMN-core XSD validation (xmllint)
 │   ├── moddle-roundtrip.mjs    # fromXML -> toXML -> fromXML; fails on lossy reads or changes
 │   ├── moddle-to-xsd.mjs       # generate extension XSD from the descriptor
 │   ├── validate-xsd-ext.mjs    # validate examples vs BPMN core + extension XSD
-│   ├── lint-expect-fail.mjs    # negative lint: examples/invalid/ must be rejected
+│   ├── lint-expect-fail.mjs    # negative lint: each fixture fails at exactly the rule its directory names
 │   ├── check-package-conventions.mjs # bpmn.io packaging rules, both packages (--publish: no placeholders)
 │   ├── check-versions.mjs      # the release version is the same in every file that carries it
 │   ├── check-src-syntax.mjs    # node --check over every script in extension/src/
@@ -302,10 +302,13 @@ after `npm install`, the cache holds every package it installs.
    range, not a pin); 12.0.0 and 12.1.0 need Node 24 and are excluded by that
    range.
 6. **Add fixtures:** a positive diagram in `examples/valid/` and a deliberately
-   broken one in `examples/invalid/` for every rule you add. Every positive
-   diagram must hold data of your types, and every descriptor must appear in
-   at least one of them; see [Fixtures](#fixtures) for what the checks
-   require of them.
+   broken one in `examples/invalid/<rule id>/` for every rule you add (e.g.
+   `examples/invalid/myext/annotation-requires-category/missing-category.bpmn`).
+   The broken one may violate only that rule; the negative lint fails if
+   another rule rejects it too, and if a rule of your plugin has no such
+   diagram. Every positive diagram must hold data of your types, and every
+   descriptor must appear in at least one of them; see [Fixtures](#fixtures)
+   for what the checks require of them.
 7. **Run the full check:** `npm run validate` — the same gate CI runs.
 8. *(Optional)* add bpmn-js modules under `extension/src/` for editor behaviour.
    `npm run validate` syntax-checks every script there and bundles the module
@@ -465,14 +468,14 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | Stage | Command | What it proves |
 |-------|---------|----------------|
 | Lint (positive) | `npm run lint:valid` | Valid diagrams satisfy `bpmnlint:recommended` + your rules. Fails if `examples/valid/` is missing or holds no diagram. |
-| Lint (negative) | `npm run lint:invalid:expect-fail` | bpmnlint **rejects** each broken diagram in `examples/invalid/`, linted on its own, with at least one error from your plugin's rules. Fails if lint passes on any fixture, if bpmnlint or a rule crashes, or if a fixture reports a parse error or import warning. It does not check which plugin rule fires on which file. (`npm run lint:invalid` is the raw lint run, which exits non-zero.) |
+| Lint (negative) | `npm run lint:invalid:expect-fail` | Each rule fires in a real diagram: every broken diagram under `examples/invalid/<rule id>/`, linted on its own, is rejected by exactly the rule its directory names, with an error, and by no other rule. Fails if that rule reports nothing (it is broken, switched off or set to `warn`), if any other rule reports anything, if bpmnlint or a rule crashes, if a fixture reports a parse error or import warning, if a fixture is not in a directory named after a configured rule, and if a rule of your lint plugin has no fixture. (`npm run lint:invalid` is the raw lint run over all of them at once, which exits non-zero.) |
 | Round-trip | `npm run roundtrip` | Every example goes through `bpmn-moddle` (`fromXML`, `toXML`, `fromXML` again) with your descriptors registered, without warnings and without loss: no extension value is changed while reading (a `Boolean` other than `true`/`false`, which moddle reads as `false`; an `Integer` or `Real` that becomes `NaN` or another number; a repeated single-valued child element, of which moddle keeps only the last), and the re-imported model equals the first one. Also fails on a diagram that binds a registered prefix to another URI, and on a [positive fixture](#fixtures) without data of your types or with data in another format version of your namespace; and unless every descriptor appears in some positive fixture. |
 | XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. Fails if `examples/` is missing or holds no diagram. |
 | XSD drift guard | `npm run xsd:gen:check` | For every registered descriptor, the committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from it, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from each registered descriptor: the **structure** of your custom data. Also fails on any element or attribute in your namespace that the XSD does not declare (e.g. a misspelled `<myext:annotationn>`), which xmllint alone accepts, and on a diagram that binds your prefix to another URI (e.g. `…/1.1`), whose data the XSD would not cover. |
 | Conventions | `npm run conventions` | Both published packages follow the bpmn.io naming and packaging rules in [Versioning & publishing](#versioning--publishing), read from their `package.json` and the file list of `npm pack --dry-run`: names, `license` and a LICENSE file, `repository.url` (npm provenance requires it), the bpmn.io UI stack as peers only, an entry point (`exports` with a `.` entry, or `main`) whose targets are in the tarball, and a declaration for every package a shipped script imports. The publish job adds `--publish`, which also rejects the template's placeholders. |
 | Version check | `npm run versions` | Every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Catches an updater that Release Please skipped, which the drift guard misses when the descriptor and XSD were both left behind. Read-only. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on each rule it enforces (both packages) and, with `--publish`, on the template's placeholders. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). Two repository guards run here too: the agent skill links, and every action under `.github/` must be pinned to a full commit SHA with its version in a comment. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on each rule it enforces (both packages) and, with `--publish`, on the template's placeholders. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). There, too, the negative lint fails on a rule switched off or set to `warn` (even while another fixture still fails lint), on a fixture that a second rule rejects as well or that is not in its rule's directory, on a crash, and on a plugin rule without a fixture; and a negative fixture with a structural error fails the round-trip, `xsd` or `xsd:ext`. Two repository guards run here too: the agent skill links, and every action under `.github/` must be pinned to a full commit SHA with its version in a comment. |
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
@@ -545,8 +548,28 @@ green by accident:
   registered prefix to another URI, and must not use another format version
   of your namespace (`…/my-extension/2.0`) under any prefix: bpmn-moddle reads
   such data as untyped generic elements, which no check would see. Data in
-  another format version belongs in `examples/invalid/`, as
-  `other-namespace-version.bpmn` shows.
+  another format version belongs in a negative fixture, as
+  `examples/invalid/myext/no-unrecognized-extension-elements/other-namespace-version.bpmn`
+  shows.
+- **Negative fixtures** (`examples/invalid/`) sit in a directory named after
+  the one rule that must reject them, as bpmnlint reports it:
+  `examples/invalid/<rule id>/<name>.bpmn`, e.g.
+  `examples/invalid/myext/annotation-requires-category/missing-category.bpmn`
+  for a plugin rule or `examples/invalid/end-event-required/<name>.bpmn` for
+  a bpmnlint core rule. The negative lint
+  ([`tools/lint-expect-fail.mjs`](tools/lint-expect-fail.mjs)) lints each one
+  on its own and fails unless that rule, set to `error` in `.bpmnlintrc`, is
+  the only one that reports anything. So a rule that stops firing fails its
+  own fixture, even while the other fixtures still fail lint. Every rule your
+  lint plugin ships (each `rules/<rule>.js` of a `bpmnlint-plugin-*`
+  workspace) needs at least one. A negative fixture must
+  be broken **only** in the way its rule checks: it must parse without an
+  import warning (the negative lint fails otherwise) and pass the round-trip,
+  `xsd` and `xsd:ext`, which check every diagram under `examples/`,
+  `examples/invalid/` included. The one exception is data in another format
+  version of your namespace, which the round-trip accepts outside
+  `examples/valid/`. The structural checks are tested against broken
+  diagrams in `tools/test/` (`npm run test:tools`), not with fixtures here.
 
 ---
 
@@ -555,12 +578,13 @@ green by accident:
 - **`validate.yml`** runs on every push to `main` or `dev` and every pull
   request (a newer push to the same PR cancels the outdated run): installs
   deps and `xmllint`, then runs `npm run validate` — the positive lint,
-  the negative lint (asserting failure), the round-trip, the XSD core check, the
-  extension-XSD drift guard (`xsd:gen:check`) and dual conformance (`xsd:ext`),
-  the conventions check, the version check (`versions`), the tool smoke tests
-  (`test:tools`), the lint rule tests (`test:lint`), the `extension/src/` syntax
-  check (`src:syntax`), the demo build (`demo:build`), and the package smoke
-  test (`package:smoke`). After the gate it runs
+  the negative lint (each fixture rejected by exactly its rule), the
+  round-trip, the XSD core check, the extension-XSD drift guard
+  (`xsd:gen:check`) and dual conformance (`xsd:ext`), the conventions check,
+  the version check (`versions`), the tool smoke tests (`test:tools`), the
+  lint rule tests (`test:lint`), the `extension/src/` syntax check
+  (`src:syntax`), the demo build (`demo:build`), and the package smoke test
+  (`package:smoke`). After the gate it runs
   `npm audit --audit-level=high`, which fails on any high or critical advisory
   in the installed tree; it is kept out of `npm run validate` because its
   result depends on the advisory database, not on the change (see

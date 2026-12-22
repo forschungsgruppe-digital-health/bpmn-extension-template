@@ -51,9 +51,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxml2-utils
 
       # The full gate lives in package.json ("validate") so the local run and CI
-      # cannot drift apart: positive lint, negative lint (asserted to fail for
-      # the right reason), round-trip, XSD core, extension-XSD drift guard,
-      # XSD core + extension, package conventions, the version check (one
+      # cannot drift apart: positive lint, negative lint (each fixture, linted
+      # on its own, rejected by exactly the rule its directory names),
+      # round-trip, XSD core, extension-XSD drift guard, XSD core +
+      # extension, package conventions, the version check (one
       # release version in every file that carries it), tool smoke tests (they
       # also require every action in .github/workflows/ to be pinned to a full
       # commit SHA), lint rule tests, a syntax check of extension/src/, the

@@ -39,8 +39,8 @@ Individual checks:
 | Command | Purpose |
 |---------|---------|
 | `npm run lint:valid` | `examples/valid/` must pass lint; fails if it holds no diagram |
-| `npm run lint:invalid:expect-fail` | every fixture in `examples/invalid/`, linted on its own, must fail lint with at least one error from the plugin's rules; a crash, parse error or import warning counts as a failure (negative test) |
-| `npm run lint:invalid` | raw lint run over `examples/invalid/`; exits non-zero (for debugging the negative test) |
+| `npm run lint:invalid:expect-fail` | every fixture in `examples/invalid/<rule id>/`, linted on its own, must be rejected by exactly that rule (set to `error`) and reported by no other; a crash, parse error or import warning counts as a failure, and so does a rule of the lint plugin without a fixture (negative test) |
+| `npm run lint:invalid` | raw lint run over all of `examples/invalid/` at once; exits non-zero (for debugging the negative test) |
 | `npm run roundtrip` | extension data round-trips through `bpmn-moddle` unchanged: no warning, no value moddle converts lossily on read, no difference after `toXML` and a second `fromXML`; no registered prefix bound to another URI; every positive fixture holds data of a descriptor, and every descriptor is used by one |
 | `npm run xsd` | BPMN core validates against `BPMN20.xsd`; fails if `examples/` holds no diagram |
 | `npm run xsd:gen` | regenerate `extension/model/*.xsd` from every registered descriptor; commit the result |
@@ -68,10 +68,18 @@ in another format version of the namespace, fails the round-trip. See
 [Fixtures](README.md#fixtures) in the README.
 
 For every lint rule you add, add a positive fixture in `examples/valid/` **and**
-a deliberately broken one in `examples/invalid/`, plus a RuleTester test in
-`extension/lint/bpmnlint-plugin-myext/test/rules/<rule>.test.mjs`. The fixtures
-prove the rule fires in a real diagram; the test pins down each valid and
-invalid case and the exact report (`id`, `message`, `path`). Copy
+a deliberately broken one in `examples/invalid/<rule id>/`, the rule's id as
+bpmnlint reports it (`examples/invalid/myext/<rule>/<name>.bpmn` for a rule
+of the plugin), plus a RuleTester test in
+`extension/lint/bpmnlint-plugin-myext/test/rules/<rule>.test.mjs`. The broken
+fixture must violate that rule and nothing else: `npm run lint:invalid:expect-fail`
+lints each fixture on its own and fails if its rule reports nothing, if any
+other rule reports anything, and if a rule under the plugin's `rules/` has no
+fixture. It must also be structurally sound, since the round-trip, `xsd` and
+`xsd:ext` check `examples/invalid/` too (see [Fixtures](README.md#fixtures));
+tests of the structural checks against broken diagrams go in `tools/test/`.
+The fixtures prove the rule fires in a real diagram; the test pins down each
+valid and invalid case and the exact report (`id`, `message`, `path`). Copy
 `annotation-requires-category.test.mjs`: it runs bpmnlint's
 `bpmnlint/lib/testers/rule-tester` under `node --test` and fails any case whose
 diagram imports with warnings or whose `<myext:annotation>` elements do not

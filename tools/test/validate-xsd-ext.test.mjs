@@ -201,7 +201,7 @@ describe('validateXsdExt', () => {
   });
 
   test('accepts another prefix bound to another format version (the lint plugin rejects that data)', () => {
-    const xml = readFileSync(join(repoRoot, 'examples', 'invalid', 'other-namespace-version.bpmn'), 'utf8');
+    const xml = readFileSync(join(repoRoot, 'examples', 'invalid', 'myext', 'no-unrecognized-extension-elements', 'other-namespace-version.bpmn'), 'utf8');
     const r = run({ diagrams: { 'v2.bpmn': xml } });
     assert.equal(r.code, 0, r.out);
   });

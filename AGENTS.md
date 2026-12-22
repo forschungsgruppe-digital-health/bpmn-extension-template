@@ -36,6 +36,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 - After changing the moddle descriptor, run `npm run xsd:gen` and commit the regenerated `extension/model/*.xsd` with it.
 - Register every descriptor in `extension/model/` under `moddleExtensions` in `.bpmnlintrc`, keyed by its `prefix`. The round-trip, the XSD generator and `xsd:ext` read the descriptors only from there (`tools/lib/config.mjs`) and fail on one that is not listed.
 - Keep extension data in every positive fixture (`examples/valid/`), in the descriptor's own namespace URI, and use every descriptor in at least one of them: `npm run roundtrip` fails otherwise. Never make a check pass by removing a fixture or its extension data.
+- Put each negative fixture in `examples/invalid/<rule id>/`, named after the one rule that must reject it as bpmnlint reports it (e.g. `examples/invalid/myext/annotation-requires-category/`), and give every rule of the lint plugin at least one. It must violate only that rule and otherwise pass the round-trip, `xsd` and `xsd:ext`, which check `examples/invalid/` too. `npm run lint:invalid:expect-fail` fails if its rule reports nothing or any other rule reports anything.
 - Keep custom data in its own namespace; never reuse the `bpmn:` prefix for extension data.
 - Treat `tools/` output as the decision. Do not declare conformance from your own reading of a diagram.
 - Keep `extension/src/index.js` (the package's main entry) free of imports of the optional properties-panel peers; that code goes behind `extension/src/properties-panel.js` (`./properties-panel`).
@@ -47,7 +48,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 ## Ask first
 - Adding a runtime dependency (extensions should rely on `peerDependencies`).
 - Changing the extension's `uri` or `prefix` (this breaks diagrams already in the wild). If approved, change `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` with it; `npm run test:lint` fails until both match.
-- Editing files under `examples/invalid/` (they must keep failing lint).
+- Editing files under `examples/invalid/` (each must keep failing lint at exactly the rule its directory names).
 - Removing or renaming an entry of the `exports` map in `package.json` (consumers import those paths).
 
 ## Never do
@@ -85,7 +86,7 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 
 - Full check, the same gate CI runs: `npm run validate` (everything below except `xsd:gen` and the raw `lint:invalid`). CI then also runs `npm audit --audit-level=high`, which depends on the advisory database rather than on the change (*npm audit in CI* in `CONTRIBUTING.md`)
 - Lint, valid (must pass): `npm run lint:valid`
-- Lint, invalid (must fail): `npm run lint:invalid:expect-fail` asserts it; `npm run lint:invalid` is the raw run, which exits non-zero
+- Lint, invalid (must fail): `npm run lint:invalid:expect-fail` asserts that each fixture, linted on its own, is rejected by exactly the rule its directory names and that every plugin rule has one; `npm run lint:invalid` is the raw run over all of them, which exits non-zero
 - Round-trip: `npm run roundtrip`
 - XSD core: `npm run xsd`
 - Extension XSD (structure-only, part of the full check): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
