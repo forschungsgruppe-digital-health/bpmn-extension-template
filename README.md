@@ -344,7 +344,8 @@ often leave them off. Enable them in the new repo under **Settings**, section
 - *(Optional)* under **Settings → Actions → General**: require actions to be
   pinned to a full-length commit SHA, so GitHub refuses to run a workflow with
   an unpinned action, and allow only actions created by GitHub plus
-  `googleapis/release-please-action`. The workflows here already pin every
+  `googleapis/release-please-action` and `amannn/action-semantic-pull-request`
+  (the `pr-title` check). The workflows here already pin every
   action, and `npm run test:tools` checks it on every PR (see
   [Continuous integration](#continuous-integration)). The SHA requirement
   applies to the workflow files of every branch, so turn it on only once the
@@ -362,10 +363,11 @@ gh api -X PATCH repos/$R --input - <<'EOF'
                            "secret_scanning_push_protection": {"status": "enabled"}}}
 EOF
 gh api -X PATCH repos/$R/code-scanning/default-setup -f state=configured  # optional: CodeQL
-# optional: pinned actions only, from GitHub plus release-please-action
+# optional: pinned actions only, from GitHub plus the two third-party actions
 gh api -X PUT repos/$R/actions/permissions -F enabled=true -f allowed_actions=selected -F sha_pinning_required=true
 gh api -X PUT repos/$R/actions/permissions/selected-actions -F github_owned_allowed=true \
-  -F verified_allowed=false -f 'patterns_allowed[]=googleapis/release-please-action@*'
+  -F verified_allowed=false -f 'patterns_allowed[]=googleapis/release-please-action@*' \
+  -f 'patterns_allowed[]=amannn/action-semantic-pull-request@*'
 ```
 
 These features are free for public repositories. Private vulnerability

@@ -156,10 +156,13 @@ releases):
   breaking, else `feat:` if any adds a feature, else `fix:` or `perf:` if
   any fixes something in the packages. The changelog gets one line for that
   PR.
-- Bots need Conventional titles as well. For Dependabot, set a
-  `commit-message` `prefix` (e.g. `build`, with `include: scope`) in
-  `.github/dependabot.yml`; otherwise its PRs may be titled `Bump …` and fail
-  the check.
+- Bots need Conventional titles as well. `.github/dependabot.yml` sets a
+  `commit-message` prefix with `include: scope`, so Dependabot's version
+  updates are titled `build(deps): …`, `build(deps-dev): …` or
+  `ci(deps): …` and pass the check; without it they would be titled
+  `Bump …` and fail. Its security updates skip those settings (see
+  [Dependabot](#dependabot)), so give such a PR a Conventional title before
+  you merge it.
 - The workflow runs on `pull_request`, so it comes from the PR's own branch:
   a PR could change it to skip its own check. Before merging, make sure
   `pr-title` ran on the PR and passed; never merge a PR whose `pr-title`
@@ -206,7 +209,8 @@ part of `dependabot.yml`. They ignore `target-branch` and open against the
 default branch, `main`: change such a PR's base branch to `dev` before you
 merge it. They skip the `commit-message` settings too, so make sure the PR
 title, which becomes the squash commit, is a Conventional Commit of a
-no-release type such as `build(deps): …`. A repository without a `dev` branch
+no-release type such as `build(deps): …` (the `pr-title` check fails
+otherwise; edit the title to fix it). A repository without a `dev` branch
 must create one or delete both `target-branch` lines from `dependabot.yml`;
 otherwise Dependabot reports an error and opens no version updates.
 
