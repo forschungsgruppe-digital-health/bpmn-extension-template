@@ -8,22 +8,26 @@ description: Validate a .bpmn file or a custom BPMN extension for BPMN 2.0 confo
 Run the deterministic checks in order and report results per stage. The
 pass/fail decision comes from the tools, never from your own reading.
 
+`npm run validate` runs all eight stages below in this order and stops at the
+first failure; it is the same gate CI runs. Run a single stage on its own to
+narrow down or report a failure.
+
 1. `npm run lint:valid` — bpmnlint (`recommended` + plugin rules) over `examples/valid/`. Must pass.
-2. `npm run lint:invalid` — over `examples/invalid/`. Must FAIL. This is a negative test proving the rules actually fire; a pass here means a rule is broken.
+2. `npm run lint:invalid:expect-fail` — negative test over `examples/invalid/`. Passes only if bpmnlint rejects the fixtures with at least one error from a plugin rule. It fails if lint passes (a rule is broken, switched off or set to `warn`), if bpmnlint or a rule crashes, or if any fixture reports a parse error or import warning. It checks the fixtures as a set, not which rule fires on which fixture, so do not report every individual rule as verified from this step alone. `npm run lint:invalid` is the raw lint run behind it and exits non-zero.
 3. `npm run roundtrip` — moddle `fromXML`/`toXML` with the custom extension registered. Confirms extension data parses and serialises without warnings or loss.
 4. `npm run xsd` — validates the BPMN **core** against the official BPMN20.xsd.
-
-`npm run validate` chains 1, 3, 4, the conventions check and the tool smoke tests (`npm run test:tools`) for the common case.
-
-5. *(Optional)* `npm run xsd:ext` — validates the examples against the BPMN core XSD **and** an extension XSD generated from the moddle descriptor, so structural errors in the custom data are caught too. Run `npm run xsd:gen:check` first to confirm the committed XSD is not stale. Still structure-only; semantics stay in step 1.
+5. `npm run xsd:gen:check` — drift guard: the committed extension XSD must match what `npm run xsd:gen` generates from the moddle descriptor.
+6. `npm run xsd:ext` — validates the examples against the BPMN core XSD **and** the extension XSD generated from the moddle descriptor, so structural errors in the custom data are caught too. Still structure-only; semantics stay in steps 1 and 2.
+7. `npm run conventions` — `package.json` follows the bpmn.io naming and publishing conventions.
+8. `npm run test:tools` — smoke tests for the checkers in `tools/` themselves (e.g. the XSD generator CLI entry point).
 
 ## Scope boundary — state this in every report
 The plain XSD step (4) checks the BPMN core only. Data under
 `<extensionElements>` is parsed with `processContents="lax"` and is NOT covered
-by it. The optional `xsd:ext` step (5) adds *structural* validation of the
-extension data but never its *semantics*. Extension correctness is established
-by steps 1 and 3 (and, structurally, 5). Never report "XSD passed" as
-"the extension is valid".
+by it. The `xsd:ext` step (6) adds *structural* validation of the extension
+data but never its *semantics*. Extension correctness is established by steps
+1–3 (and, structurally, 6). Never report "XSD passed" as "the extension is
+valid".
 
 ## On failure
 Summarise each failing stage, quote the tool's own message, and propose a

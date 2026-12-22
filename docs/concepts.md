@@ -131,30 +131,32 @@ What about *semantic* constraints the moddle descriptor can't express — e.g.
 rule. Those go in the **bpmnlint plugin**. That is the whole reason the plugin
 exists.
 
-### Optional: an extension XSD for XSD-native consumers
+### The generated extension XSD
 
-You don't *need* an XSD for your extension (Section 1 explains why — `lax`). But
-you can generate one, and sometimes it's worth it:
+The BPMN standard does not require an XSD for your extension (Section 1 explains
+why — `lax`), and bpmn.io tooling never reads one. This template generates one
+anyway and makes it part of the gate, because it pays off:
 
-- **Worth it when** consumers validate BPMN with XML-Schema tooling (Java/.NET/
-  `lxml`/`xmllint`, an ESB, a document-validation gate) and aren't running the
-  bpmn.io/JS stack, or when you want a stricter structural gate than moddle's
-  permissive parse (moddle tolerates typo'd attributes and wrong cardinality; an
-  XSD rejects them), or simply a formal, language-agnostic contract to publish.
-- **Skip it when** the consumers are all bpmn.io-based — the moddle descriptor
-  plus round-trip already cover them, and a second hand-maintained schema would
-  just drift.
+- **XSD-native consumers** that validate BPMN with XML-Schema tooling (Java/.NET/
+  `lxml`/`xmllint`, an ESB, a document-validation gate) and don't run the
+  bpmn.io/JS stack get a schema for your data, shipped in the package.
+- **A stricter structural gate** than moddle's permissive parse: moddle
+  tolerates typo'd attributes and wrong cardinality; an XSD rejects them.
+- **A formal, language-agnostic contract** to publish alongside the descriptor.
 
-This template takes the safe path: `npm run xsd:gen` **derives** the XSD from
-the moddle descriptor (`tools/moddle-to-xsd.mjs`), so the descriptor stays the
-single source of truth and the two cannot diverge (CI fails on drift). Then
-`npm run xsd:ext` validates the examples against `BPMN20.xsd` **and** the
-generated XSD together, using a small *driver schema* that imports both — the
-stock `BPMN20.xsd` is never modified. Because `extensionElements` is `lax`, the
-extension schema is consulted only when the validator actually holds it, so the
-runner includes a self-check that deliberately feeds a malformed element and
+The XSD is never written by hand: `npm run xsd:gen` **derives** it from the
+moddle descriptor (`tools/moddle-to-xsd.mjs`), so the descriptor stays the
+single source of truth. `npm run xsd:gen:check` fails when the committed XSD is
+stale, and `npm run xsd:ext` validates the examples against `BPMN20.xsd` **and**
+the generated XSD together, using a small *driver schema* that imports both —
+the stock `BPMN20.xsd` is never modified. Because `extensionElements` is `lax`,
+the extension schema is consulted only when the validator actually holds it, so
+the runner includes a self-check that deliberately feeds a malformed element and
 fails if it sneaks through. Even then the XSD covers **structure only** — the
 semantic rules stay in the lint plugin.
+
+Both checks run in `npm run validate` and in CI, so regenerate and commit the
+XSD whenever you change the descriptor.
 
 ---
 

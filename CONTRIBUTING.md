@@ -8,21 +8,25 @@ convention.
 
 ```bash
 npm install        # Node 22.12+; sets up the workspaces (lint plugin + demo)
-npm run validate   # positive lint, round-trip, XSD core, conventions, tool smoke tests
+npm run validate   # full gate, the same one CI runs
 npm run demo       # optional: interactive modeler playground at http://localhost:5173
 ```
 
-`npm run validate` chains the **positive** lint, round-trip, XSD core,
-conventions, and the tool smoke tests. The negative lint and the optional
-extension-XSD check run on their own (and in CI). Individual checks:
+`npm run validate` chains every check CI enforces, in this order: positive lint,
+negative lint, round-trip, XSD core, extension-XSD drift guard, XSD core +
+extension, conventions, and the tool smoke tests. It stops at the first failure.
+Individual checks:
 
 | Command | Purpose |
 |---------|---------|
 | `npm run lint:valid` | `examples/valid/` must pass lint |
-| `npm run lint:invalid` | `examples/invalid/` must fail lint (negative test) |
+| `npm run lint:invalid:expect-fail` | `examples/invalid/` must fail lint, with at least one error from the plugin's rules; a crash, parse error or import warning counts as a failure (negative test) |
+| `npm run lint:invalid` | raw lint run over `examples/invalid/`; exits non-zero (for debugging the negative test) |
 | `npm run roundtrip` | extension data round-trips through `bpmn-moddle` |
 | `npm run xsd` | BPMN core validates against `BPMN20.xsd` |
-| `npm run xsd:gen` / `xsd:ext` | (optional) generate the extension XSD; validate examples against BPMN core + that XSD |
+| `npm run xsd:gen` | regenerate `extension/model/*.xsd` from the descriptor; commit the result |
+| `npm run xsd:gen:check` | the committed extension XSD is up to date (drift guard) |
+| `npm run xsd:ext` | examples validate against BPMN core + the extension XSD |
 | `npm run conventions` | `package.json` follows bpmn.io naming rules |
 | `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`) |
 | `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
@@ -34,7 +38,7 @@ a deliberately broken one in `examples/invalid/`.
 
 - Branch from `main`; keep PRs focused.
 - `npm run validate` must pass locally before opening the PR.
-- CI (`.github/workflows/validate.yml`) re-runs every check on the PR.
+- CI (`.github/workflows/validate.yml`) runs the same `npm run validate` on the PR.
 - Record non-obvious architectural decisions as an ADR under `docs/adr/`.
 
 ## Commit messages — Conventional Commits

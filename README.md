@@ -180,6 +180,7 @@ Key descriptor conventions:
 │   ├── moddle-roundtrip.mjs    # fromXML -> toXML with extension registered
 │   ├── moddle-to-xsd.mjs       # generate extension XSD from the descriptor
 │   ├── validate-xsd-ext.mjs    # validate examples vs BPMN core + extension XSD
+│   ├── lint-expect-fail.mjs    # negative lint: examples/invalid/ must be rejected
 │   ├── check-package-conventions.mjs
 │   └── test/                   # smoke tests for the tools (npm run test:tools)
 ├── skills/                     # agent skills (vendor-neutral)
@@ -189,7 +190,7 @@ Key descriptor conventions:
 │   └── architecture-review/
 ├── .devcontainer/             # reproducible dev env / Codespaces (modeler preinstalled)
 └── .github/workflows/
-    ├── validate.yml            # runs all checks on push / PR
+    ├── validate.yml            # runs `npm run validate` on push / PR
     ├── pages.yml               # builds demo/ → GitHub Pages
     └── release-please.yml      # SemVer release PR + npm publish on merge
 ```
@@ -206,7 +207,9 @@ Key descriptor conventions:
    `MyExtension` → your name, and rename
    `extension/lint/bpmnlint-plugin-myext/` accordingly. Set a stable, owned
    `uri` in the descriptor.
-4. **Model your data** in `extension/model/<your>.json`.
+4. **Model your data** in `extension/model/<your>.json`, then regenerate the
+   extension XSD with `npm run xsd:gen` and commit `extension/model/<your>.xsd`
+   alongside it (the drift guard in `npm run validate` fails on a stale XSD).
 5. **Write rules** in the lint plugin for any constraint the XSD cannot check.
    The rules see your types only because `.bpmnlintrc` registers the descriptor
    under `moddleExtensions`, and bpmnlint honours that key only from **11.5**
@@ -215,11 +218,8 @@ Key descriptor conventions:
    12.1.0 need Node 24 and are excluded by that range.
 6. **Add fixtures:** a positive diagram in `examples/valid/` and a deliberately
    broken one in `examples/invalid/` for every rule you add.
-7. **Run the full check:** `npm run validate`.
+7. **Run the full check:** `npm run validate` — the same gate CI runs.
 8. *(Optional)* add bpmn-js modules under `extension/src/` for editor behaviour.
-9. *(Optional)* `npm run xsd:gen` to emit `extension/model/<name>.xsd` for
-   XSD-native consumers, and `npm run xsd:ext` to validate the examples against
-   BPMN core **and** that extension XSD.
 
 ---
 
@@ -258,30 +258,32 @@ abstract/synthetic diagrams in `examples/`.
 | Stage | Command | What it proves |
 |-------|---------|----------------|
 | Lint (positive) | `npm run lint:valid` | Valid diagrams satisfy `bpmnlint:recommended` + your rules. |
-| Lint (negative) | `npm run lint:invalid` | Broken diagrams **are** rejected — proves your rules fire. CI inverts the exit code. |
+| Lint (negative) | `npm run lint:invalid:expect-fail` | bpmnlint **rejects** the broken diagrams in `examples/invalid/`, with at least one error from your plugin's rules. Fails if lint passes, if bpmnlint or a rule crashes, or if a fixture reports a parse error or import warning. It checks the fixtures as a set, not which rule fires on which file. (`npm run lint:invalid` is the raw lint run, which exits non-zero.) |
 | Round-trip | `npm run roundtrip` | Custom extension data parses and serialises through `bpmn-moddle` without warnings or loss. |
 | XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. |
+| XSD drift guard | `npm run xsd:gen:check` | The committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from the descriptor. |
+| XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules. |
 | Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths. |
-| XSD extension *(opt-in)* | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** a generated extension XSD — the **structure** of your custom data. |
 
-`npm run validate` chains the common subset. `xsd:ext` is **not** in that chain
-(it needs the generated XSD and only checks structure); run it on its own when
-you want XSD-level validation of the extension data.
+`npm run validate` runs every stage above in this order and stops at the first
+failure. CI runs the same script, so a green local `validate` predicts a green
+CI run. Run a single stage on its own to narrow down a failure.
 
-> **Important scope boundary.** Out of the box the XSD step validates the **BPMN
-> core only**. Elements under `<extensionElements>` are parsed with
+> **Important scope boundary.** The XSD core step (`npm run xsd`) validates the
+> **BPMN core only**. Elements under `<extensionElements>` are parsed with
 > `processContents="lax"`, so a stock validator does **not** check your custom
 > data, and there is no official, freely runnable OMG conformance CLI. Your
 > extension's correctness is established by the **round-trip** and the **lint
 > plugin** — never read "XSD core passed" as "extension valid".
 >
-> **Optional extension XSD.** If you (or your consumers) want XSD-native
-> validation of the custom data too, `npm run xsd:gen` derives an XSD from the
-> moddle descriptor (`extension/model/<name>.xsd`) and `npm run xsd:ext`
-> validates the examples against `BPMN20.xsd` + that XSD in one pass (via a
-> driver schema; `BPMN20.xsd` is never patched). It is **generated from the
-> descriptor** — the single source of truth — so the two cannot drift, and a
+> **Extension XSD.** To validate the custom data at XSD level as well,
+> `npm run xsd:gen` derives an XSD from the moddle descriptor
+> (`extension/model/<name>.xsd`, committed and shipped for XSD-native consumers)
+> and `npm run xsd:ext` validates the examples against `BPMN20.xsd` + that XSD
+> in one pass (via a driver schema; `BPMN20.xsd` is never patched). Both the
+> drift guard and `xsd:ext` are part of `npm run validate`. The XSD is
+> **generated from the descriptor** — the single source of truth — and a
 > built-in self-check fails loudly if the `lax` wildcard ever skips your schema.
 > It still only covers **structure**; required attributes and cross-element
 > rules stay in the lint plugin. See [`docs/concepts.md`](docs/concepts.md).
@@ -296,10 +298,10 @@ reliable and independent of any particular agent or model.
 ## Continuous integration
 
 - **`validate.yml`** runs on every push to `main` and every pull request:
-  installs deps and `xmllint`, then runs the positive lint, the negative lint
-  (asserting failure), the round-trip, the XSD core check, the extension-XSD
-  drift guard (`xsd:gen:check`) and dual conformance (`xsd:ext`), the
-  conventions check, and the tool smoke tests (`test:tools`).
+  installs deps and `xmllint`, then runs `npm run validate` — the positive lint,
+  the negative lint (asserting failure), the round-trip, the XSD core check, the
+  extension-XSD drift guard (`xsd:gen:check`) and dual conformance (`xsd:ext`),
+  the conventions check, and the tool smoke tests (`test:tools`).
 - **`pages.yml`** builds the `demo/` playground (`vite build`) and deploys it to
   GitHub Pages on every push to `main`. Enable it once under
   **Settings → Pages → Source: GitHub Actions**; it is independent of the

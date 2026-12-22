@@ -18,6 +18,7 @@
   "scripts": {
     "lint:valid": "bpmnlint \"examples/valid/**/*.bpmn\"",
     "lint:invalid": "bpmnlint \"examples/invalid/**/*.bpmn\"",
+    "lint:invalid:expect-fail": "node tools/lint-expect-fail.mjs",
     "roundtrip": "node tools/moddle-roundtrip.mjs",
     "xsd": "bash tools/validate-xsd.sh",
     "xsd:gen": "node tools/moddle-to-xsd.mjs",
@@ -25,7 +26,7 @@
     "xsd:ext": "node tools/validate-xsd-ext.mjs",
     "conventions": "node tools/check-package-conventions.mjs",
     "test:tools": "node --test \"tools/test/**/*.test.mjs\"",
-    "validate": "npm run lint:valid && npm run roundtrip && npm run xsd && npm run conventions && npm run test:tools",
+    "validate": "npm run lint:valid && npm run lint:invalid:expect-fail && npm run roundtrip && npm run xsd && npm run xsd:gen:check && npm run xsd:ext && npm run conventions && npm run test:tools",
     "demo": "npm --prefix demo run dev",
     "demo:build": "npm --prefix demo run build"
   },
