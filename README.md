@@ -81,13 +81,19 @@ nested `note` children:
 </bpmn:task>
 ```
 
-The matching moddle descriptor (`extension/model/myExtension.json`):
+The matching moddle descriptor is
+[`extension/model/myExtension.json`](extension/model/myExtension.json). That
+file is the source of truth; this is a copy of it:
 
 ```json
 {
   "name": "MyExtension",
   "uri": "http://example.com/schema/my-extension/1.0",
   "prefix": "myext",
+  "version": "0.1.0",
+  "xml": {
+    "tagAlias": "lowerCase"
+  },
   "types": [
     {
       "name": "Annotation",
@@ -97,14 +103,42 @@ The matching moddle descriptor (`extension/model/myExtension.json`):
         { "name": "reviewed", "type": "Boolean", "isAttr": true, "default": false },
         { "name": "note", "type": "Note", "isMany": true }
       ]
+    },
+    {
+      "name": "Note",
+      "superClass": ["Element"],
+      "properties": [
+        { "name": "author", "type": "String", "isAttr": true },
+        { "name": "text", "type": "String", "isBody": true }
+      ]
     }
   ]
 }
 ```
 
-Key descriptor conventions: types that hang off `extensionElements` use
-`"superClass": ["Element"]`; XML attributes use `"isAttr": true`; repeatable
-children use `"isMany": true`; element text uses `"isBody": true`.
+Release Please rewrites `version` on every release, so the value shown here can
+be older than the one in the file.
+
+Key descriptor conventions:
+
+- `"xml": { "tagAlias": "lowerCase" }` gives every type an XML element name
+  that starts with a lowercase letter: type `Annotation` is written as
+  `<myext:annotation>`, type `Note` as `<myext:note>`. Without it, element names
+  must spell the type name exactly (`<myext:Annotation>`). bpmn-moddle then
+  warns about the lowercase XML above
+  (`unparsable content <myext:annotation> detected … unknown type`) and drops
+  that data on import. Attribute names are the property names and are not
+  affected. The generated extension XSD (`npm run xsd:gen`) uses the same
+  element names.
+- `version` is the package release version (SemVer). Release Please updates it
+  through `extra-files` in `release-please-config.json`, together with the root
+  `package.json`. Do not edit it by hand. It is not the data-format version:
+  that is the `/1.0` at the end of the `uri`, which you change only when you
+  break the format on purpose (see
+  [ADR-0001](docs/adr/0001-versioning-and-release-please.md)).
+- Types that hang off `extensionElements` use `"superClass": ["Element"]`.
+- XML attributes use `"isAttr": true`, repeatable children use
+  `"isMany": true`, and element text uses `"isBody": true`.
 
 ---
 
