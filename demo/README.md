@@ -17,7 +17,13 @@ consumer does.
 
 It instantiates a bpmn-js `Modeler` with the **real** repo artifacts — no copies:
 
-- `moddleExtensions: { myext: <descriptor> }` — `../extension/model/myExtension.json`
+- `moddleExtensions: { myext: <descriptor> }` — every descriptor that
+  `../.bpmnlintrc` registers under `moddleExtensions` (in the template
+  `../extension/model/myExtension.json`), imported as the virtual module
+  `virtual:moddle-extensions` that `vite.config.js` builds from that list with
+  `tools/lib/config.mjs`. It is the same list bpmnlint and every check read, so
+  a renamed, moved or added descriptor needs no change in `demo/`; a broken
+  entry stops the dev server and the build with the problem it found.
 - `additionalModules: [ …, myExtPropertiesPanelModule ]` — `../extension/src/properties-panel.js` (the sample properties-panel group; it pulls in the core module `../extension/src/index.js`)
 - seed diagram — `../examples/valid/minimal-valid.bpmn` (imported via `?raw`)
 

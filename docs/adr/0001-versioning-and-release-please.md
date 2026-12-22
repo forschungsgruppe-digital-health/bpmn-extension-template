@@ -56,12 +56,18 @@ the XSD, applied automatically by Release Please — and we leave the namespace
     `version`, the XSD line marked `x-release-please-version`, and the three
     version fields of `package-lock.json` (root, `packages[""]`, the lint
     plugin's workspace entry) — and fails unless all of them equal the
-    manifest. It only reads; it never repairs a value. This is the check
-    that catches any missed updater, including a missed descriptor updater,
-    which leaves the descriptor and the XSD in step with each other but
-    behind the package, and a missed lint-plugin updater, after which the
-    `publish` job would find the plugin's old version already on npm and
-    publish no new plugin.
+    manifest. It takes the extension files from `extra-files` itself, so it
+    reads what Release Please updates, and fails on an `extra-files` path that
+    does not exist and on a registered descriptor (`.bpmnlintrc`), its XSD or
+    the published lint plugin (its `package.json` and its `package-lock.json`
+    entry) that `extra-files` does not list: a stale entry after a rename
+    fails on that PR, not only when the next release leaves the file behind.
+    It only reads; it never repairs a value. This is the check that catches
+    any missed updater, including a missed descriptor updater, which leaves
+    the descriptor and the XSD in step with each other but behind the
+    package, and a missed lint-plugin updater, after which the `publish` job
+    would find the plugin's old version already on npm and publish no new
+    plugin.
   - The drift guard `npm run xsd:gen:check` ties only the XSD to the
     descriptor: the committed XSD, version line included, must equal what
     `tools/moddle-to-xsd.mjs` generates from the descriptor. It reads no other
@@ -84,10 +90,12 @@ the XSD, applied automatically by Release Please — and we leave the namespace
   commit failed stays pending, and the next passing run tags that merge
   commit, whose files still differ, while `publish` packs the fixed commit
   the gate checked (`CONTRIBUTING.md`, *How a release happens*; the `publish`
-  job warns about it). Only the eight places above are compared: a file that
-  starts carrying the release version must be added to `extra-files` and to
-  the list in `tools/check-versions.mjs`. The namespace `uri` and the private
-  demo's `package.json` are not compared, by design.
+  job warns about it). Only the manifest, `package.json`, the two root
+  versions in `package-lock.json` and the `extra-files` entries are compared
+  (in the template, the eight places above): a file other than a descriptor,
+  its XSD or a lint plugin that starts carrying the release version must be
+  added to `extra-files` by hand, or nothing checks it. The namespace `uri`
+  and the private demo's `package.json` are not compared, by design.
 - The namespace stays stable across ordinary releases — diagrams keep parsing.
 - Cost: the descriptor carries a `version` field that moddle ignores, and the XSD
   carries a version comment. Both verified harmless (round-trip is clean).

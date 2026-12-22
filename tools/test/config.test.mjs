@@ -12,12 +12,16 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bindingProblems, ConfigError, isVersionVariant, loadDescriptors, namespaceBase } from '../lib/config.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-const descriptor = JSON.parse(readFileSync(join(repoRoot, 'extension', 'model', 'myExtension.json'), 'utf8'));
+// This repository's descriptor, read from the path .bpmnlintrc gives for it
+// (not through loadDescriptors(), which the first test checks against this).
+const registered = JSON.parse(readFileSync(join(repoRoot, '.bpmnlintrc'), 'utf8')).moddleExtensions;
+const [[PREFIX, REF]] = Object.entries(registered);
+const descriptor = JSON.parse(readFileSync(join(repoRoot, REF), 'utf8'));
 const other = { name: 'Other', uri: 'http://example.com/schema/other/1.0', prefix: 'oth', types: [] };
 
 let scratch;
@@ -56,10 +60,9 @@ function problemsOf(dir) {
 describe('loadDescriptors', () => {
   test("reads this repository's descriptor from .bpmnlintrc", () => {
     const entries = loadDescriptors();
-    assert.deepEqual(
-      entries.map(({ key, path, own }) => ({ key, path, own })),
-      [{ key: 'myext', path: 'extension/model/myExtension.json', own: true }]
-    );
+    assert.deepEqual(entries.map(({ key, ref }) => [key, ref]), Object.entries(registered));
+    const { key, path, own } = entries[0];
+    assert.deepEqual({ key, path, own }, { key: PREFIX, path: posix.normalize(REF), own: true });
     assert.deepEqual(entries[0].descriptor, descriptor);
   });
 
@@ -167,11 +170,13 @@ describe('namespaceBase and isVersionVariant', () => {
 
   test('another version, or the namespace without a version, is a variant; the uri itself and others are not', () => {
     const { uri } = descriptor;
+    // The uri without its format version and the separator before it.
+    const unversioned = namespaceBase(uri).slice(0, -1);
     for (const variant of ['/1.1', '/2.0', '/2', '/v2', '/1.0/', '', '/']) {
-      const candidate = `http://example.com/schema/my-extension${variant}`;
+      const candidate = `${unversioned}${variant}`;
       assert.equal(isVersionVariant(candidate, uri), true, candidate);
     }
-    for (const notVariant of [uri, 'http://example.com/schema/my-extension/1.0/sub', 'http://example.com/schema/other/1.0', null]) {
+    for (const notVariant of [uri, `${uri}/sub`, 'http://example.com/schema/other/1.0', null]) {
       assert.equal(isVersionVariant(notVariant, uri), false, String(notVariant));
     }
     assert.equal(isVersionVariant('http://example.com/x/2', 'http://example.com/x'), false);
@@ -188,9 +193,10 @@ describe('bindingProblems', () => {
 
   test('reports a registered prefix bound to another URI, with or without variantsOf', () => {
     for (const options of [{}, { variantsOf: [descriptor] }]) {
-      const problems = bindingProblems([decl('myext', 'http://example.com/schema/my-extension/1.1', 7)], [descriptor], options);
+      const misbound = `${namespaceBase(descriptor.uri)}1.1`;
+      const problems = bindingProblems([decl('myext', misbound, 7)], [descriptor], options);
       assert.equal(problems.length, 1);
-      assert.match(problems[0], /^line 7: xmlns:myext="http:\/\/example\.com\/schema\/my-extension\/1\.1" binds the registered prefix myext/);
+      assert.ok(problems[0].startsWith(`line 7: xmlns:myext="${misbound}" binds the registered prefix myext `), problems[0]);
     }
   });
 

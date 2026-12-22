@@ -57,6 +57,12 @@ Author your extension here. The parts:
   [properties-panel-extension](https://github.com/bpmn-io/bpmn-js-examples/tree/main/properties-panel-extension)
   (this provider).
 
-Rename `myext` / `myExtension` everywhere to your own prefix and name, and
-set `lib/namespace.js` in the lint plugin to your descriptor's `prefix` and `uri`.
-See the root `README.md` for the full anatomy and workflow.
+Rename the placeholder extension (prefix `myext`, name `MyExtension`,
+descriptor `myExtension.json`) to your own everywhere, with the checklist in
+[Renaming the placeholder](../README.md#renaming-the-placeholder) in the root
+`README.md`; it also covers `lib/namespace.js` in the lint plugin, which must
+hold your descriptor's `prefix` and `uri`. Of the configuration, only
+`.bpmnlintrc` (`moddleExtensions`), `package.json` (`exports`) and
+`release-please-config.json` (`extra-files`) name the descriptor's path; the
+tools, the tests and the demo read it from `.bpmnlintrc`. See the root
+`README.md` for the full anatomy and workflow.

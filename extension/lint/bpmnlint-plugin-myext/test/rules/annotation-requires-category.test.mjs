@@ -14,18 +14,20 @@
 // Run: npm run test:lint
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { loadDescriptors } from '../../../../../tools/lib/config.mjs';
 
 const require = createRequire(import.meta.url);
 const { verify } = require('bpmnlint/lib/testers/rule-tester');
 const { createModdle } = require('bpmnlint/lib/testers/helper');
 const traverse = require('bpmnlint/lib/traverse');
 const rule = require('../../rules/annotation-requires-category.js');
+const { PREFIX } = require('../../lib/namespace.js');
 
-const descriptor = JSON.parse(
-  readFileSync(new URL('../../../../model/myExtension.json', import.meta.url), 'utf8')
-);
+// The descriptor .bpmnlintrc registers under the plugin's prefix (the list
+// bpmnlint and every check read, tools/lib/config.mjs), wherever it sits.
+const own = loadDescriptors().filter((e) => e.own);
+const { descriptor } = own.find((e) => e.key === PREFIX) ?? own[0];
 
 Object.assign(globalThis, { describe, it, beforeEach });
 

@@ -62,6 +62,13 @@ design.
   created from this template, your own; npm provenance rejects any other) and
   the plugin's `directory`. `npm run package:smoke` must pass: it installs
   the packed plugin and lints the examples with it.
+- In a repo created from this template, no placeholder name is left
+  (*Renaming the placeholder* in `README.md` lists every place):
+  `git grep -n -I -i -E 'my-?ext' -- . ':!tools/check-package-conventions.mjs' ':!tools/test/check-package-conventions.test.mjs'`
+  and `git ls-files | grep -i -E 'my-?ext'` print nothing. After a rename,
+  `npm run versions` must pass (every `extra-files` path exists and the list
+  covers the descriptor, its XSD and the plugin) and `npm run test:tools` too
+  (`PLUGIN_DIR` in the publish job is the plugin's workspace).
 - In a repo created from this template, `LICENSE` and its copy
   `extension/lint/bpmnlint-plugin-myext/LICENSE` name your own copyright
   holder and year, and the `author` field in `package.json` names your own
