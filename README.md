@@ -208,8 +208,8 @@ sets all of this up for you. For a local checkout you need:
 - **Node.js >= 22.12** (with npm). `package.json` declares it in `engines`, and
   the tracked `.npmrc` sets `engine-strict=true`, so `npm install` stops with
   `EBADENGINE` on an older Node instead of installing and failing later.
-- **xmllint**, for `npm run xsd` (part of `npm run validate`) and
-  `npm run xsd:ext`. Debian/Ubuntu: `sudo apt-get install libxml2-utils`.
+- **xmllint**, for `npm run xsd` and `npm run xsd:ext` (both part of
+  `npm run validate`). Debian/Ubuntu: `sudo apt-get install libxml2-utils`.
   macOS: preinstalled as `/usr/bin/xmllint`. Check with `xmllint --version`.
 - **bash**, because `npm run xsd` runs `tools/validate-xsd.sh`. Preinstalled on
   macOS and Linux. On Windows, work in Git Bash (bash only; you still need an
