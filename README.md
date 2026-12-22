@@ -139,6 +139,18 @@ Key descriptor conventions:
 - Types that hang off `extensionElements` use `"superClass": ["Element"]`.
 - XML attributes use `"isAttr": true`, repeatable children use
   `"isMany": true`, and element text uses `"isBody": true`.
+- A type with `"extends": ["bpmn:Task"]` adds attributes to an existing BPMN
+  element instead of defining a new one: bpmn-moddle writes them prefixed on
+  that element (`<bpmn:task myext:priority="3">`). Give such a type only
+  `"isAttr": true` properties (anything else is written outside
+  `extensionElements`, which `BPMN20.xsd` rejects) and keep
+  `"xml": { "tagAlias": "lowerCase" }`, or bpmn-moddle writes `<bpmn:Task>`.
+- `npm run xsd:gen` covers a subset of the descriptor format, listed at the top
+  of [`tools/moddle-to-xsd.mjs`](tools/moddle-to-xsd.mjs), and warns about
+  anything else. The drift guard `npm run xsd:gen:check` runs it with
+  `--strict`, so CI fails on any such warning and on a schema that does not
+  compile, instead of shipping an XSD that does not match what bpmn-moddle
+  writes.
 
 ---
 
@@ -184,7 +196,7 @@ Key descriptor conventions:
 │   ├── lint-expect-fail.mjs    # negative lint: examples/invalid/ must be rejected
 │   ├── check-package-conventions.mjs
 │   ├── check-src-syntax.mjs    # node --check over every script in extension/src/
-│   └── test/                   # smoke tests for the tools (npm run test:tools)
+│   └── test/                   # tests + fixtures for the tools (npm run test:tools)
 ├── skills/                     # agent skills (vendor-neutral)
 │   ├── bpmn-conformance/
 │   ├── moddle-extension-review/
@@ -291,10 +303,10 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | Lint (negative) | `npm run lint:invalid:expect-fail` | bpmnlint **rejects** the broken diagrams in `examples/invalid/`, with at least one error from your plugin's rules. Fails if lint passes, if bpmnlint or a rule crashes, or if a fixture reports a parse error or import warning. It checks the fixtures as a set, not which rule fires on which file. (`npm run lint:invalid` is the raw lint run, which exits non-zero.) |
 | Round-trip | `npm run roundtrip` | Custom extension data parses and serialises through `bpmn-moddle` without warnings or loss. |
 | XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. |
-| XSD drift guard | `npm run xsd:gen:check` | The committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from the descriptor. |
+| XSD drift guard | `npm run xsd:gen:check` | The committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from the descriptor, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, and the XSD it generates for the fixtures in `tools/test/fixtures/` compiles and accepts what bpmn-moddle writes (`extends` attributes, references, children in any order). |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
 
