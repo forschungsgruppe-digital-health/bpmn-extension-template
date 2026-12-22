@@ -227,13 +227,16 @@ flowchart LR
   OBJ <-->|"render / edit"| UI
 
   XSD["xmllint + BPMN20.xsd"] -. "checks core structure" .-> XML
-  RT["round-trip tool"] -. "checks your data parses + serialises" .-> OBJ
+  RT["round-trip tool"] -. "checks your data parses + serialises unchanged" .-> OBJ
   LINT["bpmnlint + your plugin"] -. "checks your data's semantics" .-> OBJ
 ```
 
 - **bpmn-moddle** turns XML into objects and back. With your descriptor
   registered, your `myext:` data survives the trip; without it, the data would
-  be dropped on save. The **round-trip tool** asserts exactly this.
+  be dropped on save. The **round-trip tool** asserts exactly this, and that no
+  value changes on the way: moddle converts attribute text to the descriptor's
+  types without a warning (a `Boolean` is `true` only for exactly `"true"`, so
+  `"1"` becomes `false`), and the tool fails on every such lossy conversion.
 - **bpmn-js** (optional) lets a human render and edit those objects. Your
   `extension/src/` modules decide how your data is shown and changed.
 - **bpmnlint** runs your rules over the parsed objects to enforce semantics.

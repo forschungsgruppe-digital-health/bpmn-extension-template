@@ -39,7 +39,7 @@ stops at the first failure. Individual checks:
 | `npm run lint:valid` | `examples/valid/` must pass lint |
 | `npm run lint:invalid:expect-fail` | `examples/invalid/` must fail lint, with at least one error from the plugin's rules; a crash, parse error or import warning counts as a failure (negative test) |
 | `npm run lint:invalid` | raw lint run over `examples/invalid/`; exits non-zero (for debugging the negative test) |
-| `npm run roundtrip` | extension data round-trips through `bpmn-moddle` |
+| `npm run roundtrip` | extension data round-trips through `bpmn-moddle` unchanged: no warning, no value moddle converts lossily on read, no difference after `toXML` and a second `fromXML` |
 | `npm run xsd` | BPMN core validates against `BPMN20.xsd` |
 | `npm run xsd:gen` | regenerate `extension/model/*.xsd` from the descriptor; commit the result |
 | `npm run xsd:gen:check` | the committed extension XSD is up to date and compiles, and the generator raised no warning (drift guard, `--strict`) |

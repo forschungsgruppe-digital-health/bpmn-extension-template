@@ -195,7 +195,7 @@ Key descriptor conventions:
 │   └── invalid/                # negative fixtures — must fail lint
 ├── tools/
 │   ├── validate-xsd.sh         # BPMN-core XSD validation (xmllint)
-│   ├── moddle-roundtrip.mjs    # fromXML -> toXML with extension registered
+│   ├── moddle-roundtrip.mjs    # fromXML -> toXML -> fromXML; fails on lossy reads or changes
 │   ├── moddle-to-xsd.mjs       # generate extension XSD from the descriptor
 │   ├── validate-xsd-ext.mjs    # validate examples vs BPMN core + extension XSD
 │   ├── lint-expect-fail.mjs    # negative lint: examples/invalid/ must be rejected
@@ -361,12 +361,12 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 |-------|---------|----------------|
 | Lint (positive) | `npm run lint:valid` | Valid diagrams satisfy `bpmnlint:recommended` + your rules. |
 | Lint (negative) | `npm run lint:invalid:expect-fail` | bpmnlint **rejects** the broken diagrams in `examples/invalid/`, with at least one error from your plugin's rules. Fails if lint passes, if bpmnlint or a rule crashes, or if a fixture reports a parse error or import warning. It checks the fixtures as a set, not which rule fires on which file. (`npm run lint:invalid` is the raw lint run, which exits non-zero.) |
-| Round-trip | `npm run roundtrip` | Custom extension data parses and serialises through `bpmn-moddle` without warnings or loss. |
+| Round-trip | `npm run roundtrip` | Every example goes through `bpmn-moddle` (`fromXML`, `toXML`, `fromXML` again) with your descriptor registered, without warnings and without loss: no extension value is changed while reading (a `Boolean` other than `true`/`false`, which moddle reads as `false`; an `Integer` or `Real` that becomes `NaN` or another number; a repeated single-valued child element, of which moddle keeps only the last), and the re-imported model equals the first one. |
 | XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. |
 | XSD drift guard | `npm run xsd:gen:check` | The committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from the descriptor, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, and the XSD it generates for the fixtures in `tools/test/fixtures/` compiles and accepts what bpmn-moddle writes (`extends` attributes, references, children in any order). |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), and the round-trip fails on lossy or changed extension data. |
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
@@ -391,6 +391,11 @@ CI run. Run a single stage on its own to narrow down a failure.
 > drift guard and `xsd:ext` are part of `npm run validate`. The XSD is
 > **generated from the descriptor** — the single source of truth — and a
 > built-in self-check fails loudly if the `lax` wildcard ever skips your schema.
+> Its `Boolean` and `Real` types are narrower than the XSD built-ins: a
+> `Boolean` is `true` or `false` (`xsd:boolean` would also admit `1` and `0`,
+> which moddle reads as `false`), and a `Real` excludes `INF`/`-INF` (read as
+> `NaN`). An out-of-range `Real` such as `1e400`, which moddle reads as
+> `Infinity`, still passes the XSD; the round-trip rejects it.
 > It still only covers **structure**; required attributes and cross-element
 > rules stay in the lint plugin. See [`docs/concepts.md`](docs/concepts.md).
 
