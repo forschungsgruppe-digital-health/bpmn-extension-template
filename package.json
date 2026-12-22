@@ -12,6 +12,14 @@
     "extension/lint/bpmnlint-plugin-myext",
     "demo"
   ],
+  "main": "./extension/src/index.js",
+  "exports": {
+    ".": "./extension/src/index.js",
+    "./properties-panel": "./extension/src/properties-panel.js",
+    "./moddle": "./extension/model/myExtension.json",
+    "./xsd": "./extension/model/myExtension.xsd",
+    "./package.json": "./package.json"
+  },
   "files": [
     "extension",
     "!extension/**/test"
@@ -29,7 +37,8 @@
     "test:tools": "node --test \"tools/test/**/*.test.mjs\"",
     "test:lint": "node --test \"extension/lint/**/test/**/*.test.mjs\"",
     "src:syntax": "node tools/check-src-syntax.mjs",
-    "validate": "npm run lint:valid && npm run lint:invalid:expect-fail && npm run roundtrip && npm run xsd && npm run xsd:gen:check && npm run xsd:ext && npm run conventions && npm run test:tools && npm run test:lint && npm run src:syntax && npm run demo:build",
+    "package:smoke": "node tools/package-smoke.mjs",
+    "validate": "npm run lint:valid && npm run lint:invalid:expect-fail && npm run roundtrip && npm run xsd && npm run xsd:gen:check && npm run xsd:ext && npm run conventions && npm run test:tools && npm run test:lint && npm run src:syntax && npm run demo:build && npm run package:smoke",
     "demo": "npm --prefix demo run dev",
     "demo:build": "npm --prefix demo run build"
   },

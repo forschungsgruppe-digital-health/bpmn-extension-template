@@ -27,8 +27,8 @@ npm run demo       # optional: interactive modeler playground at http://localhos
 `npm run validate` chains every check CI enforces, in this order: positive lint,
 negative lint, round-trip, XSD core, extension-XSD drift guard, XSD core +
 extension, conventions, the tool smoke tests, the lint rule tests, the
-`extension/src/` syntax check, and the demo build. It stops at the first
-failure. Individual checks:
+`extension/src/` syntax check, the demo build, and the package smoke test. It
+stops at the first failure. Individual checks:
 
 | Command | Purpose |
 |---------|---------|
@@ -45,6 +45,7 @@ failure. Individual checks:
 | `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
 | `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
 | `npm run demo:build` | the demo bundles `extension/src/` against the real bpmn-js / properties-panel stack, so broken imports and removed exports fail |
+| `npm run package:smoke` | packs the package, installs the tarball into a scratch consumer with only the required peers, resolves every `exports` entry and bundles the main entry with Vite (then `./properties-panel` with the optional peers). Needs the npm registry or a warm npm cache |
 | `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
 
 For every lint rule you add, add a positive fixture in `examples/valid/` **and**
@@ -64,8 +65,14 @@ When you bump a peer (`bpmn-js`, `diagram-js`, `@bpmn-io/properties-panel`,
 where it is listed, in `demo/package.json` together, then update the peer table
 under [Versioning & publishing](README.md#versioning--publishing). Matching
 ranges keep a single installed copy for `extension/src/` and the demo. Run
-`npm run demo:build` afterwards: it is the only step that bundles
-`extension/src/` against the bpmn-js stack.
+`npm run demo:build` and `npm run package:smoke` afterwards: they are the steps
+that bundle `extension/src/` against the bpmn-js stack.
+
+Code in `extension/src/index.js` (the package's main entry) may import only the
+required peers. Anything that needs the properties panel goes behind
+`extension/src/properties-panel.js` (the `./properties-panel` entry point). A
+new public import path needs an entry in the `exports` map of `package.json`;
+removing or renaming one is a breaking change.
 
 ## Pull requests
 

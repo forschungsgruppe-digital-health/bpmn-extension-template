@@ -96,7 +96,7 @@ all of them, but it helps to know the layers:
 | **[moddle](https://github.com/bpmn-io/moddle)** | meta-model | A library for describing a data model in JSON and mapping it to/from objects. The generic engine. | Indirect — the engine underneath bpmn-moddle. |
 | **[bpmn-moddle](https://github.com/bpmn-io/bpmn-moddle)** | meta-model (BPMN) | moddle pre-loaded with the BPMN 2.0 model. Reads BPMN XML into JS objects (`fromXML`) and writes them back (`toXML`). Accepts **extra descriptors** so it understands *your* namespace too. | `tools/moddle-roundtrip.mjs` registers your descriptor and round-trips every example. |
 | **[bpmnlint](https://github.com/bpmn-io/bpmnlint)** | linter | Rule engine that walks the parsed model and reports violations. Ships `recommended` rules; accepts custom **plugins** and **moddleExtensions** (the latter from bpmnlint 11.5). | `extension/lint/bpmnlint-plugin-myext/` + `.bpmnlintrc`. |
-| **[properties-panel](https://github.com/bpmn-io/properties-panel)** + **[bpmn-js-properties-panel](https://github.com/bpmn-io/bpmn-js-properties-panel)** | editor UI | The properties-panel framework (form entries) and its bpmn-js integration — where custom form controls for your data live. | **Optional** peer deps; the sample `extension/src/MyExtPropertiesProvider.js` uses them, exercised in `demo/`. |
+| **[properties-panel](https://github.com/bpmn-io/properties-panel)** + **[bpmn-js-properties-panel](https://github.com/bpmn-io/bpmn-js-properties-panel)** | editor UI | The properties-panel framework (form entries) and its bpmn-js integration — where custom form controls for your data live. | **Optional** peer deps. Only the separate `bpmn-js-my-extension/properties-panel` entry point (`extension/src/properties-panel.js` with the sample `MyExtPropertiesProvider.js`) imports them, never the main entry; exercised in `demo/`. |
 
 The key idea: **bpmn-moddle is the read/write layer, bpmn-js is the UI layer, and
 bpmnlint is the rules layer.** Your extension teaches each of them about your
@@ -127,7 +127,14 @@ own.
   diagram-js 14 and bpmn-js 18 on diagram-js 15, so `bpmn-js >=17` pairs with
   `diagram-js >=14`.
 - **@bpmn-io/properties-panel** and **bpmn-js-properties-panel** — the sample
-  `MyExtPropertiesProvider.js` imports both. The `@bpmn-io/properties-panel`
+  `MyExtPropertiesProvider.js` imports both. They are **optional** peers
+  (`peerDependenciesMeta`) because only the `./properties-panel` entry point
+  (`extension/src/properties-panel.js`) loads that provider; an application
+  without a properties panel uses the main entry and never installs them. That
+  holds only while the main entry (`extension/src/index.js`) imports neither:
+  npm does not install optional peers, and a bundler fails on the first import
+  of a missing one. `npm run package:smoke` bundles the main entry from the
+  packed package without them. The `@bpmn-io/properties-panel`
   floor (`>=3.2`) is the lowest version that any bpmn-js-properties-panel 5.x
   accepts: 5.0.0 peer-requires `>= 3.2`. Later 5.x releases require more, and
   npm checks their own peer range on install.
@@ -245,17 +252,25 @@ two separate slots, and the distinction *is* the mental model:
   your moddle descriptor so bpmn-moddle can read and write your `myext:` data.
   **Required**: without it, your custom data is silently dropped the next time
   the diagram is saved.
-- **`additionalModules: [ myExtModule ]`** — the **UI layer**. Injects your
-  optional `extension/src/` bpmn-js module (the properties-panel group, a custom
-  renderer, palette entries, …). **Optional**: it only changes the editing
-  experience; the data is valid and round-trips with or without it.
+- **`additionalModules: [ MyExtPropertiesPanelModule ]`** — the **UI layer**.
+  Injects your optional `extension/src/` bpmn-js modules. **Optional**: they
+  only change the editing experience; the data is valid and round-trips with
+  or without them. The package publishes two:
+  - the core module (`bpmn-js-my-extension`, `extension/src/index.js`) for
+    behaviour that needs only bpmn-js and diagram-js: a custom renderer,
+    palette entries, modeling rules, … (empty in the sample);
+  - the properties-panel module (`bpmn-js-my-extension/properties-panel`,
+    `extension/src/properties-panel.js`), the sample properties-panel group.
+    It depends on the core module, so adding it alone is enough.
 
-So the descriptor goes in one slot (so the data is *understood*) and
-`extension/src/index.js` in the other (so the data is *editable*). The
-[`demo/`](../demo/) playground is a runnable instance of the diagram above: it
-constructs a `Modeler` with **both** slots wired to the real `extension/`
-artifacts, so you can watch your data flow from XML → objects → editor and back.
-See [`demo/README.md`](../demo/README.md).
+So the descriptor (`bpmn-js-my-extension/moddle`) goes in one slot (so the data
+is *understood*) and an editor module in the other (so the data is
+*editable*). The README's
+[Consuming the extension](../README.md#consuming-the-extension) lists every
+import path. The [`demo/`](../demo/) playground is a runnable instance of the
+diagram above: it constructs a `Modeler` with **both** slots wired to the real
+`extension/` artifacts, so you can watch your data flow from XML → objects →
+editor and back. See [`demo/README.md`](../demo/README.md).
 
 ---
 

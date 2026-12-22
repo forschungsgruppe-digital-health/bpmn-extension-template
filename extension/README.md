@@ -14,9 +14,21 @@ Author your extension here. The parts:
 - `src/` — *optional* bpmn-js modules (custom renderer, palette entries,
   context-pad actions, modeling rules, properties-panel groups). These change
   the editor/viewer behaviour but are not needed for the data to be valid.
-  Ships a sample: `index.js` (the `additionalModules` entry) +
-  `MyExtPropertiesProvider.js` (a properties-panel group for editing the
-  annotation). It batches each edit, including creating missing
+  They are published as two entry points (see the `exports` map in the root
+  `package.json` and "Consuming the extension" in the root `README.md`):
+  - `index.js` is the core module, the package's main entry
+    (`bpmn-js-my-extension`). It may import only the required peers
+    (`bpmn-js`, `diagram-js`). Put renderers, palette entries and modeling
+    rules here. Empty in the sample.
+  - `properties-panel.js` is the properties-panel module
+    (`bpmn-js-my-extension/properties-panel`). It depends on the core module and
+    registers `MyExtPropertiesProvider.js`, so everything that imports the
+    optional peers `@bpmn-io/properties-panel` / `bpmn-js-properties-panel`
+    stays behind this entry point. `npm run package:smoke` fails if the main
+    entry reaches one of them.
+
+  `MyExtPropertiesProvider.js` is a properties-panel group for editing the
+  annotation. It batches each edit, including creating missing
   `extensionElements` / annotation, into one undo step via
   `properties-panel.multi-command-executor`, and never writes data the lint
   rule rejects. Keep both guarantees when you add entries.

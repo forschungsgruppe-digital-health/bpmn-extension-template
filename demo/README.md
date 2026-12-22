@@ -8,19 +8,25 @@ This is a **private, non-published** workspace (it is not in the npm package's
 `files`). It exists to demonstrate and manually test the extension; the
 deterministic checks in the repo root (`npm run validate`) remain the source of
 truth for pass/fail. One of them is this app's production build
-(`npm run demo:build`): it is the only check that bundles the published
-`extension/src/` module against the real bpmn-js stack, so a build failure here
-fails the gate.
+(`npm run demo:build`): it bundles `extension/src/` from source against the
+real bpmn-js stack, so a build failure here fails the gate.
+`npm run package:smoke` bundles the packed package's entry points the way a
+consumer does.
 
 ## What it wires up
 
 It instantiates a bpmn-js `Modeler` with the **real** repo artifacts — no copies:
 
 - `moddleExtensions: { myext: <descriptor> }` — `../extension/model/myExtension.json`
-- `additionalModules: [ …, myExtModule ]` — `../extension/src/index.js` (the sample properties-panel provider)
+- `additionalModules: [ …, myExtPropertiesPanelModule ]` — `../extension/src/properties-panel.js` (the sample properties-panel group; it pulls in the core module `../extension/src/index.js`)
 - seed diagram — `../examples/valid/minimal-valid.bpmn` (imported via `?raw`)
 
 So whatever you change in `extension/` is reflected here on the next reload.
+The demo imports these files by relative path. An application imports the same
+files through the package's entry points (`bpmn-js-my-extension/properties-panel`,
+`bpmn-js-my-extension/moddle`; see "Consuming the extension" in the root
+[`README.md`](../README.md#consuming-the-extension)), which
+`npm run package:smoke` checks.
 
 The two slots are the whole mental model: **`moddleExtensions` is the data layer**
 (parse/serialise — required, or your `myext:` data is dropped on save) and
