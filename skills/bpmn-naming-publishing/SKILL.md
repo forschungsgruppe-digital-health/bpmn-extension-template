@@ -10,9 +10,11 @@ Run `npm run conventions`, then confirm:
 - Package name starts with `bpmn-js-` (modules) or `bpmnlint-plugin-` (lint plugins); scoped names like `@org/bpmn-js-foo` are fine.
 - `bpmn-js` / `diagram-js` are declared as `peerDependencies`, not `dependencies`.
 - `license` is set and `type` is `module` (ship ES modules).
-- In a repo created from this template, `LICENSE` and the `author` field name
-  your own copyright holder and year, not the template's. Leave
-  `skills/architecture-review/LICENSE` (the vendored skill's notice) as is.
+- In a repo created from this template, `LICENSE` names your own copyright
+  holder and year, and the `author` field in `package.json` names your own
+  holder. Neither may still say `Forschungsgruppe Digital Health` (the
+  template's holder). Leave `skills/architecture-review/LICENSE` (the vendored
+  skill's upstream notice) as is.
 - Publishing runs inside `.github/workflows/release-please.yml` when the Release
   Please PR is merged — **not** on a tag push (a tag pushed by `GITHUB_TOKEN`
   starts no second workflow). An `NPM_TOKEN` repository secret must be set.
