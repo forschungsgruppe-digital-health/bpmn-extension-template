@@ -59,13 +59,23 @@ jobs:
   # Publish runs in the SAME workflow, gated on a release being created.
   # A tag pushed by GITHUB_TOKEN does not trigger a separate workflow, so a
   # tag-triggered publish would never fire.
+  #
+  # Publishing is opt-in: the job runs only if the repository variable
+  # NPM_PUBLISH is 'true' (Settings > Secrets and variables > Actions >
+  # Variables). The template and fresh copies of it leave it unset, so they
+  # never publish the placeholder package names; their releases exist on
+  # GitHub only. The condition sits on the job, so it gates every step,
+  # including steps added later. See CONTRIBUTING.md, Publishing to npm.
   publish:
     needs: [verify, release-please]
-    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    if: ${{ needs.release-please.outputs.release_created == 'true' && vars.NPM_PUBLISH == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write   # required for npm provenance
+      id-token: write   # npm trusted publishing (OIDC) and provenance
+    env:
+      # The lint plugin's workspace, published as a package of its own.
+      PLUGIN_DIR: extension/lint/bpmnlint-plugin-myext
     steps:
       - uses: actions/checkout@v7
         with:
@@ -93,15 +103,80 @@ jobs:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
 
+      # Trusted publishing needs npm >= 11.5.1, and Node 22 bundles npm 10.
+      # Upgrade within npm 11, from the npm registry, unless the bundled npm
+      # is new enough already.
+      - name: Use npm >= 11.5.1 (trusted publishing)
+        run: |
+          if ! node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            process.exit(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))) ? 0 : 1);
+          ' "$(npm --version)"; then
+            npm install --global "npm@^11.5.1" --no-audit --no-fund
+          fi
+          echo "Using npm $(npm --version)"
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
       - name: Enforce naming & publishing conventions
         run: npm run conventions
 
+      # Check both packages before publishing either, so that neither reaches
+      # npm while the other one would fail:
+      # - npm provenance accepts only a public source repository; a publish
+      #   from a private repository is rejected.
+      # - npm provenance rejects a publish (E422) whose repository.url does
+      #   not name the repository this workflow runs in. A copy of the
+      #   template that still names the template repository stops here.
+      # - Trusted publishing can only be set up for a package that is already
+      #   on npm. Without the NPM_TOKEN secret, a package that is not on npm
+      #   yet cannot be published.
+      - name: Check that both packages can be published
+        env:
+          HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          failed=0
+          if [ "$REPO_PRIVATE" = 'true' ]; then
+            echo "::error::$GITHUB_REPOSITORY is private, and npm provenance accepts only a public source repository. Make the repository public, or turn publishing off (NPM_PUBLISH)."
+            failed=1
+          fi
+          for file in package.json "$PLUGIN_DIR/package.json"; do
+            name=$(node -p "require('./$file').name")
+            url=$(node -p "require('./$file').repository?.url ?? ''")
+            normalized=${url#git+}
+            normalized=${normalized%.git}
+            if [ "$normalized" != "$repo" ]; then
+              echo "::error file=$file::$name: repository.url is '$url', but npm provenance accepts only this repository: git+$repo.git"
+              failed=1
+            fi
+            if [ "$HAS_NPM_TOKEN" != 'true' ]; then
+              view=$(npm view "$name" name 2>&1 || true)
+              case "$view" in
+                *E404*)
+                  echo "::error file=$file::$name is not on npm yet, and trusted publishing can only be set up for a package that is. Add the NPM_TOKEN secret for its first publish (see CONTRIBUTING.md, Publishing to npm)."
+                  failed=1
+                  ;;
+              esac
+            fi
+          done
+          exit "$failed"
+
+      # Authentication: npm (>= 11.5.1, see above) first tries trusted
+      # publishing. It trades the job's OIDC token (id-token: write) for a
+      # short-lived publish token, which works once the package's settings on
+      # npmjs.com name this repository and workflow file as its trusted
+      # publisher. Otherwise npm falls back to NODE_AUTH_TOKEN, the NPM_TOKEN
+      # secret. The first publish of each package needs that secret; delete it
+      # when you add the trusted publishers, right before the next release (a
+      # new trusted publisher that has not published within 2 days expires).
+      # See CONTRIBUTING.md, Publishing to npm.
+      #
       # Both publish steps skip a version that is already on npm. If the job
-      # fails after the main package was published (e.g. NPM_TOKEN may not
-      # publish the lint plugin), fix the cause and re-run the failed job: it
+      # fails after the main package was published (e.g. the lint plugin has
+      # no trusted publisher yet), fix the cause and re-run the failed job: it
       # then publishes only what is still missing, instead of failing on the
       # main package's existing version and never reaching the plugin.
       - name: Publish to npm
@@ -132,5 +207,18 @@ jobs:
             npm publish --workspace "$PLUGIN_DIR" --provenance --access public
           fi
         env:
-          PLUGIN_DIR: extension/lint/bpmnlint-plugin-myext
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  # Without the opt-in, say why the release did not reach npm.
+  publish-disabled:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' && vars.NPM_PUBLISH != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report that npm publishing is off
+        env:
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+        run: >-
+          echo "::notice title=Not published to npm::$TAG_NAME was released on
+          GitHub only, because the repository variable NPM_PUBLISH is not
+          'true'. See CONTRIBUTING.md, Publishing to npm."
