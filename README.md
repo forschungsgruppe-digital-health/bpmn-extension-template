@@ -180,7 +180,8 @@ Key descriptor conventions:
 │   ├── lint/
 │   │   └── bpmnlint-plugin-myext/
 │   │       ├── index.js
-│   │       ├── rules/annotation-requires-category.js
+│   │       ├── lib/            # namespace constants + report locations shared by the rules
+│   │       ├── rules/          # annotation-requires-category, no-unrecognized-extension-elements
 │   │       └── test/rules/     # RuleTester tests (npm run test:lint)
 │   └── src/                    # optional bpmn-js modules
 │       ├── index.js            # core module, the package's main entry (".")
@@ -252,7 +253,10 @@ after `npm install`, the cache holds every package it installs.
 3. **Rename the placeholder** everywhere: `myext` → your prefix,
    `MyExtension` → your name, and rename
    `extension/lint/bpmnlint-plugin-myext/` accordingly. Set a stable, owned
-   `uri` in the descriptor.
+   `uri` in the descriptor, and copy the prefix and `uri` into
+   `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` (`PREFIX`,
+   `NAMESPACE_URI`, and `NAMESPACE_BASE`: the `uri` without its format
+   version). `npm run test:lint` fails until they match the descriptor.
 4. **Model your data** in `extension/model/<your>.json`, then regenerate the
    extension XSD with `npm run xsd:gen` and commit `extension/model/<your>.xsd`
    alongside it (the drift guard in `npm run validate` fails on a stale XSD).
@@ -262,9 +266,14 @@ after `npm install`, the cache holds every package it installs.
    one for `annotation-requires-category`; `npm run test:lint` runs them).
    The rules see your types only because `.bpmnlintrc` registers the descriptor
    under `moddleExtensions`, and bpmnlint honours that key only from **11.5**
-   on. Older versions ignore it, so your rules silently report nothing. The
-   template requires `bpmnlint` `^12.2.0` (a range, not a pin); 12.0.0 and
-   12.1.0 need Node 24 and are excluded by that range.
+   on. Without the registration, bpmn-moddle keeps your data as untyped generic
+   elements, which type-based rules such as `annotation-requires-category` do
+   not match. The plugin's `no-unrecognized-extension-elements` rule (in
+   `recommended`) reports such data, and data in a namespace URI the descriptor
+   does not declare (e.g. `…/2.0`), so the lint fails instead of passing
+   silently. Keep it enabled. The template requires `bpmnlint` `^12.2.0` (a
+   range, not a pin); 12.0.0 and 12.1.0 need Node 24 and are excluded by that
+   range.
 6. **Add fixtures:** a positive diagram in `examples/valid/` and a deliberately
    broken one in `examples/invalid/` for every rule you add.
 7. **Run the full check:** `npm run validate` — the same gate CI runs.
@@ -367,7 +376,7 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules. |
 | Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), and the round-trip fails on lossy or changed extension data. |
-| Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id. |
+| Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
 | Package smoke test | `npm run package:smoke` | The **published** package works for a consumer: `npm pack`, then install the tarball into a scratch project outside the repo with only the required peers, resolve every `exports` entry from there, import `./moddle` as JSON in Node, and bundle the main entry with Vite. Fails if the main entry imports an optional peer. Then installs the optional peers and bundles `./properties-panel`. Needs the npm registry or a warm npm cache (after `npm install`, the cache has every package it needs). Bundling only: it does not run the modules. |
@@ -474,7 +483,10 @@ One release bumps **all** of the extension's artifacts to the same version — v
 alongside the root `package.json`. The namespace `uri` (`…/1.0`) is **not**
 bumped: it is the *data-format contract* version, changed by hand only when you
 intentionally break the format. See
-[ADR-0001](docs/adr/0001-versioning-and-release-please.md).
+[ADR-0001](docs/adr/0001-versioning-and-release-please.md). If you do change it,
+change `NAMESPACE_URI` in the lint plugin's `lib/namespace.js` with it. Diagrams
+still written in the old namespace are then not recognised by the new
+descriptor, and `myext/no-unrecognized-extension-elements` reports them.
 
 Follow bpmn.io naming conventions so the ecosystem can discover your package
 (enforced by `npm run conventions`):
@@ -568,8 +580,10 @@ Without a properties panel, use the core module instead:
 `additionalModules: [MyExtModule]` with
 `import MyExtModule from 'bpmn-js-my-extension'`. A viewer needs only the
 descriptor in `moddleExtensions`, and bpmn-moddle on its own takes it as
-`new BpmnModdle({ myext: myExtModdle })`. The descriptor is what keeps the
-`myext:` data from being dropped on save.
+`new BpmnModdle({ myext: myExtModdle })`. The descriptor is what types the
+`myext:` data: without it the data is still kept and saved, but only as untyped
+generic elements that the properties-panel group cannot bind (see
+[`docs/concepts.md`](docs/concepts.md#wiring-it-into-a-modeler--moddleextensions-vs-additionalmodules)).
 
 The editor modules are meant for a bundler (Vite, webpack, Rollup, esbuild),
 like bpmn-js itself: they import extensionless bpmn-js paths such as

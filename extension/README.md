@@ -10,7 +10,12 @@ Author your extension here. The parts:
 - `lint/bpmnlint-plugin-myext/` — custom bpmnlint rules that enforce the
   semantics of your extension data, one file per rule under `rules/`, each
   with a RuleTester test under `test/rules/` (`npm run test:lint`, part of
-  `npm run validate`; not published).
+  `npm run validate`; not published). `lib/` holds what the rules share:
+  the namespace (`lib/namespace.js`, which must match the descriptor's
+  `prefix` and `uri`) and where a report points (`lib/locate.js`).
+  `no-unrecognized-extension-elements` reports myext data that bpmn-moddle
+  left untyped, because the descriptor is not registered or the diagram uses
+  another namespace URI; type-based rules never see such data.
 - `src/` — *optional* bpmn-js modules (custom renderer, palette entries,
   context-pad actions, modeling rules, properties-panel groups). These change
   the editor/viewer behaviour but are not needed for the data to be valid.
@@ -42,5 +47,6 @@ Author your extension here. The parts:
   [properties-panel-extension](https://github.com/bpmn-io/bpmn-js-examples/tree/main/properties-panel-extension)
   (this provider).
 
-Rename `myext` / `myExtension` everywhere to your own prefix and name.
+Rename `myext` / `myExtension` everywhere to your own prefix and name, and
+set `lib/namespace.js` in the lint plugin to your descriptor's `prefix` and `uri`.
 See the root `README.md` for the full anatomy and workflow.
