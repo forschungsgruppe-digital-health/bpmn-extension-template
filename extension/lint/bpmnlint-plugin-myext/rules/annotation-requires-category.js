@@ -1,3 +1,5 @@
+const { locate } = require('../lib/locate');
+
 /**
  * Every myext:Annotation must carry a non-empty "category" attribute. A missing
  * attribute, an empty one and a whitespace-only one are all rejected.
@@ -70,57 +72,4 @@ function is(node, type) {
 
 function isBlank(value) {
   return value === undefined || value === null || String(value).trim() === '';
-}
-
-/**
- * Return the id to report `node` under and the path from that element to
- * `node`: `node` itself if it has an id, else its closest ancestor with one.
- * If no ancestor has an id either, the topmost element's type stands in, so
- * the reported identifier is never blank.
- */
-function locate(node) {
-  const path = [];
-  let element = node;
-
-  while (!element.id) {
-    const parent = element.$parent;
-    const step = parent && pathInParent(parent, element);
-
-    if (!step) {
-      break;
-    }
-
-    path.unshift.apply(path, step);
-    element = parent;
-  }
-
-  return { id: element.id || element.$type, path };
-}
-
-// The containment property (and index, for a list) under which `parent` holds
-// `child`. References are skipped: they point at elements held elsewhere.
-function pathInParent(parent, child) {
-  const properties = parent.$descriptor ? parent.$descriptor.properties : [];
-
-  for (const property of properties) {
-    if (property.isReference) {
-      continue;
-    }
-
-    const value = parent[property.name];
-
-    if (value === child) {
-      return [ property.name ];
-    }
-
-    if (Array.isArray(value)) {
-      const idx = value.indexOf(child);
-
-      if (idx !== -1) {
-        return [ property.name, idx ];
-      }
-    }
-  }
-
-  return null;
 }

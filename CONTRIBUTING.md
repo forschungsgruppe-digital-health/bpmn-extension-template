@@ -37,7 +37,7 @@ stops at the first failure. Individual checks:
 | Command | Purpose |
 |---------|---------|
 | `npm run lint:valid` | `examples/valid/` must pass lint |
-| `npm run lint:invalid:expect-fail` | `examples/invalid/` must fail lint, with at least one error from the plugin's rules; a crash, parse error or import warning counts as a failure (negative test) |
+| `npm run lint:invalid:expect-fail` | every fixture in `examples/invalid/`, linted on its own, must fail lint with at least one error from the plugin's rules; a crash, parse error or import warning counts as a failure (negative test) |
 | `npm run lint:invalid` | raw lint run over `examples/invalid/`; exits non-zero (for debugging the negative test) |
 | `npm run roundtrip` | extension data round-trips through `bpmn-moddle` unchanged: no warning, no value moddle converts lossily on read, no difference after `toXML` and a second `fromXML` |
 | `npm run xsd` | BPMN core validates against `BPMN20.xsd` |
@@ -61,17 +61,21 @@ invalid case and the exact report (`id`, `message`, `path`). Copy
 `bpmnlint/lib/testers/rule-tester` under `node --test` and fails any case whose
 diagram imports with warnings or whose `<myext:annotation>` elements do not
 come out as typed `myext:Annotation`, so a case cannot pass because the
-descriptor was not applied. Test files are not published
+descriptor was not applied. A rule about data the descriptor does *not* type
+needs cases parsed without it as well; `no-unrecognized-extension-elements.test.mjs`
+shows how. Test files are not published
 (`"!extension/**/test"` in the root `files`; the plugin's own `files` lists
-only `index.js` and `rules`).
+only `index.js`, `lib` and `rules`).
 
 The plugin is published as a package of its own (`bpmnlint-plugin-myext`) and
 declares no dependencies, only a `bpmnlint` peer. A rule may therefore
-`require` only Node built-ins and files of the plugin; inline small helpers
-instead (the sample rule inlines `is()` from `bpmnlint-utils`). A new
-dependency of the plugin is a runtime dependency, so ask first (`AGENTS.md`).
-`npm run package:smoke` loads the rules from the packed plugin in an install
-where a package sees only what it declares, and fails on any other `require`.
+`require` only Node built-ins and files of the plugin (`lib/`, `rules/`);
+inline small helpers instead (`annotation-requires-category` inlines `is()`
+from `bpmnlint-utils`). A new dependency of the plugin is a runtime
+dependency, so ask first (`AGENTS.md`). A new top-level folder of the plugin
+must also go into its `files`. `npm run package:smoke` loads the rules from
+the packed plugin in an install where a package sees only what it declares,
+and fails on any other `require` and on a file missing from the tarball.
 
 When you bump a peer (`bpmn-js`, `diagram-js`, `@bpmn-io/properties-panel`,
 `bpmn-js-properties-panel`), change its range in the root `devDependencies` and,

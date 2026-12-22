@@ -42,12 +42,13 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 
 ## Ask first
 - Adding a runtime dependency (extensions should rely on `peerDependencies`).
-- Changing the extension's `uri` or `prefix` (this breaks diagrams already in the wild).
+- Changing the extension's `uri` or `prefix` (this breaks diagrams already in the wild). If approved, change `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` with it; `npm run test:lint` fails until both match.
 - Editing files under `examples/invalid/` (they must keep failing lint).
 - Removing or renaming an entry of the `exports` map in `package.json` (consumers import those paths).
 
 ## Never do
 - Never report "XSD passed" as "extension valid" — the XSD does not cover `<extensionElements>`.
+- Never disable `myext/no-unrecognized-extension-elements` or drop `moddleExtensions` from `.bpmnlintrc` to make lint pass: without the descriptor the type-based rules see nothing.
 - Never hand-edit the version in `package.json` or `.release-please-manifest.json`; Release Please owns it.
 - Never publish manually or outside the release workflow without an explicit request.
 - Never put details of a not-yet-public vulnerability or a leaked secret in a public issue, PR or commit message; report it privately as `SECURITY.md` describes. Dependencies with an already published advisory can be handled in a normal issue or PR.

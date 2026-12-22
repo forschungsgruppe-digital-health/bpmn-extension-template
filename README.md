@@ -183,7 +183,8 @@ Key descriptor conventions:
 │   │       ├── README.md       # the plugin's npm page: install + consumer .bpmnlintrc
 │   │       ├── LICENSE         # copy of the root LICENSE (npm ships only this one)
 │   │       ├── index.js
-│   │       ├── rules/annotation-requires-category.js
+│   │       ├── lib/            # namespace constants + report locations shared by the rules
+│   │       ├── rules/          # annotation-requires-category, no-unrecognized-extension-elements
 │   │       └── test/rules/     # RuleTester tests (npm run test:lint), not published
 │   └── src/                    # optional bpmn-js modules
 │       ├── index.js            # core module, the package's main entry (".")
@@ -258,8 +259,14 @@ after `npm install`, the cache holds every package it installs.
    paths that name it: the `workspaces` entry in `package.json`, `extra-files`
    in `release-please-config.json`, the lint-plugin publish step in
    `.github/workflows/release-please.yml`, and `name` and
-   `repository.directory` in the plugin's own `package.json`. Set a stable,
-   owned `uri` in the descriptor.
+   `repository.directory` in the plugin's own `package.json`. Point the
+   plugin's `repository.url` at your own repository (npm provenance rejects a
+   URL other than the repository the release runs in) and update the link at
+   the end of the plugin's `README.md`. Set a stable, owned `uri` in the
+   descriptor, and copy the prefix and `uri` into
+   `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` (`PREFIX`,
+   `NAMESPACE_URI`, and `NAMESPACE_BASE`: the `uri` without its format
+   version). `npm run test:lint` fails until they match the descriptor.
 4. **Model your data** in `extension/model/<your>.json`, then regenerate the
    extension XSD with `npm run xsd:gen` and commit `extension/model/<your>.xsd`
    alongside it (the drift guard in `npm run validate` fails on a stale XSD).
@@ -271,9 +278,14 @@ after `npm install`, the cache holds every package it installs.
    one for `annotation-requires-category`; `npm run test:lint` runs them).
    The rules see your types only because `.bpmnlintrc` registers the descriptor
    under `moddleExtensions`, and bpmnlint honours that key only from **11.5**
-   on. Older versions ignore it, so your rules silently report nothing. The
-   template requires `bpmnlint` `^12.2.0` (a range, not a pin); 12.0.0 and
-   12.1.0 need Node 24 and are excluded by that range.
+   on. Without the registration, bpmn-moddle keeps your data as untyped generic
+   elements, which type-based rules such as `annotation-requires-category` do
+   not match. The plugin's `no-unrecognized-extension-elements` rule (in
+   `recommended`) reports such data, and data in a namespace URI the descriptor
+   does not declare (e.g. `…/2.0`), so the lint fails instead of passing
+   silently. Keep it enabled. The template requires `bpmnlint` `^12.2.0` (a
+   range, not a pin); 12.0.0 and 12.1.0 need Node 24 and are excluded by that
+   range.
 6. **Add fixtures:** a positive diagram in `examples/valid/` and a deliberately
    broken one in `examples/invalid/` for every rule you add.
 7. **Run the full check:** `npm run validate` — the same gate CI runs.
@@ -369,14 +381,14 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | Stage | Command | What it proves |
 |-------|---------|----------------|
 | Lint (positive) | `npm run lint:valid` | Valid diagrams satisfy `bpmnlint:recommended` + your rules. |
-| Lint (negative) | `npm run lint:invalid:expect-fail` | bpmnlint **rejects** the broken diagrams in `examples/invalid/`, with at least one error from your plugin's rules. Fails if lint passes, if bpmnlint or a rule crashes, or if a fixture reports a parse error or import warning. It checks the fixtures as a set, not which rule fires on which file. (`npm run lint:invalid` is the raw lint run, which exits non-zero.) |
+| Lint (negative) | `npm run lint:invalid:expect-fail` | bpmnlint **rejects** each broken diagram in `examples/invalid/`, linted on its own, with at least one error from your plugin's rules. Fails if lint passes on any fixture, if bpmnlint or a rule crashes, or if a fixture reports a parse error or import warning. It does not check which plugin rule fires on which file. (`npm run lint:invalid` is the raw lint run, which exits non-zero.) |
 | Round-trip | `npm run roundtrip` | Every example goes through `bpmn-moddle` (`fromXML`, `toXML`, `fromXML` again) with your descriptor registered, without warnings and without loss: no extension value is changed while reading (a `Boolean` other than `true`/`false`, which moddle reads as `false`; an `Integer` or `Real` that becomes `NaN` or another number; a repeated single-valued child element, of which moddle keeps only the last), and the re-imported model equals the first one. |
 | XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. |
 | XSD drift guard | `npm run xsd:gen:check` | The committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from the descriptor, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules. |
 | Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), and the round-trip fails on lossy or changed extension data. |
-| Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id. |
+| Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
 | Package smoke test | `npm run package:smoke` | The **published** package works for a consumer: `npm pack`, then install the tarball into a scratch project outside the repo with only the required peers, resolve every `exports` entry from there, import `./moddle` as JSON in Node, and bundle the main entry with Vite. Fails if the main entry imports an optional peer. Then installs the optional peers and bundles `./properties-panel`. Last, packs the lint plugin, installs it with the main package and bpmnlint into a second consumer (npm's linked install strategy, so a rule that requires an undeclared package fails to load) and lints the examples there with the [consumer `.bpmnlintrc`](#linting-diagrams-with-the-plugin): the reports must equal the repo's own lint run. Needs the npm registry or a warm npm cache (after `npm install`, the cache has every package it needs). Bundling only: it does not run the editor modules. |
@@ -485,7 +497,10 @@ One release bumps **all** of the extension's artifacts to the same version — v
 alongside the root `package.json`. The namespace `uri` (`…/1.0`) is **not**
 bumped: it is the *data-format contract* version, changed by hand only when you
 intentionally break the format. See
-[ADR-0001](docs/adr/0001-versioning-and-release-please.md).
+[ADR-0001](docs/adr/0001-versioning-and-release-please.md). If you do change it,
+change `NAMESPACE_URI` in the lint plugin's `lib/namespace.js` with it. Diagrams
+still written in the old namespace are then not recognised by the new
+descriptor, and `myext/no-unrecognized-extension-elements` reports them.
 
 The release publishes **two** npm packages with that version: the main package
 (`bpmn-js-my-extension`) and the lint plugin (`bpmnlint-plugin-myext`, from its
@@ -503,16 +518,18 @@ Follow bpmn.io naming conventions so the ecosystem can discover your package
   declares **no `dependencies`**, only a `bpmnlint` peer
   (`^11.5.0 || ^12.0.0`; 11.5 is the first release that honours
   `moddleExtensions`). Its rules may `require` only Node built-ins and the
-  plugin's own files, so small helpers such as `is()` from `bpmnlint-utils`
-  are inlined: a package that only bpmnlint depends on is found only where npm
-  hoists it next to the plugin, not under pnpm, Yarn PnP or npm's linked
-  install strategy. `files` ships `index.js` and `rules/`, `repository` names
-  this repo (npm provenance checks the URL) and the plugin's `directory`, and
-  `LICENSE` is a copy of the root one. Give it no `exports` map: bpmnlint
-  loads each rule by its deep path (`bpmnlint-plugin-myext/rules/<name>`).
-  `npm run conventions` checks only the root `package.json`;
-  `npm run package:smoke` installs the packed plugin and lints with it, so an
-  undeclared `require` or a rule missing from `files` fails there.
+  plugin's own files (`lib/`, `rules/`), so small helpers such as `is()` from
+  `bpmnlint-utils` are inlined: a package that only bpmnlint depends on is
+  found only where npm hoists it next to the plugin, not under pnpm, Yarn PnP
+  or npm's linked install strategy. `files` ships `index.js`, `lib/` and
+  `rules/` (add any new top-level folder of the plugin there), `repository`
+  names this repo (npm provenance checks the URL) and the plugin's
+  `directory`, and `LICENSE` is a copy of the root one. Give it no `exports`
+  map: bpmnlint loads each rule by its deep path
+  (`bpmnlint-plugin-myext/rules/<name>`). `npm run conventions` checks only
+  the root `package.json`; `npm run package:smoke` installs the packed plugin
+  and lints with it, so an undeclared `require` or a rule file (or a file it
+  requires) missing from `files` fails there.
 - Declare `bpmn-js` / `diagram-js` as **`peerDependencies`**, never hard deps.
   `diagram-js` stays a peer even though the sample `extension/src/` does not
   import it; [`docs/concepts.md`](docs/concepts.md#peer-dependencies) explains
@@ -600,8 +617,10 @@ Without a properties panel, use the core module instead:
 `additionalModules: [MyExtModule]` with
 `import MyExtModule from 'bpmn-js-my-extension'`. A viewer needs only the
 descriptor in `moddleExtensions`, and bpmn-moddle on its own takes it as
-`new BpmnModdle({ myext: myExtModdle })`. The descriptor is what keeps the
-`myext:` data from being dropped on save.
+`new BpmnModdle({ myext: myExtModdle })`. The descriptor is what types the
+`myext:` data: without it the data is still kept and saved, but only as untyped
+generic elements that the properties-panel group cannot bind (see
+[`docs/concepts.md`](docs/concepts.md#wiring-it-into-a-modeler--moddleextensions-vs-additionalmodules)).
 
 The editor modules are meant for a bundler (Vite, webpack, Rollup, esbuild),
 like bpmn-js itself: they import extensionless bpmn-js paths such as
@@ -653,8 +672,10 @@ Then run `npx bpmnlint "diagrams/**/*.bpmn"`.
 - The key under `moddleExtensions` is the descriptor's `prefix`. bpmnlint
   loads each value with Node's `require` from the directory it runs in, so a
   package specifier resolves through the `exports` map. Without the entry,
-  bpmnlint does not know the `myext:` types, and the plugin's rules report
-  nothing.
+  bpmnlint does not know the `myext:` types: `annotation-requires-category`
+  then checks nothing, and `no-unrecognized-extension-elements` reports every
+  `myext:` element as not recognised, so the lint fails instead of passing
+  silently.
 - bpmnlint honours `moddleExtensions` from **11.5** on; the plugin's peer range
   is `^11.5.0 || ^12.0.0`. bpmnlint 12.0.0 and 12.1.0 need Node 24.
 - `bpmn-js-my-extension` is needed here only for the descriptor. npm (7+) also
