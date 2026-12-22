@@ -17,12 +17,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BpmnModdle } from 'bpmn-moddle';
+import { loadDescriptors } from '../lib/config.mjs';
 import { findDiagrams } from '../lib/diagrams.mjs';
 import { compareModels, createRoundtrip, lossyRead } from '../moddle-roundtrip.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const cli = join(repoRoot, 'tools', 'moddle-roundtrip.mjs');
-const descriptor = JSON.parse(readFileSync(join(repoRoot, 'extension', 'model', 'myExtension.json'), 'utf8'));
+// This repository's descriptor, wherever .bpmnlintrc registers it.
+const { descriptor, path: descriptorPath } = loadDescriptors().find((e) => e.own);
 const validFixture = readFileSync(join(repoRoot, 'examples', 'valid', 'minimal-valid.bpmn'), 'utf8');
 
 // The valid fixture with its reviewed="true" replaced.
@@ -304,7 +306,7 @@ describe('namespaces and positive fixtures (issue #34)', () => {
   test('the valid fixture holds myext data', async () => {
     const { problems, typed } = await roundtripMyext.check(validFixture, { positive: true });
     assert.deepEqual(problems, []);
-    assert.deepEqual([...typed], ['myext']);
+    assert.deepEqual([...typed], [descriptor.prefix]);
   });
 
   test('a positive fixture without extension data fails; a negative one may lack it', async () => {
@@ -329,7 +331,7 @@ describe('namespaces and positive fixtures (issue #34)', () => {
       roundtripMyext,
       xml,
       'namespace',
-      /^namespace: line 2: xmlns:myext=".*\/my-extension\/1\.1" binds the registered prefix myext to another namespace/
+      /^namespace: line 2: xmlns:myext=".*\/1\.1" binds the registered prefix myext to another namespace/
     );
   });
 
@@ -338,7 +340,7 @@ describe('namespaces and positive fixtures (issue #34)', () => {
     await assertNoProblem(roundtripMyext, xml);
     const problems = await positive(roundtripMyext)(xml);
     assert.equal(problems.length, 2, problems.join('\n'));
-    assert.match(problems[0], /^namespace: line 2: xmlns:myext2=".*\/my-extension\/2\.0" is another format version of the myext namespace/);
+    assert.match(problems[0], /^namespace: line 2: xmlns:myext2=".*\/2\.0" is another format version of the myext namespace/);
     assert.match(problems[1], /^fixture: no myext data/);
   });
 
@@ -351,7 +353,7 @@ describe('namespaces and positive fixtures (issue #34)', () => {
     await assertOneProblem(both, xml, 'read', /fx:urgent "1" is read as false/);
     const { problems, typed } = await both.check(xml.replace('fx:urgent="1"', 'fx:urgent="true"'), { positive: true });
     assert.deepEqual(problems, []);
-    assert.deepEqual([...typed].sort(), ['fx', 'myext']);
+    assert.deepEqual([...typed].sort(), [descriptor.prefix, 'fx'].sort());
   });
 
   test('an extra descriptor is registered, but its data is not checked', async () => {
@@ -434,6 +436,6 @@ describe('CLI', () => {
     const r = run('no-data', { 'a.bpmn': validFixture.replace(/<myext:annotation[\s\S]*<\/myext:annotation>/, '') });
     assert.equal(r.code, 1, r.stdout);
     assert.match(r.stderr, /^FAIL examples\/valid\/a\.bpmn\n {5}- fixture: no myext data/m);
-    assert.match(r.stderr, /^FAIL extension\/model\/myExtension\.json: no positive fixture/m);
+    assert.match(r.stderr, new RegExp(`^FAIL ${descriptorPath.replace(/[.]/g, '\\.')}: no positive fixture`, 'm'));
   });
 });

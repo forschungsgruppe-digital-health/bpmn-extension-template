@@ -23,6 +23,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symli
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadDescriptors } from '../lib/config.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const VALID = join('examples', 'valid', 'minimal-valid.bpmn');
@@ -172,13 +173,10 @@ describe('positive fixtures must hold checkable extension data', () => {
 
   test('one that binds myext to another format version (issue example) fails the round-trip, xsd:ext and lint', () => {
     const dir = copy();
-    const xml = edit(
-      edit(validFixture, MYEXT_NS, 'xmlns:myext="http://example.com/schema/my-extension/1.1"'),
-      ' category="quality"',
-      ''
-    );
+    const MISBOUND_NS = 'xmlns:myext="http://example.com/schema/my-extension/1.1"';
+    const xml = edit(edit(validFixture, MYEXT_NS, MISBOUND_NS), ' category="quality"', '');
     write(dir, VALID, xml);
-    const misbound = /xmlns:myext="http:\/\/example\.com\/schema\/my-extension\/1\.1" binds the registered prefix myext/;
+    const misbound = new RegExp(`${MISBOUND_NS.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')} binds the registered prefix myext`);
     fails(gate.roundtrip(dir), 'roundtrip', misbound);
     fails(gate.xsdExt(dir), 'xsd:ext', misbound);
     fails(gate.lintValid(dir), 'lint:valid', /myext\/no-unrecognized-extension-elements/);
@@ -217,11 +215,9 @@ describe('a second descriptor (issue example: extension/model/other.json, prefix
     fails(gate.xsdGenCheck(dir), 'xsd:gen:check', /MISSING .*other\.xsd/);
     passes(gate.xsdGen(dir), 'xsd:gen');
     passes(gate.xsdGenCheck(dir), 'xsd:gen:check');
-    // the generator writes both XSDs; the committed myext one is unchanged
-    assert.equal(
-      readFileSync(join(dir, 'extension', 'model', 'myExtension.xsd'), 'utf8'),
-      readFileSync(join(repoRoot, 'extension', 'model', 'myExtension.xsd'), 'utf8')
-    );
+    // the generator writes both XSDs; the committed one of this repository's descriptor is unchanged
+    const ownXsd = loadDescriptors().find((e) => e.own).path.replace(/\.json$/, '.xsd');
+    assert.equal(readFileSync(join(dir, ownXsd), 'utf8'), readFileSync(join(repoRoot, ownXsd), 'utf8'));
 
     // no positive fixture uses oth yet
     fails(gate.roundtrip(dir), 'roundtrip', /FAIL extension\/model\/other\.json: no positive fixture .* holds oth data/);

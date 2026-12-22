@@ -11,17 +11,21 @@ import {
 } from 'bpmn-js-properties-panel';
 
 // The extension under test, wired the way a consumer wires the package:
-//   - moddleExtensions: the descriptor (read/write the custom data)
+//   - moddleExtensions: the descriptors (read/write the custom data)
 //   - additionalModules: the optional properties-panel module, which pulls in
 //     the extension's core module (extension/src/index.js) itself
 // The demo imports the sources by relative path so edits reload instantly. A
 // consumer imports the same files through the package's "exports" map:
-//   '../../extension/src/properties-panel.js'   -> 'bpmn-js-my-extension/properties-panel'
-//   '../../extension/model/myExtension.json'    -> 'bpmn-js-my-extension/moddle'
+//   '../../extension/src/properties-panel.js' -> '<package>/properties-panel'
+//   the descriptor (see below)                -> '<package>/moddle'
 // (see "Consuming the extension" in the root README; `npm run package:smoke`
 // installs the packed package and bundles those imports).
+//
+// `virtual:moddle-extensions` (vite.config.js) is the { prefix: descriptor }
+// map that .bpmnlintrc registers under "moddleExtensions", the single list
+// bpmnlint and every check read, so no descriptor path or prefix is named here.
 import myExtPropertiesPanelModule from '../../extension/src/properties-panel.js';
-import myExtModdle from '../../extension/model/myExtension.json';
+import moddleExtensions from 'virtual:moddle-extensions';
 import diagramXML from '../../examples/valid/minimal-valid.bpmn?raw';
 
 const modeler = new BpmnModeler({
@@ -32,9 +36,7 @@ const modeler = new BpmnModeler({
     BpmnPropertiesProviderModule,
     myExtPropertiesPanelModule
   ],
-  moddleExtensions: {
-    myext: myExtModdle
-  }
+  moddleExtensions
 });
 
 // Toolbar status (#status). Import warnings and import/export errors are shown

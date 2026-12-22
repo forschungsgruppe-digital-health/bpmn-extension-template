@@ -7,7 +7,9 @@ check tools, agent skills, and CI workflows so that conformance is enforced
 automatically from the first commit.
 
 > Use this repo as a GitHub template (green **Use this template** button), then
-> rename the placeholder extension (`myext` / `MyExtension`) to your own.
+> rename the placeholder extension (prefix `myext`, name `MyExtension`,
+> descriptor `myExtension.json`) to your own: see
+> [Renaming the placeholder](#renaming-the-placeholder).
 >
 > **New to bpmn.io?** Read [`docs/concepts.md`](docs/concepts.md) first — it
 > explains what a BPMN extension *is*, what each library (bpmn-js, bpmn-moddle,
@@ -177,7 +179,7 @@ Key descriptor conventions:
 │   └── adr/                   # architecture decision records (TEMPLATE.md)
 ├── extension/                 # >>> YOUR extension goes here <<<
 │   ├── model/
-│   │   ├── myExtension.json    # moddle descriptor (rename me) — source of truth
+│   │   ├── myExtension.json    # moddle descriptor (rename me, registered in .bpmnlintrc) — source of truth
 │   │   └── myExtension.xsd     # generated from the descriptor (npm run xsd:gen)
 │   ├── lint/
 │   │   └── bpmnlint-plugin-myext/  # published as its own package (same version)
@@ -194,7 +196,7 @@ Key descriptor conventions:
 │       └── MyExtPropertiesProvider.js  # sample properties-panel group
 ├── demo/                       # interactive modeler playground (private, not published)
 │   ├── index.html
-│   ├── vite.config.js          # base path comes from $BASE_PATH (for Pages)
+│   ├── vite.config.js          # base path from $BASE_PATH (Pages); descriptors from .bpmnlintrc
 │   └── src/main.js             # Modeler wired to the descriptor + src module
 ├── examples/
 │   ├── valid/                  # positive fixtures — must pass lint
@@ -208,7 +210,7 @@ Key descriptor conventions:
 │   ├── validate-xsd-ext.mjs    # validate examples vs BPMN core + extension XSD
 │   ├── lint-expect-fail.mjs    # negative lint: each fixture fails at exactly the rule its directory names
 │   ├── check-package-conventions.mjs # bpmn.io packaging rules, both packages (--publish: no placeholders)
-│   ├── check-versions.mjs      # the release version is the same in every file that carries it
+│   ├── check-versions.mjs      # one release version in every file that carries it; extra-files exist and are complete
 │   ├── check-src-syntax.mjs    # node --check over every script in extension/src/
 │   ├── package-smoke.mjs       # pack + install + import + bundle the package as a consumer
 │   └── test/                   # tests + fixtures for the tools (npm run test:tools)
@@ -273,32 +275,26 @@ after `npm ci`, the cache holds every package it installs.
    Vite — that is expected, not bloat (the published package ships only
    `extension/`, and consumers never install its `devDependencies` or use its
    lockfile).
-3. **Rename the placeholder** everywhere: `myext` → your prefix,
-   `MyExtension` → your name, and rename
-   `extension/lint/bpmnlint-plugin-myext/` accordingly, together with the
-   paths that name it: the `workspaces` entry in `package.json`, `extra-files`
-   in `release-please-config.json`, `PLUGIN_DIR` in the `publish` job of
-   `.github/workflows/release-please.yml`, and `name` and
-   `repository.directory` in the plugin's own `package.json`. Point
-   `repository.url`, `homepage` and `bugs` in the root `package.json` and the
-   plugin's `repository.url` at your own repository (npm provenance rejects a
-   URL other than the repository the release runs in) and update the link at
-   the end of the plugin's `README.md`. Set a stable, owned `uri` in the
-   descriptor, and copy the prefix and `uri` into
-   `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` (`PREFIX`,
-   `NAMESPACE_URI`, and `NAMESPACE_BASE`: the `uri` without its format
-   version). `npm run test:lint` fails until they match the descriptor.
-   Then run `npm install` and commit the `package-lock.json` it rewrites: the
-   lockfile records the package names and the plugin's folder, and `npm ci`
-   (CI, the dev container) fails on a lockfile that no longer matches.
+3. **Rename the placeholder** (prefix `myext`, name `MyExtension`, descriptor
+   `myExtension.json`, package `bpmn-js-my-extension`, namespace
+   `http://example.com/schema/my-extension/1.0`) to your own, everywhere, with
+   the [rename checklist](#renaming-the-placeholder) below. It also lists
+   what to make your own besides the names: `repository.url`, `homepage` and
+   `bugs` in the root `package.json` and the plugin's `repository.url` (npm
+   provenance rejects a URL other than the repository the release runs in),
+   the link at the end of the plugin's `README.md`, and the copyright holder
+   in `LICENSE`.
 4. **Model your data** in `extension/model/<your>.json` and register it in
    `.bpmnlintrc` under `moddleExtensions`, keyed by its `prefix`
    (`"myext": "./extension/model/myExtension.json"`). That entry is the single
    list of descriptors: bpmnlint loads them from it, and so do the round-trip,
-   the XSD generator and `xsd:ext`, which fail on a descriptor in
-   `extension/model/` that is not listed there. Then regenerate the
+   the XSD generator and its drift guard, `xsd:ext`, the version check and the
+   demo, which name no descriptor path themselves; they fail on a descriptor
+   in `extension/model/` that is not listed there. Then regenerate the
    extension XSD with `npm run xsd:gen` and commit `extension/model/<your>.xsd`
-   alongside it (the drift guard in `npm run validate` fails on a stale XSD).
+   alongside it (the drift guard in `npm run validate` fails on a stale XSD),
+   and list both under `extra-files` in `release-please-config.json`
+   (`npm run versions` fails until they are).
 5. **Write rules** in the lint plugin for any constraint the XSD cannot check
    (requiring only Node built-ins and the plugin's own files, see
    [Versioning & publishing](#versioning--publishing)), each with a RuleTester
@@ -351,6 +347,125 @@ after `npm ci`, the cache holds every package it installs.
     trusted publisher on npmjs.com (npm trusted publishing, OIDC), delete the
     secret and disallow tokens on the package. Follow
     [Publishing to npm](CONTRIBUTING.md#publishing-to-npm) step by step.
+
+### Renaming the placeholder
+
+The sample extension goes by these placeholders. Pick your own value for each
+first; the examples below use the prefix `acme`.
+
+| Placeholder | What it names | Example |
+|-------------|---------------|---------|
+| `http://example.com/schema/my-extension/` | the namespace `uri` without its format version (`1.0`): in the descriptor, `lib/namespace.js`, every diagram's `xmlns:myext` and the tests | `https://schemas.acme.org/acme/`, a URI you own |
+| `bpmn-js-my-extension` | the main package's `name` and its entry points (`bpmn-js-my-extension/moddle`, `…/properties-panel`); the demo workspace is `bpmn-js-my-extension-demo` | `bpmn-js-acme` |
+| `my-extension` | the name elsewhere, e.g. `…/my-extension/1.1` in comments | `acme` |
+| `myExtension` | the descriptor and XSD files, `extension/model/myExtension.json` and `.xsd` | `acme` |
+| `MyExtension` | the descriptor's `name` and the package descriptions | `Acme` |
+| `MyExt`, `myExt`, `Myext`, `MYEXT` | JavaScript identifiers: `MyExtPropertiesProvider` (file and function), the service `myExtPropertiesProvider`, `MyExtModule`, `myExtPropertiesPanelModule`, test helpers | `Acme`, `acme`, `Acme`, `ACME` |
+| `myext` | the prefix: the descriptor's `prefix`, the lint plugin's key (`bpmnlint-plugin-myext`, `plugin:myext/recommended`, rule ids `myext/<rule>`), the `.bpmnlintrc` keys, the XML (`xmlns:myext`, `<myext:annotation>`), the type string `myext:Annotation`, the provider's ids (`myext-annotation`, …) | `acme` |
+
+1. **Replace the text** in every tracked file, case-sensitively and in the
+   order of the table (longest first), except in
+   `tools/check-package-conventions.mjs` and
+   `tools/test/check-package-conventions.test.mjs`: they detect the
+   template's placeholders for `npm run conventions -- --publish` and must
+   keep them. This rewrites this README too, so keep the template's copy at
+   hand. With Perl (macOS, Linux, Git Bash):
+
+   ```sh
+   git grep -lz -I -i -E 'my-?ext' -- . \
+       ':!tools/check-package-conventions.mjs' \
+       ':!tools/test/check-package-conventions.test.mjs' |
+     xargs -0 perl -pi -e '
+       s{http://example\.com/schema/my-extension/}{https://schemas.acme.org/acme/}g;
+       s/bpmn-js-my-extension/bpmn-js-acme/g; s/my-extension/acme/g;
+       s/myExtension/acme/g; s/MyExtension/Acme/g;
+       s/MyExt/Acme/g; s/myExt/acme/g; s/Myext/Acme/g; s/MYEXT/ACME/g;
+       s/myext/acme/g'
+   ```
+
+2. **Rename the files and directories** that carry a placeholder
+   (`git ls-files | grep -i -E 'my-?ext'` lists them), with the same values
+   as in step 1. The negative fixtures sit in
+   `examples/invalid/<prefix>/<rule>/`, the id of the rule they must fail at.
+
+   ```sh
+   git mv extension/model/myExtension.json extension/model/acme.json
+   git mv extension/model/myExtension.xsd extension/model/acme.xsd
+   git mv extension/lint/bpmnlint-plugin-myext extension/lint/bpmnlint-plugin-acme
+   git mv extension/src/MyExtPropertiesProvider.js extension/src/AcmePropertiesProvider.js
+   git mv examples/invalid/myext examples/invalid/acme
+   ```
+
+3. **Reinstall, regenerate, check:** `npm install` on the Node version in
+   `.nvmrc` (on Node 22: `npx npm@11 install`, see
+   [Lockfile](CONTRIBUTING.md#lockfile)), because the plugin's workspace
+   moved; commit the `package-lock.json` it rewrites, or `npm ci` fails in CI.
+   Then `npm run xsd:gen` (the XSD is generated from the renamed descriptor)
+   and `npm run validate`. Nothing may be left: the `git grep`
+   of step 1 without `-z` and the `git ls-files` of step 2 print nothing (both
+   patterns are written so that step 1 does not rewrite them), and
+   `npm run conventions -- --publish`, which the publish job runs, fails on a
+   placeholder left in what you publish (e.g. an `example.com` URI).
+
+Where the names are, for reviewing the diff or renaming by hand:
+
+- `package.json`: `name`, `description`, the plugin's directory in
+  `workspaces`, and the `exports` targets of `./moddle` and `./xsd` (the
+  descriptor and its XSD).
+- `demo/package.json`: `name` and `description`.
+- `.bpmnlintrc`: the plugin key in `plugin:myext/recommended`, and the
+  `moddleExtensions` entry, keyed by the descriptor's `prefix`, with the
+  descriptor's path. The checks and the demo take the descriptor from this
+  entry alone: the round-trip, `xsd:gen` and its drift guard, `xsd:ext`, the
+  version check, the tests and the demo (`virtual:moddle-extensions` in
+  `demo/vite.config.js`) read it through `tools/lib/config.mjs`. No npm
+  script, tool or demo file names the descriptor's path.
+- `release-please-config.json`: the `extra-files` (the plugin's
+  `package.json`, the plugin's workspace entry in `package-lock.json`, whose
+  `jsonpath` names the plugin's directory, the descriptor, the XSD). Release
+  Please only logs an `extra-files` path it cannot find and stops bumping that
+  file, so `npm run versions` fails on a path that does not exist, and on a
+  registered descriptor, its XSD or a published lint plugin (`package.json`
+  and lockfile entry) that is not listed.
+- `package-lock.json`: the package names and the plugin's directory; step 1
+  rewrites them and the `npm install` of step 3 writes the rest.
+- `.github/workflows/release-please.yml`: `PLUGIN_DIR` in the `publish` job.
+  `npm run test:tools` fails unless it is the lint plugin's workspace.
+- The descriptor: `name`, `prefix` and `uri`; then regenerate the XSD
+  (`npm run xsd:gen`).
+- The lint plugin, `extension/lint/bpmnlint-plugin-myext/`: `name`,
+  `description` and `repository.directory` in its `package.json`; its
+  `README.md` (package names, the consumer `.bpmnlintrc`); `lib/namespace.js`
+  (`PREFIX`, `NAMESPACE_URI`, and `NAMESPACE_BASE`: the `uri` without its
+  format version; `npm run test:lint` fails until they match the descriptor
+  `.bpmnlintrc` registers under `PREFIX`); the type string `myext:Annotation`
+  in `rules/annotation-requires-category.js`; the tests in `test/rules/`.
+- `extension/src/`: `MyExtPropertiesProvider.js` (file and function), the
+  service id `myExtPropertiesProvider` in `properties-panel.js` (in
+  `__init__` and as its key), `ANNOTATION_TYPE = 'myext:Annotation'`, the
+  group id and label (`myext-annotation`, `Annotation (myext)`) and the entry
+  ids (`myext-category`, `myext-reviewed`) of the sample provider, and the
+  module names in comments (`MyExtModule`, `MyExtPropertiesPanelModule`).
+- `demo/`: `index.html` (title, toolbar label, hint), the
+  `myExtPropertiesPanelModule` import in `src/main.js`, `README.md`.
+- `examples/`: `xmlns:myext` with the namespace URI and the `<myext:…>`
+  elements in every diagram, and the directory `examples/invalid/myext/`.
+- `tools/test/`: the diagrams and descriptors the tests build from the
+  sample (its prefix, URI and types). Elsewhere in `tools/` only comments and
+  examples in messages name the sample; the two placeholder detectors stay
+  as they are (step 1).
+- The docs: this `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`,
+  `docs/`, `skills/` and `extension/README.md`.
+
+Besides the names, make these your own: `repository.url`, `homepage` and
+`bugs` in the root `package.json` and `repository.url` in the plugin's (npm
+provenance rejects a URL other than the repository the release runs in), the
+repository link at the end of the plugin's `README.md`, the copyright holder
+in `LICENSE` and in its copy in the plugin directory, and `SECURITY.md` (see
+[Repository security settings](#repository-security-settings)). Choose the
+namespace `uri` with care: once diagrams use it, changing it is a breaking
+change of the data format
+([ADR-0001](docs/adr/0001-versioning-and-release-please.md)).
 
 ### Repository security settings
 
@@ -444,7 +559,8 @@ latest commit.
 `demo/` is an interactive bpmn-js modeler for trying the extension **by hand**:
 open a diagram, select the task, edit the `Annotation (myext)` group in the
 properties panel, and download the XML to see your custom data. It wires the
-**real** descriptor (`moddleExtensions` — the *data* layer) and the sample
+**real** descriptor (`moddleExtensions` — the *data* layer; every descriptor
+`.bpmnlintrc` registers, the list the checks read) and the sample
 properties-panel module `extension/src/properties-panel.js`, which includes the
 core module `extension/src/index.js` (`additionalModules` — the *UI* layer), so
 it exercises your actual artifacts, not copies. See [`docs/concepts.md`](docs/concepts.md) for
@@ -488,9 +604,9 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | XSD drift guard | `npm run xsd:gen:check` | For every registered descriptor, the committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from it, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from each registered descriptor: the **structure** of your custom data. Also fails on any element or attribute in your namespace that the XSD does not declare (e.g. a misspelled `<myext:annotationn>`), which xmllint alone accepts, and on a diagram that binds your prefix to another URI (e.g. `…/1.1`), whose data the XSD would not cover. |
 | Conventions | `npm run conventions` | Both published packages follow the bpmn.io naming and packaging rules in [Versioning & publishing](#versioning--publishing), read from their `package.json` and the file list of `npm pack --dry-run`: names, `license` and a LICENSE file, `repository.url` (npm provenance requires it), the bpmn.io UI stack as peers only, an entry point (`exports` with a `.` entry, or `main`) whose targets are in the tarball, and a declaration for every package a shipped script imports. The publish job adds `--publish`, which also rejects the template's placeholders. |
-| Version check | `npm run versions` | Every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Catches an updater that Release Please skipped, which the drift guard misses when the descriptor and XSD were both left behind. Read-only. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on each rule it enforces (both packages) and, with `--publish`, on the template's placeholders. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). There, too, the negative lint fails on a rule switched off or set to `warn` (even while another fixture still fails lint), on a fixture that a second rule rejects as well or that is not in its rule's directory, on a crash, and on a plugin rule without a fixture; and a negative fixture with a structural error fails the round-trip, `xsd` or `xsd:ext`. Three repository guards run here too: the agent skill links, every action under `.github/` must be pinned to a full commit SHA with its version in a comment, and the Node.js versions must agree (`.nvmrc`, the `validate.yml` matrix, the `engines` floor, the dev container image). |
-| Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
+| Version check | `npm run versions` | Every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root `package.json`, the two root versions in `package-lock.json`, and every `extra-files` entry of `release-please-config.json` (the lint-plugin `package.json` and its workspace entry in `package-lock.json`, the descriptor's `version`, the XSD line marked `x-release-please-version`). Catches an updater that Release Please skipped, which the drift guard misses when the descriptor and XSD were both left behind. Also fails on an `extra-files` path that does not exist (Release Please only logs it and stops bumping that file, e.g. after a rename), on a registered descriptor, its XSD or the published lint plugin (`package.json` and lockfile entry) that `extra-files` does not list, and on an entry it cannot read the way Release Please does (no `type`, a glob, another updater, a path Release Please rejects). Read-only. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version and on a stale or incomplete `extra-files` list while a complete rename passes, and the conventions check fails on each rule it enforces (both packages) and, with `--publish`, on the template's placeholders. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). There, too, the negative lint fails on a rule switched off or set to `warn` (even while another fixture still fails lint), on a fixture that a second rule rejects as well or that is not in its rule's directory, on a crash, and on a plugin rule without a fixture; and a negative fixture with a structural error fails the round-trip, `xsd` or `xsd:ext`. Four repository guards run here too: the agent skill links, every action under `.github/` must be pinned to a full commit SHA with its version in a comment, the Node.js versions must agree (`.nvmrc`, the `validate.yml` matrix, the `engines` floor, the dev container image), and `PLUGIN_DIR` in the `publish` job of `release-please.yml` must be the lint plugin's workspace. |
+| Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the `prefix` and `uri` of the descriptor `.bpmnlintrc` registers. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
 | Package smoke test | `npm run package:smoke` | The **published** package works for a consumer: `npm pack`, then install the tarball into a scratch project outside the repo with only the required peers, resolve every `exports` entry from there, import `./moddle` as JSON in Node, and bundle the main entry with Vite. Fails if the main entry imports an optional peer. Then installs the optional peers and bundles `./properties-panel`. Last, packs the lint plugin, installs it with the main package and bpmnlint into a second consumer (npm's linked install strategy, so a rule that requires an undeclared package fails to load) and lints the examples there with the [consumer `.bpmnlintrc`](#linting-diagrams-with-the-plugin): the reports must equal the repo's own lint run. Needs the npm registry or a warm npm cache (after `npm ci`, the cache has every package it needs). Bundling only: it does not run the editor modules. |
@@ -721,7 +837,9 @@ alongside the root `package.json` (and the release version in
 `package-lock.json`). `npm run versions`, part of the gate the release waits
 for, fails if any of them differs from
 `.release-please-manifest.json`, so an updater that Release Please skipped
-blocks the release instead of shipping mixed versions. The namespace `uri`
+blocks the release instead of shipping mixed versions. It also fails on every
+PR whose `extra-files` names a file that does not exist or leaves out the
+registered descriptor, its XSD or the lint plugin, e.g. after a rename. The namespace `uri`
 (`…/1.0`) is **not** bumped: it is the *data-format contract* version, changed
 by hand only when you intentionally break the format. See
 [ADR-0001](docs/adr/0001-versioning-and-release-please.md). If you do change it,

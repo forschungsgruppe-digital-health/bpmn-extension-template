@@ -54,19 +54,20 @@ Individual checks:
 | `npm run xsd:gen:check` | every committed extension XSD is up to date and compiles, and the generator raised no warning (drift guard, `--strict`) |
 | `npm run xsd:ext` | examples validate against BPMN core + each extension XSD, use no extension element or attribute the XSD does not declare, and bind no extension prefix to another URI |
 | `npm run conventions` | both published packages (root `package.json` and the lint plugin) follow the bpmn.io naming and packaging rules: names, `license` and LICENSE file, the `repository.url` npm provenance needs, the bpmn.io UI stack as peers only, an entry point (`exports` with a `.` entry, or `main`) whose targets are in the tarball (`npm pack --dry-run`), and a declaration for every package a shipped script imports. `npm run conventions -- --publish` (run by the `publish` job) also fails on the template's placeholders |
-| `npm run versions` | every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, the XSD line marked `x-release-please-version`, and the three version fields of `package-lock.json` (root, root package, lint-plugin workspace). Read-only (see *How a release happens*) |
-| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus three repository guards: the skill links, that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)), and that the Node.js versions agree (see [Node.js versions](#nodejs-versions)) |
+| `npm run versions` | every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root `package.json`, the root and root-package versions in `package-lock.json`, and every `extra-files` entry of `release-please-config.json` (the lint-plugin `package.json`, the lint-plugin workspace entry in `package-lock.json`, the descriptor's `version`, the XSD line marked `x-release-please-version`). Also fails on an `extra-files` path that does not exist, on a registered descriptor, its XSD or the published lint plugin (`package.json` and lockfile entry) that `extra-files` does not list, and on an entry it cannot read the way Release Please does (no `type`, a glob, another updater, a path Release Please rejects). Read-only (see *How a release happens*) |
+| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus four repository guards: the skill links, that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)), that the Node.js versions agree (see [Node.js versions](#nodejs-versions)), and that `PLUGIN_DIR` in the `publish` job of `release-please.yml` is the lint plugin's workspace |
 | `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
 | `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
 | `npm run demo:build` | the demo bundles `extension/src/` against the real bpmn-js / properties-panel stack, so broken imports and removed exports fail |
 | `npm run package:smoke` | packs the package, installs the tarball into a scratch consumer with only the required peers, resolves every `exports` entry and bundles the main entry with Vite (then `./properties-panel` with the optional peers). Then packs the lint plugin, installs it with the main package and bpmnlint (npm's linked strategy) and lints the examples with the consumer `.bpmnlintrc`; the reports must equal the repo's. Needs the npm registry or a warm npm cache |
 | `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
 
-bpmnlint, the round-trip, the XSD generator (and its drift guard) and
-`xsd:ext` read the descriptors from `"moddleExtensions"` in `.bpmnlintrc` and
-nothing else, so register a new descriptor there under its prefix; the
-round-trip, the XSD generator and `xsd:ext` fail on an `extension/model/*.json`
-that is not listed. Every check that reads the example diagrams (both lint
+bpmnlint, the round-trip, the XSD generator (and its drift guard),
+`xsd:ext`, the version check, the tests and the demo read the descriptors from
+`"moddleExtensions"` in `.bpmnlintrc` and nothing else (`tools/lib/config.mjs`;
+no npm script names a descriptor), so register a new descriptor there under
+its prefix; the round-trip, the XSD generator, `xsd:ext` and the version check
+fail on an `extension/model/*.json` that is not listed. Every check that reads the example diagrams (both lint
 runs, the round-trip, `xsd`, `xsd:ext` and the package smoke test) finds them
 with one rule (any `.bpmn` file under `examples/`, in any letter case and at
 any depth), and fails instead of passing when there is none. Each positive fixture must hold data of
@@ -500,8 +501,10 @@ Never hand-edit any of these versions or `CHANGELOG.md`; let Release Please
 own them (the one exception, a file an updater missed, is described below).
 `npm run xsd:gen` copies the descriptor's `version` into the XSD, so
 regenerating the XSD keeps its line in step. If you add a file that carries the
-release version, list it under `extra-files`, in the list above and in
-`tools/check-versions.mjs`.
+release version, list it under `extra-files` and in the list above;
+`tools/check-versions.mjs` reads the files it compares from `extra-files`, and
+it fails until a new registered descriptor, its XSD or a new published lint
+plugin is listed there.
 
 Two checks in the gate make sure the files agree
 ([ADR-0001](docs/adr/0001-versioning-and-release-please.md)).
@@ -509,14 +512,19 @@ Two checks in the gate make sure the files agree
 `.release-please-manifest.json` and fails on any difference. The drift guard
 `npm run xsd:gen:check` only ties the XSD to the descriptor, so it does not
 see a missed descriptor or lint-plugin updater.
-Release Please only logs an `extra-files` path it cannot find, so a stale entry
-is caught by `npm run versions`, at the latest on the release PR's merge
-commit, where `verify` then fails and nothing is tagged or published. In that
-case, fix the `extra-files` entry and, in the same PR, set the file it missed
-to the manifest's version: for the XSD, run `npm run xsd:gen` once the
-descriptor is right; for `package-lock.json`, run `npm install` on the
-`.nvmrc` Node once the `package.json` files are right, which copies their
-versions into the lockfile (never edit it by hand, see [Lockfile](#lockfile)).
+Release Please only logs an `extra-files` path it cannot find, so
+`npm run versions` fails on such a path on the PR that renames or moves the
+file (see *Renaming the placeholder* in `README.md`), and on a registered
+descriptor, its XSD or the published lint plugin (its `package.json` and its
+`package-lock.json` entry) that `extra-files` does not list. An updater that
+still misses a file is caught by the version comparison, at the latest on the
+release PR's merge commit, where `verify` then fails and nothing is tagged or
+published. In that case, fix the `extra-files` entry and, in the same PR, set
+the file it missed to the manifest's version: for the XSD, run
+`npm run xsd:gen` once the descriptor is right; for `package-lock.json`, run
+`npm install` on the `.nvmrc` Node once the `package.json` files are right,
+which copies their versions into the lockfile (never edit it by hand, see
+[Lockfile](#lockfile)).
 This is the only time a maintainer changes one of these
 versions by hand, and only to the version Release Please already chose. The
 pending release is then tagged at the release PR's merge commit, where the

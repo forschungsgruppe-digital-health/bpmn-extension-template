@@ -16,12 +16,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadDescriptors } from '../lib/config.mjs';
 import { generateXsd } from '../moddle-to-xsd.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const CLI_REL = join('tools', 'moddle-to-xsd.mjs');
 const cliAbs = join(repoRoot, CLI_REL);
-const descriptorJson = readFileSync(join(repoRoot, 'extension', 'model', 'myExtension.json'), 'utf8');
+// This repository's descriptor, wherever .bpmnlintrc registers it.
+const descriptorJson = readFileSync(loadDescriptors().find((e) => e.own).file, 'utf8');
 const expectedXsd = generateXsd(JSON.parse(descriptorJson)).xsd;
 
 let scratch;

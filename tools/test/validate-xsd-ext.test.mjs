@@ -16,6 +16,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadDescriptors } from '../lib/config.mjs';
 import { generateXsd } from '../moddle-to-xsd.mjs';
 import { declaredGlobals, namespaceDeclarations, scanXml, undeclaredNames, validateXsdExt } from '../validate-xsd-ext.mjs';
 
@@ -24,7 +25,8 @@ const XSD_NS = 'http://www.w3.org/2001/XMLSchema';
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const cli = join(repoRoot, 'tools', 'validate-xsd-ext.mjs');
 const bpmnXsd = fileURLToPath(import.meta.resolve('bpmn-moddle/resources/bpmn/xsd/BPMN20.xsd'));
-const descriptor = JSON.parse(readFileSync(join(repoRoot, 'extension', 'model', 'myExtension.json'), 'utf8'));
+// This repository's descriptor, wherever .bpmnlintrc registers it.
+const { descriptor } = loadDescriptors().find((e) => e.own);
 const { uri } = descriptor;
 const declared = declaredGlobals(generateXsd(descriptor).xsd);
 const validFixture = readFileSync(join(repoRoot, 'examples', 'valid', 'minimal-valid.bpmn'), 'utf8');
@@ -186,17 +188,15 @@ describe('validateXsdExt', () => {
 
   test('fails when a diagram binds the myext prefix to another URI, which the XSD does not cover (issue #34)', () => {
     // xmllint alone passes it: the data is in a namespace nothing declares
-    const xml = edit(`xmlns:myext="${uri}"`, 'xmlns:myext="http://example.com/schema/my-extension/1.1"').replace(
+    const MISBOUND_NS = 'xmlns:myext="http://example.com/schema/my-extension/1.1"';
+    const xml = edit(`xmlns:myext="${uri}"`, MISBOUND_NS).replace(
       ' category="quality"',
       ''
     );
     const r = run({ diagrams: { 'other-version.bpmn': xml } });
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /^FAIL .*other-version\.bpmn$/m);
-    assert.match(
-      r.out,
-      /other-version\.bpmn: line 2: xmlns:myext="http:\/\/example\.com\/schema\/my-extension\/1\.1" binds the registered prefix myext/
-    );
+    assert.ok(r.out.includes(`other-version.bpmn: line 2: ${MISBOUND_NS} binds the registered prefix myext`), r.out);
     assert.deepEqual(r.leftovers, []);
   });
 

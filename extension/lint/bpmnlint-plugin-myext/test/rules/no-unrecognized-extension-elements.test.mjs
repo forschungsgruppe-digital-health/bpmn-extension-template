@@ -10,8 +10,8 @@
 // Run: npm run test:lint
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { loadDescriptors } from '../../../../../tools/lib/config.mjs';
 
 const require = createRequire(import.meta.url);
 const { verify } = require('bpmnlint/lib/testers/rule-tester');
@@ -19,9 +19,11 @@ const { createModdle } = require('bpmnlint/lib/testers/helper');
 const rule = require('../../rules/no-unrecognized-extension-elements.js');
 const { PREFIX, NAMESPACE_URI, NAMESPACE_BASE } = require('../../lib/namespace.js');
 
-const descriptor = JSON.parse(
-  readFileSync(new URL('../../../../model/myExtension.json', import.meta.url), 'utf8')
-);
+// The descriptor .bpmnlintrc registers under PREFIX (the list bpmnlint and
+// every check read, tools/lib/config.mjs), wherever it sits; if none is, the
+// first of this repository, so the PREFIX test below names the mismatch.
+const own = loadDescriptors().filter((e) => e.own);
+const { descriptor, path: descriptorPath } = own.find((e) => e.key === PREFIX) ?? own[0];
 
 Object.assign(globalThis, { describe, it, beforeEach });
 
@@ -31,7 +33,7 @@ const otherNamespace = (uri) => `namespace "${uri}" is not the ${PREFIX} namespa
 
 // The rule matches the namespace by the values in lib/namespace.js, not by the
 // descriptor. If these fail, update lib/namespace.js to match the descriptor.
-describe('lib/namespace.js matches extension/model/myExtension.json', () => {
+describe(`lib/namespace.js matches the registered descriptor ${descriptorPath}`, () => {
   it('PREFIX is the descriptor prefix', () => {
     assert.equal(PREFIX, descriptor.prefix);
   });
