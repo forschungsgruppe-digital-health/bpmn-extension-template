@@ -33,7 +33,7 @@
 //      documents.
 //
 // Exit 0 = every step passed; exit 1 = a step failed (the message says which).
-// Needs a prior `npm install` (for the pinned peer versions and Vite, which
+// Needs a prior `npm ci` (for the pinned peer versions and Vite, which
 // comes from the demo workspace) and the npm registry or a warm npm cache: the
 // consumer installs with --prefer-offline. Pass --keep to keep the scratch
 // directory for debugging.
@@ -99,7 +99,7 @@ function npm(args, cwd) {
 function installedVersion(name) {
   const file = join(ROOT, 'node_modules', name, 'package.json');
   if (!existsSync(file)) {
-    fail(`peer "${name}" is not installed in the repo. Run 'npm install' first ` +
+    fail(`peer "${name}" is not installed in the repo. Run 'npm ci' first ` +
       '(every peer is also a root devDependency).');
   }
   return readJson(file).version;
@@ -194,7 +194,7 @@ async function loadVite() {
       // try the next location
     }
   }
-  fail("cannot load Vite (a devDependency of demo/). Run 'npm install' first.");
+  fail("cannot load Vite (a devDependency of demo/). Run 'npm ci' first.");
 }
 
 async function bundle(vite, consumer, label, entry, expectedFiles) {

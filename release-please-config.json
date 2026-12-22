@@ -17,6 +17,7 @@
     ".": {
       "extra-files": [
         { "type": "json", "path": "extension/lint/bpmnlint-plugin-myext/package.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "package-lock.json", "jsonpath": "$.packages['extension/lint/bpmnlint-plugin-myext'].version" },
         { "type": "json", "path": "extension/model/myExtension.json", "jsonpath": "$.version" },
         "extension/model/myExtension.xsd"
       ]

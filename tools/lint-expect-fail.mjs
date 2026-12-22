@@ -45,7 +45,7 @@
 // Exit 0 = every fixture is rejected by exactly its rule and every plugin rule
 // has a fixture; 1 = not (each failing fixture and rule is listed with the
 // reason). Run from the repository root, as `npm run lint:invalid:expect-fail`
-// does. Requires a prior `npm install`.
+// does. Requires a prior `npm ci`.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
@@ -95,7 +95,7 @@ function loadBpmnlint() {
       NodeResolver: require('bpmnlint/lib/resolver/node-resolver')
     };
   } catch (err) {
-    throw new Abort("bpmnlint is not installed. Run 'npm install' first.", err.message);
+    throw new Abort("bpmnlint is not installed. Run 'npm ci' first.", err.message);
   }
 }
 

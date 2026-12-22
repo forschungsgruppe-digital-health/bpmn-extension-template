@@ -5,10 +5,11 @@
   // CONTRIBUTING.md, Node.js versions.
   "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
 
-  // Install xmllint (for the xsd / xsd:ext checks) and all workspace deps.
+  // Install xmllint (for the xsd / xsd:ext checks) and all workspace deps,
+  // exactly as locked in package-lock.json (npm ci, the same tree CI uses).
   // The `demo` workspace pulls in bpmn-js + properties-panel + vite, so the
   // modeler is ready to run after the container is created.
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y libxml2-utils && npm install --no-audit --no-fund",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y libxml2-utils && npm ci --no-audit --no-fund",
 
   // Bring the modeler up automatically. Idempotent: start-demo.sh skips the
   // start if something already answers on 127.0.0.1:5173. The server binds

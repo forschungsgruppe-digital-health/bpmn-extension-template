@@ -14,7 +14,7 @@
 # the directory it is run from. It fails if examples/ is missing, cannot be
 # listed, or holds no diagram: a check over nothing proves nothing.
 #
-# Requires: bash 3.2+, node, xmllint (libxml2-utils) and a prior `npm install`.
+# Requires: bash 3.2+, node, xmllint (libxml2-utils) and a prior `npm ci`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,7 +28,7 @@ if ! command -v xmllint >/dev/null 2>&1; then
 fi
 
 if [ ! -f "$XSD" ]; then
-  echo "BPMN20.xsd not found at $ROOT/$XSD. Run 'npm install' first." >&2
+  echo "BPMN20.xsd not found at $ROOT/$XSD. Run 'npm ci' first." >&2
   exit 1
 fi
 

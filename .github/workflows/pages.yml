@@ -19,7 +19,7 @@ on:
 # Least privilege: every job gets a read-only token by default. Only the deploy
 # job, which runs no third-party code from the dependency tree, is granted the
 # scopes actions/deploy-pages needs (see the job below). The build job runs
-# npm install and vite build and never holds pages/id-token write.
+# npm ci and vite build and never holds pages/id-token write.
 permissions:
   contents: read
 
@@ -56,9 +56,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+          # npm's download cache (~/.npm), keyed on the hash of
+          # package-lock.json; npm checks every package it takes from there
+          # against the lockfile's integrity hash.
+          cache: npm
 
+      # Exactly the committed package-lock.json, the tree the gate checked
+      # (CONTRIBUTING.md, Lockfile).
       - name: Install dependencies (workspaces incl. demo)
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Build demo
         # Assets must be requested from the path the site is served from:

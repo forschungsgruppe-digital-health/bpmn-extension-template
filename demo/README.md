@@ -73,7 +73,7 @@ gate: `npm run roundtrip` fails on any import warning in `examples/`.
 From the repo root (deps are installed once via the workspace):
 
 ```bash
-npm install        # installs this demo too (it is an npm workspace)
+npm ci             # installs this demo too (it is an npm workspace)
 npm run demo       # vite dev server → http://localhost:5173
 ```
 
@@ -82,7 +82,10 @@ Or from here: `npm run dev` / `npm run build` / `npm run preview`.
 The demo's `bpmn-js`, `@bpmn-io/properties-panel` and `bpmn-js-properties-panel`
 ranges are the same as the root `devDependencies`, so npm installs one copy that
 both this app and `../extension/src/` resolve. Bump them in both files together
-(see the peer table in the root [`README.md`](../README.md#versioning--publishing)).
+(see the peer table in the root [`README.md`](../README.md#versioning--publishing))
+and commit the root `package-lock.json` that `npm install` updates with them
+(the demo has no lockfile of its own; see
+[Lockfile](../CONTRIBUTING.md#lockfile)).
 `vite.config.js` also dedupes these packages as a safety net.
 
 ## Where it can run
@@ -90,7 +93,7 @@ both this app and `../extension/src/` resolve. Bump them in both files together
 - **Locally** — `npm run demo`.
 - **Dev container / GitHub Codespaces** — `.devcontainer/` installs everything
   and auto-starts this server on a forwarded port (zero local setup). The preview
-  opens on port 5173 once `npm install` finishes; on a cold first boot it may be
+  opens on port 5173 once `npm ci` finishes; on a cold first boot it may be
   briefly unavailable while dependencies install.
   [`.devcontainer/start-demo.sh`](../.devcontainer/start-demo.sh) runs on every
   attach and skips the start if the port already answers. The server binds the

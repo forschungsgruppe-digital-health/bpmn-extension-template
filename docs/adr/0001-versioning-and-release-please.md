@@ -37,7 +37,10 @@ the XSD, applied automatically by Release Please — and we leave the namespace
 - `release-please-config.json` lists `extra-files` so one release bumps, in
   lockstep: the lint-plugin `package.json` (json updater), the descriptor's
   `version` (json updater), and the XSD line (generic updater) — alongside the
-  root `package.json` it already owned.
+  root `package.json` it already owned. Since `package-lock.json` is
+  committed, the release also sets the version it carries: its root
+  `version` and `packages[""]` through the `node` release type, the lint
+  plugin's workspace entry through one more json updater.
 - The namespace `uri` is changed **by hand only**, as a deliberate breaking
   change to the data format (a new ADR when that happens).
 
@@ -48,15 +51,17 @@ the XSD, applied automatically by Release Please — and we leave the namespace
   path it cannot find and carries on, so a misconfigured updater leaves that
   file at the old version without an error.
   - The version check `npm run versions` (`tools/check-versions.mjs`) reads the
-    five places that carry the release version — `.release-please-manifest.json`,
+    eight places that carry the release version — `.release-please-manifest.json`,
     `version` in the root and the lint-plugin `package.json`, the descriptor's
-    `version`, and the XSD line marked `x-release-please-version` — and fails
-    unless all of them equal the manifest. It only reads; it never repairs a
-    value. This is the check that catches any missed updater, including a
-    missed descriptor updater, which leaves the descriptor and the XSD in step
-    with each other but behind the package, and a missed lint-plugin updater,
-    after which the `publish` job would find the plugin's old version already
-    on npm and publish no new plugin.
+    `version`, the XSD line marked `x-release-please-version`, and the three
+    version fields of `package-lock.json` (root, `packages[""]`, the lint
+    plugin's workspace entry) — and fails unless all of them equal the
+    manifest. It only reads; it never repairs a value. This is the check
+    that catches any missed updater, including a missed descriptor updater,
+    which leaves the descriptor and the XSD in step with each other but
+    behind the package, and a missed lint-plugin updater, after which the
+    `publish` job would find the plugin's old version already on npm and
+    publish no new plugin.
   - The drift guard `npm run xsd:gen:check` ties only the XSD to the
     descriptor: the committed XSD, version line included, must equal what
     `tools/moddle-to-xsd.mjs` generates from the descriptor. It reads no other
@@ -67,7 +72,7 @@ the XSD, applied automatically by Release Please — and we leave the namespace
   the full gate (`validate.yml`) on the commit pushed to `main` before Release
   Please may tag a release and before `npm publish`, and `publish` packs
   exactly the commit the gate checked. So a release run tags and publishes
-  only when the commit it checked carries one version in all five places, and
+  only when the commit it checked carries one version in all eight places, and
   npm never gets the package or the lint plugin from a commit whose files
   differ; a failing check stops that release run instead of reporting after
   it.
@@ -79,7 +84,7 @@ the XSD, applied automatically by Release Please — and we leave the namespace
   commit failed stays pending, and the next passing run tags that merge
   commit, whose files still differ, while `publish` packs the fixed commit
   the gate checked (`CONTRIBUTING.md`, *How a release happens*; the `publish`
-  job warns about it). Only the five places above are compared: a file that
+  job warns about it). Only the eight places above are compared: a file that
   starts carrying the release version must be added to `extra-files` and to
   the list in `tools/check-versions.mjs`. The namespace `uri` and the private
   demo's `package.json` are not compared, by design.

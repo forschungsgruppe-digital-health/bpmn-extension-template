@@ -18,6 +18,7 @@ the Pages build and the npm publish run on Node 24 (`.nvmrc`). ES modules.
 - `.devcontainer/` + `.github/workflows/pages.yml` — reproducible dev/Codespaces env and the GitHub Pages deploy for `demo/`.
 - `.nvmrc` — the Node.js major the dev container, `pages.yml` and the publish job use. Change it together with the dev container image and the `node:` matrix in `validate.yml`; `npm run test:tools` fails if they disagree (*Node.js versions* in `CONTRIBUTING.md`).
 - `.github/dependabot.yml` — weekly Dependabot update PRs against `dev` for the npm dependencies and the GitHub Actions.
+- `package-lock.json` — the committed lockfile of the whole workspace; CI, the Pages build and the dev container install it with `npm ci`.
 
 ## Skills
 Follow the matching procedure for these tasks:
@@ -34,6 +35,7 @@ commit them as symlinks, not copies. `npm run test:tools` (part of
 elsewhere, or if a frontmatter `name` differs from its directory.
 
 ## Always do
+- Install with `npm ci`, which installs exactly the committed `package-lock.json`, the tree CI checks. When you add, remove or update a dependency, do it with `npm install`/`npm update` on the `.nvmrc` Node (npm 11; npm 10 rewrites the lockfile) and commit `package-lock.json` together with the `package.json` change. Never edit, delete or gitignore the lockfile, and never commit one that `npm ci` would reject (*Lockfile* in `CONTRIBUTING.md`).
 - Run `npm run validate` before proposing a commit or PR. It is the full gate, the same one CI runs.
 - After changing the moddle descriptor, run `npm run xsd:gen` and commit the regenerated `extension/model/*.xsd` with it.
 - Register every descriptor in `extension/model/` under `moddleExtensions` in `.bpmnlintrc`, keyed by its `prefix`. The round-trip, the XSD generator and `xsd:ext` read the descriptors only from there (`tools/lib/config.mjs`) and fail on one that is not listed.
@@ -57,7 +59,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 ## Never do
 - Never report "XSD passed" as "extension valid" — the XSD does not cover `<extensionElements>`.
 - Never disable `myext/no-unrecognized-extension-elements` or drop `moddleExtensions` from `.bpmnlintrc` to make lint pass: without the descriptor the type-based rules see nothing.
-- Never hand-edit anything Release Please owns: `.release-please-manifest.json`, `CHANGELOG.md`, `version` in the root `package.json` and in `extension/lint/bpmnlint-plugin-myext/package.json`, the descriptor `version` in `extension/model/myExtension.json`, and the `x-release-please-version` line in `extension/model/myExtension.xsd` (`npm run xsd:gen` copies it from the descriptor). *How a release happens* in `CONTRIBUTING.md` lists them; the extension files are the `extra-files` in `release-please-config.json`. When another file starts carrying the release version, add it to both and to the list in `tools/check-versions.mjs`. If `npm run versions` fails, report which file differs; never edit a version to make it pass.
+- Never hand-edit anything Release Please owns: `.release-please-manifest.json`, `CHANGELOG.md`, `version` in the root `package.json` and in `extension/lint/bpmnlint-plugin-myext/package.json`, the descriptor `version` in `extension/model/myExtension.json`, the `x-release-please-version` line in `extension/model/myExtension.xsd` (`npm run xsd:gen` copies it from the descriptor), and the release version in `package-lock.json` (root, `packages[""]` and the lint plugin's workspace entry; npm writes them from the `package.json` files). *How a release happens* in `CONTRIBUTING.md` lists them; the extension files are the `extra-files` in `release-please-config.json`. When another file starts carrying the release version, add it to both and to the list in `tools/check-versions.mjs`. If `npm run versions` fails, report which file differs; never edit a version to make it pass.
 - Never publish manually or outside the release workflow without an explicit request.
 - Never put details of a not-yet-public vulnerability or a leaked secret in a public issue, PR or commit message; report it privately as `SECURITY.md` describes. Dependencies with an already published advisory can be handled in a normal issue or PR.
 
@@ -85,8 +87,9 @@ check proves only the format; choosing the type is up to you. See
 `CONTRIBUTING.md` (*Squash merges: the PR title is the commit*).
 
 ## Commands
-Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so `npm install` refuses older Node), `xmllint` on `PATH` for `xsd` and `xsd:ext`, and `bash` for `xsd` (`tools/validate-xsd.sh`). The dev container provides all three.
+Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so `npm ci` and `npm install` refuse older Node), `xmllint` on `PATH` for `xsd` and `xsd:ext`, and `bash` for `xsd` (`tools/validate-xsd.sh`). The dev container provides all three.
 
+- Install: `npm ci` (exactly `package-lock.json`; run it before the checks below)
 - Full check, the same gate CI runs: `npm run validate` (everything below except `xsd:gen` and the raw `lint:invalid`). CI then also runs `npm audit --audit-level=high`, which depends on the advisory database rather than on the change (*npm audit in CI* in `CONTRIBUTING.md`)
 - Lint, valid (must pass): `npm run lint:valid`
 - Lint, invalid (must fail): `npm run lint:invalid:expect-fail` asserts that each fixture, linted on its own, is rejected by exactly the rule its directory names and that every plugin rule has one; `npm run lint:invalid` is the raw run over all of them, which exits non-zero
@@ -94,7 +97,7 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - XSD core: `npm run xsd`
 - Extension XSD (structure-only, part of the full check): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
 - Conventions (both packages): `npm run conventions`; publish guard against the template's placeholders: `npm run conventions -- --publish` (fails on the template by design)
-- Version check (read-only; every file that carries the release version agrees with `.release-please-manifest.json`): `npm run versions`
+- Version check (read-only; every file that carries the release version, `package-lock.json` included, agrees with `.release-please-manifest.json`): `npm run versions`
 - Tool smoke tests, plus the skill-link, action-pin and Node-version guards: `npm run test:tools`
 - Lint rule tests (bpmnlint RuleTester, one file per rule under `extension/lint/bpmnlint-plugin-myext/test/rules/`): `npm run test:lint`
 - Editor module (`extension/src/`): syntax `npm run src:syntax`, bundle via the demo `npm run demo:build`

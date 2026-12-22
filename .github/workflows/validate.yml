@@ -57,13 +57,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+          # Restores and saves npm's download cache (~/.npm), keyed on the
+          # hash of package-lock.json. npm checks every package it takes from
+          # there against the lockfile's integrity hash; node_modules itself
+          # is never cached.
+          cache: npm
 
-      # npm audit (last step) reads package-lock.json. The repo commits none
-      # (.gitignore), so it audits the lockfile this install writes: exactly
-      # the tree the gate runs against.
+      # Installs exactly the committed package-lock.json (CONTRIBUTING.md,
+      # Lockfile): the tree every run and every contributor gets. npm ci fails
+      # if package.json and the lockfile disagree, and never rewrites the
+      # lockfile. npm audit (last step) reads that same lockfile, so it audits
+      # exactly the tree the gate runs against.
       - name: Install dependencies
         id: install
-        run: npm install --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Install xmllint
         run: sudo apt-get update && sudo apt-get install -y libxml2-utils
@@ -83,7 +90,7 @@ jobs:
       # import or a removed export fails here instead of in consumers' builds.
       # The package smoke test packs the package, installs the tarball into a
       # scratch consumer and bundles its "exports" entry points, then installs
-      # the packed lint plugin and lints the examples with it (the npm install
+      # the packed lint plugin and lints the examples with it (the npm ci
       # above leaves every package it needs in the npm cache).
       - name: Full gate (npm run validate)
         run: npm run validate
