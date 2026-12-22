@@ -21,6 +21,7 @@ checks. Node 22.12+, ES modules.
 - Keep custom data in its own namespace; never reuse the `bpmn:` prefix for extension data.
 - Treat `tools/` output as the decision. Do not declare conformance from your own reading of a diagram.
 - When bumping a peer (`bpmn-js`, `diagram-js`, the properties panels), change its root `devDependencies` range and, where the demo lists it, `demo/package.json` together (it does not list `diagram-js`, which it gets through `bpmn-js`), and update the peer table in `README.md` (*Versioning & publishing*), so root and demo resolve one copy.
+- In `.github/workflows/`, keep `permissions: contents: read` at workflow level, grant any extra scope on the one job that needs it, and set `persist-credentials: false` on every `actions/checkout` step (see *Continuous integration* in `README.md`).
 
 ## Ask first
 - Adding a runtime dependency (extensions should rely on `peerDependencies`).
