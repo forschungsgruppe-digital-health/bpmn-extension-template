@@ -90,9 +90,9 @@ check proves only the format; choosing the type is up to you. See
 A PR from `dev` into `main` lists every change since the previous one in a
 commit override in its description; without it Release Please reads only its
 title, plus every old `BREAKING CHANGE:` paragraph `dev` ever had. Right after
-it is merged, merge `main` back into `dev` (`-s ours` only there, and only
-when `git diff origin/main dev` is empty), and after a release PR, merge
-`main` into `dev` normally. Follow *Bringing `dev` into `main`* in
+it is merged, record its squash commit on `dev` with `-s ours`, only with the
+check that step 6 there runs, and after a release PR, merge `main` into `dev`
+normally. Follow *Bringing `dev` into `main`* in
 `CONTRIBUTING.md`. Keep the JSON files Release Please rewrites in the layout
 it writes (`JSON.stringify`, two-space indent): `npm run test:tools` fails
 otherwise.

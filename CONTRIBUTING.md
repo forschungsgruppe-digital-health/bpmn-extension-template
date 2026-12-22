@@ -223,15 +223,15 @@ Bring `dev` into `main` like this:
 
 1. **Merge `main` into `dev` first if `main` has anything `dev` lacks**, such
    as the merge commit of a release PR or a fix merged straight into `main`.
-   Use a normal merge, so `dev` gets those changes:
+   Use a normal merge, so `dev` gets those changes. With a clean working
+   tree, run:
 
    ```sh
-   git fetch origin
-   git switch dev && git pull --ff-only
-   git merge origin/main
+   git fetch origin && git switch dev && git pull --ff-only origin dev && git merge origin/main
    ```
 
-   Where a file that Release Please owns conflicts (see
+   The chain stops at the first command that fails, so nothing is merged
+   into another branch. Where a file that Release Please owns conflicts (see
    [How a release happens](#how-a-release-happens)), keep the version from
    `main`. Run `npm run validate`, then push the merge to `dev` directly: a
    PR would be squash-merged, and its squash commit would not record `main`
@@ -242,17 +242,22 @@ Bring `dev` into `main` like this:
    else `fix:` or `perf:` if any fixes something in the packages, else a
    no-release type such as `chore:`.
 3. **List its changes.** They are the commits on `dev` after the head commit
-   of the previous `dev` → `main` PR (before the first such PR, after the
-   commit `dev` was created from), without merge commits:
+   of the previous `dev` → `main` PR, without merge commits:
 
    ```sh
-   prev=$(gh pr list --base main --head dev --state merged --limit 1 --json headRefOid --jq '.[0].headRefOid')
-   git log --first-parent --no-merges --reverse --format='%h %s' "$prev"..origin/dev
+   prev=$(gh pr list --base main --head dev --state merged --limit 100 \
+     --json headRefOid,mergedAt,isCrossRepository \
+     --jq 'map(select(.isCrossRepository | not)) | max_by(.mergedAt) | .headRefOid // empty')
+   : "${prev:?no merged dev -> main PR found}" &&
+     git log --first-parent --no-merges --reverse --format='%h %s' "$prev"..origin/dev
    ```
 
-   Check that `prev` is the head of the previous `dev` → `main` PR. Leave
-   out a commit whose change is already on `main`, such as a fix that was
-   also merged into `main` on its own.
+   `prev` is the head of the `dev` → `main` PR merged last (`gh pr list`
+   sorts by creation, hence `max_by(.mergedAt)`); check that it is the
+   previous one. Before the first such PR there is none, and the command
+   stops: after step 1, use `prev=origin/main` instead. Leave out a commit
+   whose change is already on `main`, such as a fix that was also merged
+   into `main` on its own.
 4. **Write the commit override** at the end of the description: the first
    change right after the opening line, every other change in a nested
    block of its own. A change is the commit's subject. For a breaking one
@@ -280,39 +285,52 @@ Bring `dev` into `main` like this:
    List the no-release changes as well; the changelog leaves them out. Two
    rules keep Release Please from misreading the block:
    - Put every change after the first in a nested block. Outside nested
-     blocks, Release Please starts a new commit only at a blank line
-     followed by a header without `!`, so a `fix!:` written there would
-     become part of the change before it.
+     blocks, Release Please starts a new change only at a blank line
+     followed by a header of one of the standard types without `!`, and
+     reads everything else as body or footers. A `type!:` line there can
+     then become a change of its own, mark the change before it as
+     breaking, or disappear into its body, depending on what follows it.
    - Write the four marker words nowhere else in the description, not even
      in backticks: Release Please takes the override from the first opening
      marker it finds.
 
-   Before you merge, count them: the description
+   Before you merge, count the markers: the description
    (`gh pr view <number> --json body --jq .body`) holds the opening and the
    closing override marker once each, and one nested block fewer than the
    changes you listed.
 5. **Merge the PR**: squash, and keep the commit title GitHub fills in (see
    [Squash merges](#squash-merges-the-pr-title-is-the-commit)). Leave
    *Delete branch* alone; `dev` stays.
-6. **Merge `main` back into `dev` right away.** The squash commit has
-   exactly the files of `dev`, so record it on `dev` without changing a
-   file:
+6. **Merge `main` back into `dev` right away.** After step 1, the squash
+   commit has exactly the files of the PR's head commit, which `dev` already
+   contains, so record it on `dev` without changing a file. This holds even
+   if more PRs have landed on `dev` since. With a clean working tree, run
+   (with the number of the PR you merged):
 
    ```sh
-   git fetch origin
-   git switch dev && git pull --ff-only
-   if git diff --quiet origin/main dev; then
-     git merge -s ours --no-ff origin/main -m "chore: merge main into dev" && git push origin dev
+   pr=<number of the dev → main PR>
+   squash=$(gh pr view "$pr" --json mergeCommit --jq '.mergeCommit.oid // empty')
+   head=$(gh pr view "$pr" --json headRefOid --jq '.headRefOid // empty')
+   git fetch origin && git switch dev && git pull --ff-only origin dev &&
+   if [ -n "$squash" ] && [ -n "$head" ] && git diff --quiet "$squash" "$head" &&
+     git merge-base --is-ancestor "$head" HEAD; then
+     git merge -s ours --no-ff "$squash" -m "chore: merge main into dev" &&
+       git merge --no-edit origin/main && git push origin dev
    else
-     echo "dev and main differ: merge main into dev normally (step 1)"
+     echo "stop: the squash commit does not have the files of the PR head, or dev does not contain it"
    fi
    ```
 
-   `-s ours` keeps the files of `dev` and drops whatever `main` changed, so
-   use it only here, when `git diff` has shown that both have the same
-   files. Without this merge, the next PR into `main` is compared against
-   the old merge base, and every later change on `dev` to a line that the
-   squash commit changed as well conflicts.
+   The second merge brings in whatever `main` got after the squash commit,
+   usually nothing. `-s ours` keeps the files of `dev` and drops whatever
+   the merged commit changed, so use it only as this block does: for the
+   squash commit, after `git diff` has shown that it has the files of the PR
+   head. If the block stops, `dev` lacked something from `main` when the PR
+   was merged (step 1 was skipped): merge `main` into `dev` normally as in
+   step 1, and in each conflict keep the changes made on `dev` after the PR.
+   Without this merge, the next PR into `main` is compared against the old
+   merge base, and every later change on `dev` to a line that the squash
+   commit changed as well conflicts.
 7. **Check the release PR.** Release Please updates it with a changelog
    built from the override. If a change is missing or in the wrong section,
    correct the override in the merged PR's description and re-run the
