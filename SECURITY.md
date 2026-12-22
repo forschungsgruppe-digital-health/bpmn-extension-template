@@ -23,8 +23,9 @@ In scope:
 - The npm packages published from this repository: the main package (the
   contents of `extension/`: moddle descriptor, generated XSD, lint plugin,
   bpmn-js modules) and the lint plugin on its own (`bpmnlint-plugin-myext`).
-- The workflows under `.github/workflows/` (CI, the GitHub Pages deploy and the
-  release/publish workflow), the dev container, and the checkers in `tools/`.
+- The workflows under `.github/workflows/` (CI, the PR title check, the GitHub
+  Pages deploy and the release/publish workflow), the dev container, and the
+  checkers in `tools/`.
 - The demo modeler (`demo/`) deployed to GitHub Pages.
 - Secrets that were committed or leaked by this repository, such as an npm
   access token.

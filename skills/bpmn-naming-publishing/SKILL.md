@@ -47,6 +47,14 @@ Run `npm run conventions` and `npm run versions`, then confirm:
   contact), not to `forschungsgruppe-digital-health/bpmn-extension-template`,
   and the repo's security settings are on (`README.md`, *Repository security
   settings*).
+- The repository allows only squash merges, with the PR title as the squash
+  commit title (`README.md`, *Merge settings*; check with
+  `gh api repos/<owner>/<repo> --jq '{allow_squash_merge, allow_merge_commit, allow_rebase_merge, squash_merge_commit_title}'`:
+  `true`, `false`, `false`, `PR_TITLE`). Release Please reads those titles,
+  and `.github/workflows/pr-title.yml` checks them. When preparing a release,
+  check that the titles of the commits merged into `main` since the last
+  release carry the types that fit them: a breaking change needs a `!`, or it
+  releases the wrong bump.
 - Publishing runs inside `.github/workflows/release-please.yml` when the Release
   Please PR is merged — **not** on a tag push (a tag pushed by `GITHUB_TOKEN`
   starts no second workflow). It publishes the main package and then the lint
