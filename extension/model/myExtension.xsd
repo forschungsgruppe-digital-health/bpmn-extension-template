@@ -10,9 +10,9 @@
 
   <xsd:element name="annotation" type="myext:tAnnotation"/>
   <xsd:complexType name="tAnnotation">
-    <xsd:sequence>
-      <xsd:element ref="myext:note" minOccurs="0" maxOccurs="unbounded"/>
-    </xsd:sequence>
+    <xsd:choice minOccurs="0" maxOccurs="unbounded">
+      <xsd:element ref="myext:note"/>
+    </xsd:choice>
     <xsd:attribute name="category" type="xsd:string"/>
     <xsd:attribute name="reviewed" type="xsd:boolean" default="false"/>
   </xsd:complexType>

@@ -37,7 +37,7 @@ and the demo build. It stops at the first failure. Individual checks:
 | `npm run roundtrip` | extension data round-trips through `bpmn-moddle` |
 | `npm run xsd` | BPMN core validates against `BPMN20.xsd` |
 | `npm run xsd:gen` | regenerate `extension/model/*.xsd` from the descriptor; commit the result |
-| `npm run xsd:gen:check` | the committed extension XSD is up to date (drift guard) |
+| `npm run xsd:gen:check` | the committed extension XSD is up to date and compiles, and the generator raised no warning (drift guard, `--strict`) |
 | `npm run xsd:ext` | examples validate against BPMN core + the extension XSD |
 | `npm run conventions` | `package.json` follows bpmn.io naming rules |
 | `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`) |

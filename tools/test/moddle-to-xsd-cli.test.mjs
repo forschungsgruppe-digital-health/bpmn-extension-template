@@ -117,7 +117,7 @@ for (const name of ['relative', 'absolute', 'symlinked directory', 'symlinked fi
       // Pass/fail of the committed XSD is the drift guard's job (xsd:gen:check);
       // here we only require that the check ran and its exit code matches.
       const r = runNode([inv.path, '--check'], inv.cwd);
-      assert.match(r.out, /^(up to date: |STALE |MISSING )/m, `CLI produced no verdict:\n${r.out}`);
+      assert.match(r.out, /^(up to date: |STALE |MISSING |STRICT |INVALID |ERROR )/m, `CLI produced no verdict:\n${r.out}`);
       assert.equal(r.code, /^up to date: /m.test(r.out) ? 0 : 1, r.out);
     });
   });

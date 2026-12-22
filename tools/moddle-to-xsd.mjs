@@ -10,16 +10,45 @@
 //
 // Usage:
 //   node tools/moddle-to-xsd.mjs                 # write <descriptor>.xsd next to the descriptor
-//   node tools/moddle-to-xsd.mjs --check         # exit 1 if the on-disk XSD is stale (CI drift guard)
+//   node tools/moddle-to-xsd.mjs --check         # exit 1 if the on-disk XSD is stale or the
+//                                                # schema does not compile (needs xmllint)
+//   node tools/moddle-to-xsd.mjs --strict        # exit 1 on any generator warning
 //   node tools/moddle-to-xsd.mjs --descriptor extension/model/other.json
 //
-// Supported descriptor subset (the common case; anything else is warned about):
-//   - types with "superClass": ["Element"] (top-level extension elements)
-//   - isAttr properties        -> XSD attributes (optional; "required" is a lint concern)
-//   - isBody property          -> simpleContent text (or mixed content if combined with children)
-//   - typed child properties   -> element refs to the referenced type's global element
-//   - isMany                   -> maxOccurs="unbounded"
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+// CI runs `--check --strict` (npm run xsd:gen:check): the drift guard fails on
+// a stale XSD, on a schema that does not compile, and on any warning.
+//
+// Supported descriptor subset. Anything outside it produces a warning, so with
+// --strict an XSD that does not match what bpmn-moddle writes cannot pass:
+//   - types with "superClass": ["Element"] (top-level extension elements), and
+//     other types used as child types -> global element + complex type
+//   - types with "extends": ["bpmn:Task", ...] -> global attributes, no element.
+//     moddle writes their isAttr properties as prefixed attributes on the
+//     extended BPMN element (<bpmn:task myext:priority="3">), which BPMN20.xsd
+//     admits through its lax xsd:anyAttribute wildcard. Their other properties
+//     would become child elements outside <extensionElements>, which BPMN20.xsd
+//     rejects: they are warned about and not emitted. So is an xml.tagAlias
+//     that differs from the extended package's (bpmn: "lowerCase"): moddle
+//     would then write the extended element as e.g. <bpmn:Task>. So is
+//     extending an element whose BPMN/DI/DC XSD type has no such wildcard
+//     (e.g. bpmn:Documentation, dc:Bounds): no attribute of ours is allowed there.
+//   - property names with this descriptor's prefix ("myext:priority") are the
+//     unprefixed property; any other prefix is warned about and not emitted
+//   - isAttr properties          -> XSD attributes (optional; "required" is a lint concern)
+//   - isBody property            -> simpleContent text (or mixed content if combined with children)
+//   - typed child properties     -> refs to the referenced type's global element
+//   - primitive child properties -> local element named after the property
+//   - isReference properties     -> the referenced id: an xsd:string attribute, or
+//                                   (non-attribute) a local element named after the property
+//   - isVirtual properties       -> skipped (moddle never serializes them)
+// Child elements go into <xsd:choice minOccurs="0" maxOccurs="unbounded">:
+// moddle reads them in any order, so the XSD must not enforce the descriptor
+// order. XSD 1.0 cannot combine "any order" with per-child counts, so the
+// number of single-valued children is not checked either.
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const XSD_NS = 'http://www.w3.org/2001/XMLSchema';
@@ -32,8 +61,35 @@ const PRIMITIVES = {
   Real: 'xsd:double'
 };
 
+// Descriptor keys this generator understands. "meta" and "isAbstract" do not
+// change what moddle serializes. Any other key (e.g. a property's
+// "xml": { "serialize": "xsi:type" }, "redefines", "replaces") is warned about.
+const TYPE_KEYS = new Set(['name', 'superClass', 'extends', 'properties', 'isAbstract', 'meta']);
+const PROPERTY_KEYS = new Set([
+  'name', 'type', 'isAttr', 'isBody', 'isMany', 'isReference', 'isId', 'isVirtual', 'default', 'meta'
+]);
+
+// xml.tagAlias of bpmn-moddle's own packages. bpmn-moddle writes an element
+// that a descriptor "extends" with THAT descriptor's tagAlias, not the
+// element's own, so the two must agree or the element gets a wrong tag.
+const BUILTIN_TAG_ALIAS = { bpmn: 'lowerCase', bpmndi: undefined, dc: undefined, di: 'lowerCase' };
+
+// bpmn-moddle types whose XSD type (BPMN20.xsd and the DI/DC schemas it
+// imports) has no xsd:anyAttribute wildcard: a foreign attribute on them is
+// invalid BPMN, whatever the extension XSD declares. All other concrete BPMN
+// and DI elements inherit the wildcard from tBaseElement or di:DiagramElement.
+const NO_ANY_ATTRIBUTE = new Set([
+  'bpmn:Documentation', 'bpmn:Extension', 'bpmn:ExtensionElements', 'bpmn:Import',
+  'bpmndi:BPMNDiagram', 'bpmndi:BPMNLabelStyle', 'di:Diagram', 'di:Style',
+  'dc:Bounds', 'dc:Font', 'dc:Point'
+]);
+
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const tagName = (name, tagAlias) => (tagAlias === 'lowerCase' ? lowerFirst(name) : name);
+
+// A type that only "extends" BPMN types adds attributes to them; it is never
+// written as an element of its own.
+const isExtendsOnly = (t) => (t.extends || []).length > 0 && (t.superClass || []).length === 0;
 
 /**
  * Serialized XML tags of the descriptor's top-level extension elements
@@ -62,13 +118,24 @@ export function generateXsd(descriptor) {
   const tagAlias = xml.tagAlias;
   const warnings = [];
 
-  // declared extension types: moddle type name -> serialized XML tag
-  const declared = new Map(types.map((t) => [t.name, tagName(t.name, tagAlias)]));
+  // "myext:Note" and "Note" both name this descriptor's own type Note.
+  const local = (name) => (name.startsWith(`${prefix}:`) ? name.slice(prefix.length + 1) : name);
 
-  const attrLine = (p, indent) => {
+  // element-declared extension types: moddle type name -> serialized XML tag
+  const declared = new Map(
+    types.filter((t) => !isExtendsOnly(t)).map((t) => [t.name, tagName(t.name, tagAlias)])
+  );
+
+  const unknownKeys = (owner, obj, known) => {
+    for (const key of Object.keys(obj)) {
+      if (!known.has(key)) warnings.push(`${owner}: "${key}" is not modelled by this generator (ignored)`);
+    }
+  };
+
+  const attrLine = (owner, p, indent) => {
     const type = PRIMITIVES[p.type] || 'xsd:string';
     if (!PRIMITIVES[p.type] && !p.isReference) {
-      warnings.push(`attribute ${p.name}: non-primitive type "${p.type}" mapped to xsd:string`);
+      warnings.push(`${owner}.${p.name}: non-primitive attribute type "${p.type}" mapped to xsd:string`);
     }
     let s = `${indent}<xsd:attribute name="${p.name}" type="${type}"`;
     if (p.default !== undefined && p.default !== null) {
@@ -77,17 +144,49 @@ export function generateXsd(descriptor) {
     return s + '/>';
   };
 
-  const childLine = (owner, p) => {
-    const maxOccurs = p.isMany ? 'unbounded' : '1';
-    if (declared.has(p.type)) {
-      return `      <xsd:element ref="${prefix}:${declared.get(p.type)}" minOccurs="0" maxOccurs="${maxOccurs}"/>`;
-    }
+  // One particle of a content model, keyed by the element name it matches.
+  // Mirrors the order of checks in moddle-xml's serializer.
+  const childParticle = (owner, p) => {
     if (PRIMITIVES[p.type]) {
-      // primitive-valued child element (text content under its own tag)
-      return `      <xsd:element name="${p.name}" type="${PRIMITIVES[p.type]}" minOccurs="0" maxOccurs="${maxOccurs}"/>`;
+      // primitive-valued child element: <prefix:propertyName>text</prefix:propertyName>
+      return { key: `${prefix}:${p.name}`, line: `<xsd:element name="${p.name}" type="${PRIMITIVES[p.type]}"/>` };
     }
-    warnings.push(`${owner}.${p.name}: unknown element type "${p.type}" -> xsd:any (lax)`);
-    return `      <xsd:any namespace="##any" processContents="lax" minOccurs="0" maxOccurs="${maxOccurs}"/>`;
+    if (p.isReference) {
+      // moddle writes the referenced element's id as text: <prefix:propertyName>Id_1</prefix:propertyName>.
+      // xsd:string, not xsd:IDREF: the target may be an extension element whose
+      // id this schema does not type as xsd:ID, and BPMN20.xsd itself does not
+      // use IDREF for references either.
+      return { key: `${prefix}:${p.name}`, line: `<xsd:element name="${p.name}" type="xsd:string"/>` };
+    }
+    const type = local(p.type);
+    if (declared.has(type)) {
+      // contained element, written under its type's own tag
+      return { key: `${prefix}:${declared.get(type)}`, line: `<xsd:element ref="${prefix}:${declared.get(type)}"/>` };
+    }
+    // ##other: foreign elements only, so the wildcard can never compete with
+    // this namespace's element particles (that would not compile).
+    warnings.push(`${owner}.${p.name}: element type "${p.type}" is not declared in this descriptor -> xsd:any namespace="##other" (lax)`);
+    return { key: '##other', line: '<xsd:any namespace="##other" processContents="lax"/>' };
+  };
+
+  // Two particles for the same element name with different declarations make
+  // the content model non-deterministic or inconsistent; keep the first.
+  const contentModel = (t, children) => {
+    const particles = new Map();
+    for (const c of children) {
+      const { key, line } = childParticle(t.name, c);
+      const seen = particles.get(key);
+      if (seen === undefined) {
+        particles.set(key, line);
+      } else if (seen !== line) {
+        warnings.push(`type ${t.name}: property ${c.name} is written as <${key}> like an earlier property, but with a different content type -> only the first declaration is emitted`);
+      }
+    }
+    return [
+      '    <xsd:choice minOccurs="0" maxOccurs="unbounded">',
+      ...[...particles.values()].map((line) => `      ${line}`),
+      '    </xsd:choice>'
+    ];
   };
 
   const out = [];
@@ -107,19 +206,79 @@ export function generateXsd(descriptor) {
   out.push('            attributeFormDefault="unqualified">');
   out.push('');
 
+  // global attribute name -> declaration, across all "extends" types
+  const globalAttrs = new Map();
+
   for (const t of types) {
-    const supers = t.superClass || [];
-    const unknownSupers = supers.filter((s) => s !== 'Element' && declared.has(s));
-    if (unknownSupers.length) {
-      warnings.push(`type ${t.name}: superClass ${JSON.stringify(unknownSupers)} not modelled as XSD inheritance (treated as standalone)`);
+    unknownKeys(`type ${t.name}`, t, TYPE_KEYS);
+    for (const p of t.properties || []) unknownKeys(`${t.name}.${p.name}`, p, PROPERTY_KEYS);
+    // moddle reads a property name "myext:priority" as "priority" in this
+    // descriptor's namespace and writes it like that. A name with any other
+    // prefix is not modelled; emitted as is, it would not compile (not an NCName).
+    const props = [];
+    for (const p of t.properties || []) {
+      if (p.isVirtual) continue;
+      const name = local(p.name);
+      if (name.includes(':')) {
+        warnings.push(`${t.name}.${p.name}: property name with a foreign prefix is not modelled -> not emitted`);
+        continue;
+      }
+      props.push(name === p.name ? p : { ...p, name });
     }
-    if (supers.some((s) => s !== 'Element' && !declared.has(s))) {
+
+    const extended = t.extends || [];
+    if (extended.length) {
+      // Attributes on another package's elements are namespace-qualified, so
+      // they are declared globally. Extending this descriptor's own types is
+      // not modelled.
+      const foreign = extended.filter((e) => e.includes(':') && !e.startsWith(`${prefix}:`));
+      const own = extended.filter((e) => !foreign.includes(e));
+      if (own.length) {
+        warnings.push(`type ${t.name}: extends ${JSON.stringify(own)} of this descriptor's own types is not modelled`);
+      }
+      for (const target of foreign) {
+        const [pkg, name] = target.split(':');
+        if (Object.hasOwn(BUILTIN_TAG_ALIAS, pkg) && BUILTIN_TAG_ALIAS[pkg] !== tagAlias) {
+          warnings.push(`type ${t.name}: bpmn-moddle writes the extended ${target} with this descriptor's xml.tagAlias, as <${pkg}:${tagName(name, tagAlias)}> instead of <${pkg}:${tagName(name, BUILTIN_TAG_ALIAS[pkg])}>, which BPMN20.xsd rejects`);
+        }
+        if (NO_ANY_ATTRIBUTE.has(target) && props.some((p) => p.isAttr)) {
+          warnings.push(`type ${t.name}: the XSD type of ${target} has no xsd:anyAttribute wildcard, so BPMN20.xsd rejects any attribute of this extension on it`);
+        }
+      }
+      if (foreign.length) {
+        const lines = [];
+        for (const p of props) {
+          if (!p.isAttr) {
+            warnings.push(`type ${t.name}: property ${p.name} is not an attribute; moddle writes it as a child of the extended element ${JSON.stringify(foreign)}, outside <extensionElements>, which BPMN20.xsd does not allow -> not modelled`);
+            continue;
+          }
+          const line = attrLine(t.name, p, '  ');
+          const seen = globalAttrs.get(p.name);
+          if (seen === undefined) {
+            globalAttrs.set(p.name, line);
+            lines.push(line);
+          } else if (seen !== line) {
+            warnings.push(`type ${t.name}: attribute ${p.name} conflicts with an earlier "extends" attribute of the same name -> only the first declaration is emitted`);
+          }
+        }
+        out.push(`  <!-- ${prefix}:${t.name} extends ${foreign.join(', ')}: its attributes appear prefixed on those elements -->`);
+        out.push(...lines);
+        out.push('');
+      }
+      if (isExtendsOnly(t)) continue;
+    }
+
+    const supers = t.superClass || [];
+    const ownSupers = supers.filter((s) => s !== 'Element' && declared.has(local(s)));
+    if (ownSupers.length) {
+      warnings.push(`type ${t.name}: superClass ${JSON.stringify(ownSupers)} not modelled as XSD inheritance (treated as standalone)`);
+    }
+    if (supers.some((s) => s !== 'Element' && !declared.has(local(s)))) {
       warnings.push(`type ${t.name}: non-Element superClass ignored`);
     }
 
-    const props = t.properties || [];
     const attrs = props.filter((p) => p.isAttr);
-    const body = props.find((p) => p.isBody);
+    const body = props.find((p) => p.isBody && !p.isAttr);
     const children = props.filter((p) => !p.isAttr && !p.isBody);
     const tag = declared.get(t.name);
     const typeName = `${prefix}:t${t.name}`;
@@ -130,10 +289,8 @@ export function generateXsd(descriptor) {
       // text + child elements -> mixed content
       warnings.push(`type ${t.name}: has both body and child elements -> emitted as mixed content`);
       out.push(`  <xsd:complexType name="t${t.name}" mixed="true">`);
-      out.push('    <xsd:sequence>');
-      for (const c of children) out.push(childLine(t.name, c));
-      out.push('    </xsd:sequence>');
-      for (const a of attrs) out.push(attrLine(a, '    '));
+      out.push(...contentModel(t, children));
+      for (const a of attrs) out.push(attrLine(t.name, a, '    '));
       out.push('  </xsd:complexType>');
     } else if (body) {
       // text content + attributes -> simpleContent
@@ -141,23 +298,21 @@ export function generateXsd(descriptor) {
       out.push(`  <xsd:complexType name="t${t.name}">`);
       out.push('    <xsd:simpleContent>');
       out.push(`      <xsd:extension base="${base}">`);
-      for (const a of attrs) out.push(attrLine(a, '        '));
+      for (const a of attrs) out.push(attrLine(t.name, a, '        '));
       out.push('      </xsd:extension>');
       out.push('    </xsd:simpleContent>');
       out.push('  </xsd:complexType>');
     } else if (children.length) {
       // child elements + attributes
       out.push(`  <xsd:complexType name="t${t.name}">`);
-      out.push('    <xsd:sequence>');
-      for (const c of children) out.push(childLine(t.name, c));
-      out.push('    </xsd:sequence>');
-      for (const a of attrs) out.push(attrLine(a, '    '));
+      out.push(...contentModel(t, children));
+      for (const a of attrs) out.push(attrLine(t.name, a, '    '));
       out.push('  </xsd:complexType>');
     } else {
       // attributes only (or empty)
       if (attrs.length) {
         out.push(`  <xsd:complexType name="t${t.name}">`);
-        for (const a of attrs) out.push(attrLine(a, '    '));
+        for (const a of attrs) out.push(attrLine(t.name, a, '    '));
         out.push('  </xsd:complexType>');
       } else {
         out.push(`  <xsd:complexType name="t${t.name}"/>`);
@@ -168,6 +323,39 @@ export function generateXsd(descriptor) {
 
   out.push('</xsd:schema>');
   return { xsd: out.join('\n') + '\n', warnings };
+}
+
+/**
+ * Compile-check an XSD with xmllint. xmllint compiles the schema before it
+ * validates anything; a placeholder instance (which the schema does not
+ * declare, so validation itself fails with exit code 3) is enough to trigger
+ * that. A schema that does not compile makes xmllint exit with code 5.
+ * Throws if xmllint cannot be run.
+ * @param {string} xsd schema text
+ * @param {string} [label] name for the schema in xmllint's messages
+ * @returns {{ ok: boolean, output: string }}
+ */
+export function compileXsd(xsd, label = 'generated.xsd') {
+  const dir = mkdtempSync(join(tmpdir(), 'moddle-to-xsd-'));
+  try {
+    const schemaPath = join(dir, 'schema.xsd');
+    const instancePath = join(dir, 'instance.xml');
+    writeFileSync(schemaPath, xsd);
+    writeFileSync(instancePath, '<compile-check xmlns="urn:x-moddle-to-xsd:compile-check"/>\n');
+    const r = spawnSync('xmllint', ['--noout', '--schema', schemaPath, instancePath], { encoding: 'utf8' });
+    if (r.error) {
+      throw new Error(
+        r.error.code === 'ENOENT'
+          ? 'xmllint not found. Install libxml2-utils (Debian/Ubuntu) or libxml2 (macOS).'
+          : `xmllint could not be run: ${r.error.message}`
+      );
+    }
+    const output = `${r.stdout}${r.stderr}`.split(schemaPath).join(label).trim();
+    const ok = (r.status === 0 || r.status === 3) && !/failed to compile|Schemas parser error/.test(output);
+    return { ok, output: ok ? '' : output };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // ---- CLI ---------------------------------------------------------------
@@ -186,34 +374,74 @@ const isMain = (() => {
   }
 })();
 if (isMain) {
+  const USAGE = 'usage: node tools/moddle-to-xsd.mjs [--check] [--strict] [--descriptor <descriptor.json>]';
+  const usageError = (msg) => {
+    console.error(`error: ${msg}\n${USAGE}`);
+    process.exit(2);
+  };
+
+  // Reject unknown arguments: a mistyped flag (say "--stirct") must not
+  // quietly turn the drift guard into a plain generator run.
   const args = process.argv.slice(2);
-  const check = args.includes('--check');
-  const dIdx = args.indexOf('--descriptor');
-  const descriptorPath =
-    dIdx >= 0 && args[dIdx + 1]
-      ? args[dIdx + 1]
-      : fileURLToPath(new URL('../extension/model/myExtension.json', import.meta.url));
+  let check = false;
+  let strict = false;
+  let descriptorPath = fileURLToPath(new URL('../extension/model/myExtension.json', import.meta.url));
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--check') check = true;
+    else if (args[i] === '--strict') strict = true;
+    else if (args[i] === '--descriptor' && i + 1 < args.length) descriptorPath = args[++i];
+    else usageError(`unexpected argument "${args[i]}"`);
+  }
+  // The XSD is written next to the descriptor as <name>.xsd; anything but a
+  // .json path would make that the descriptor itself.
+  if (!/\.json$/.test(descriptorPath)) usageError(`descriptor must be a .json file: ${descriptorPath}`);
+  const outPath = descriptorPath.replace(/\.json$/, '.xsd');
 
   const descriptor = JSON.parse(readFileSync(descriptorPath, 'utf8'));
   const { xsd, warnings } = generateXsd(descriptor);
   warnings.forEach((w) => console.error(`warning: ${w}`));
 
-  const outPath = descriptorPath.replace(/\.json$/, '.xsd');
+  const strictFailure =
+    strict && warnings.length
+      ? `STRICT ${warnings.length} generator warning(s) for ${descriptorPath}: the XSD would not match ` +
+        'what bpmn-moddle writes. Change the descriptor, or teach tools/moddle-to-xsd.mjs the feature.'
+      : null;
 
   if (check) {
-    let current = '';
+    const problems = [];
+    if (strictFailure) problems.push(strictFailure);
+
+    let current = null;
     try {
       current = readFileSync(outPath, 'utf8');
     } catch {
-      console.error(`MISSING ${outPath} — run "npm run xsd:gen" and commit it.`);
+      problems.push(`MISSING ${outPath} — run "npm run xsd:gen" and commit it.`);
+    }
+    // Compare with normalized line endings: a CRLF checkout is not drift.
+    if (current !== null && current.replace(/\r\n/g, '\n') !== xsd) {
+      problems.push(`STALE ${outPath} — regenerate with "npm run xsd:gen" and commit it.`);
+    }
+
+    try {
+      const { ok, output } = compileXsd(xsd, outPath);
+      if (!ok) {
+        const detail = output.split('\n').map((l) => `     ${l}`).join('\n');
+        problems.push(`INVALID ${outPath} — the generated schema does not compile:\n${detail}`);
+      }
+    } catch (err) {
+      problems.push(`ERROR compile check not run: ${err.message}`);
+    }
+
+    if (problems.length) {
+      problems.forEach((p) => console.error(p));
       process.exit(1);
     }
-    if (current !== xsd) {
-      console.error(`STALE ${outPath} — regenerate with "npm run xsd:gen" and commit it.`);
-      process.exit(1);
-    }
-    console.log(`up to date: ${outPath}`);
+    console.log(`up to date: ${outPath} (schema compiles)`);
   } else {
+    if (strictFailure) {
+      console.error(`${strictFailure} Nothing written.`);
+      process.exit(1);
+    }
     writeFileSync(outPath, xsd);
     console.log(`wrote ${outPath}`);
   }

@@ -179,15 +179,21 @@ anyway and makes it part of the gate, because it pays off:
   `lxml`/`xmllint`, an ESB, a document-validation gate) and don't run the
   bpmn.io/JS stack get a schema for your data, shipped in the package.
 - **A stricter structural gate** than moddle's permissive parse: moddle
-  tolerates typo'd attributes and wrong cardinality; an XSD rejects them.
+  silently reads `reviewed="maybe"` as `false` and only warns about typo'd
+  attributes; an XSD rejects both.
 - **A formal, language-agnostic contract** to publish alongside the descriptor.
 
 The XSD is never written by hand: `npm run xsd:gen` **derives** it from the
 moddle descriptor (`tools/moddle-to-xsd.mjs`), so the descriptor stays the
 single source of truth. `npm run xsd:gen:check` fails when the committed XSD is
-stale, and `npm run xsd:ext` validates the examples against `BPMN20.xsd` **and**
-the generated XSD together, using a small *driver schema* that imports both —
-the stock `BPMN20.xsd` is never modified. Because `extensionElements` is `lax`,
+stale, when xmllint cannot compile it, and, through `--strict`, on any generator
+warning: the generator covers a subset of the descriptor format (listed at the
+top of the script) and warns about features it cannot express. Child elements
+may appear in any order, as moddle reads them, so the XSD enforces neither the
+descriptor order nor how often a single-valued child occurs. `npm run xsd:ext`
+validates the examples against `BPMN20.xsd` **and** the generated XSD together,
+using a small *driver schema* that imports both — the stock `BPMN20.xsd` is
+never modified. Because `extensionElements` is `lax`,
 the extension schema is consulted only when the validator actually holds it, so
 the runner includes a self-check that deliberately feeds a malformed element and
 fails if it sneaks through. Even then the XSD covers **structure only** — the
