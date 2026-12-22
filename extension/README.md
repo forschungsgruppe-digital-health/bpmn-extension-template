@@ -17,7 +17,7 @@ Author your extension here. The parts:
   annotation). It batches each edit, including creating missing
   `extensionElements` / annotation, into one undo step via
   `properties-panel.multi-command-executor`, and never writes data the lint
-  rule rejects. Keep both properties when you add entries.
+  rule rejects. Keep both guarantees when you add entries.
   Try it live with the [`demo/`](../demo/) playground (`npm run demo`).
   Learn the pattern from the canonical bpmn.io examples:
   [custom-meta-model](https://github.com/bpmn-io/bpmn-js-examples/tree/main/custom-meta-model)

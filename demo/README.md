@@ -29,7 +29,8 @@ The two slots are the whole mental model: **`moddleExtensions` is the data layer
 > — adding one is a good first exercise.
 >
 > Typing a category creates the `<myext:annotation>`; **Reviewed** stays disabled
-> until the element has one, and a blank category is flagged instead of saved.
+> until that annotation has a non-blank category, and a blank category is flagged
+> instead of saved.
 > That way the panel never writes an annotation that
 > `myext/annotation-requires-category` rejects. Every edit is a single undo step
 > (Ctrl/Cmd+Z), including the one that creates `<bpmn:extensionElements>`.
