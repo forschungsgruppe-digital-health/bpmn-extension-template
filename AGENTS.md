@@ -37,6 +37,8 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `fix:` → pat
 into a release PR and publishes on merge. See `CONTRIBUTING.md`.
 
 ## Commands
+Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so `npm install` refuses older Node), `xmllint` on `PATH` for `xsd` and `xsd:ext`, and `bash` for `xsd` (`tools/validate-xsd.sh`). The dev container provides all three.
+
 - Full check, the same gate CI runs: `npm run validate` (everything below except `xsd:gen` and the raw `lint:invalid`)
 - Lint, valid (must pass): `npm run lint:valid`
 - Lint, invalid (must fail): `npm run lint:invalid:expect-fail` asserts it; `npm run lint:invalid` is the raw run, which exits non-zero

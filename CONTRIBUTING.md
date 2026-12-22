@@ -6,6 +6,18 @@ convention.
 
 ## Development setup
 
+Prerequisites (the [dev container](.devcontainer/devcontainer.json) provides
+all of them; details in the README under
+[Prerequisites](README.md#prerequisites)):
+
+- **Node.js >= 22.12** with npm. The `engines` field declares it and `.npmrc`
+  sets `engine-strict=true`, so `npm install` fails with `EBADENGINE` on an
+  older Node.
+- **xmllint** for `npm run xsd` and `npm run xsd:ext` (both run by
+  `npm run validate`): `libxml2-utils` on Debian/Ubuntu, preinstalled on macOS.
+- **bash** for `npm run xsd` (`tools/validate-xsd.sh`): on Windows use Git Bash
+  or WSL.
+
 ```bash
 npm install        # Node 22.12+; sets up the workspaces (lint plugin + demo)
 npm run validate   # full gate, the same one CI runs
