@@ -200,11 +200,13 @@ Key descriptor conventions:
 │   ├── check-package-conventions.mjs
 │   ├── check-src-syntax.mjs    # node --check over every script in extension/src/
 │   └── test/                   # tests + fixtures for the tools (npm run test:tools)
-├── skills/                     # agent skills (vendor-neutral)
+├── skills/                     # agent skills (vendor-neutral, canonical copy)
 │   ├── bpmn-conformance/
 │   ├── moddle-extension-review/
 │   ├── bpmn-naming-publishing/
 │   └── architecture-review/
+├── .claude/skills/             # symlinks to skills/* — loaded by Claude Code
+├── .agents/skills/             # symlinks to skills/* — loaded by Codex
 ├── .devcontainer/             # reproducible dev env / Codespaces (modeler preinstalled)
 └── .github/workflows/
     ├── validate.yml            # runs `npm run validate` on push / PR
@@ -439,8 +441,8 @@ runs the extension against the lower floors of the declared ranges. The
 
 ## Agent skills
 
-The `skills/` directory contains portable `SKILL.md` capabilities that work
-across compatible coding agents (Claude Code, Codex, Cursor, and others). Each
+The `skills/` directory holds one `SKILL.md` per skill in the vendor-neutral
+[Agent Skills](https://agentskills.io) format. It is the canonical copy. Each
 skill wraps the deterministic tools above:
 
 - **bpmn-conformance** — run the full conformance pipeline and report per stage.
@@ -448,9 +450,37 @@ skill wraps the deterministic tools above:
 - **bpmn-naming-publishing** — check packaging/naming before release.
 - **architecture-review** — multi-axis code & architecture review (correctness, readability, architecture, security, performance), vendored from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) (MIT). Its header records the upstream base revision, the local adaptations (including how its "Tests pass" / "Build succeeds" items map to `npm run validate` and `npm run demo:build`) and how to re-sync it on purpose.
 
-`AGENTS.md` is the single source of project context; `CLAUDE.md` imports it (and
-other agents — Cursor, Codex — can be pointed at the same file), so you maintain
-guidance once.
+No agent loads a top-level `skills/` directory on its own. The repo therefore
+exposes every skill where agents look for project skills, as a relative
+symlink to the canonical copy: `.claude/skills/<name>` and
+`.agents/skills/<name>` both point to `../../skills/<name>`.
+
+| Agent | Project context | Skills |
+| --- | --- | --- |
+| Claude Code | `CLAUDE.md`, which imports `AGENTS.md` | Loads `.claude/skills/` and follows the links. Uses a skill when its `description` matches the task; run one directly with `/<name>`, e.g. `/bpmn-conformance`. |
+| Codex | `AGENTS.md` | Scans `.agents/skills/` and follows the links. Uses a skill when its `description` matches the task. |
+| Other agents (e.g. Cursor) | usually `AGENTS.md` | Depends on the agent. Some also scan `.agents/skills/` or `.claude/skills/`, but symlink support differs between agents and versions, so check that the skills show up. If they do not, the *Skills* section of `AGENTS.md` still names the `SKILL.md` to follow for each task. |
+
+Edit skills only under `skills/`; the links carry no content of their own. To
+add a skill, create `skills/<name>/SKILL.md` with `name: <name>` in its
+frontmatter, link it for both agents, and commit the links:
+
+```sh
+ln -s ../../skills/<name> .claude/skills/<name>
+ln -s ../../skills/<name> .agents/skills/<name>
+```
+
+Git stores the links as symlinks (mode `120000`). Clones on Linux, macOS, in
+WSL or in Codespaces get real links. A native Windows clone gets them only with
+`core.symlinks=true`, which needs Developer Mode or an elevated shell
+(`git clone -c core.symlinks=true …`); otherwise Git writes each link as a small
+text file holding the target path, and no agent finds the skills.
+
+`AGENTS.md` is the single source of project context: Codex and Cursor read it
+directly and `CLAUDE.md` imports it for Claude Code, so you maintain guidance
+once. Its *Skills* section names the skill to follow for each task (validating
+diagrams, changing `extension/model/`, editing `package.json` or releasing,
+reviewing code before merge).
 
 ---
 

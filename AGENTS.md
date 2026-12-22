@@ -1,8 +1,8 @@
 # AGENTS.md
 
-Canonical context for AI coding agents working in this repository. Tool-specific
-files (e.g. `CLAUDE.md`) import this file; point other agents (Cursor, Codex, …)
-at it too.
+Canonical context for AI coding agents working in this repository. Codex and
+Cursor read this file directly; tool-specific files (e.g. `CLAUDE.md`) import
+it. Point other agents at it too.
 
 ## Project
 A template for a custom BPMN 2.0 / bpmn.io extension with automated conformance
@@ -11,9 +11,22 @@ checks. Node 22.12+, ES modules.
 - `extension/` — the custom extension you author (moddle model descriptor, lint plugin, optional bpmn-js modules).
 - `examples/valid/` and `examples/invalid/` — abstract diagrams used as positive and negative validation fixtures.
 - `tools/` — deterministic checkers; their exit code is the source of truth for pass/fail.
-- `skills/` — agent skills that orchestrate the checkers.
+- `skills/` — agent skills that orchestrate the checkers (canonical copy; see *Skills*).
+- `.claude/skills/`, `.agents/skills/` — relative symlinks to `skills/<name>`, where Claude Code and Codex discover project skills.
 - `demo/` — private (non-published) bpmn-js modeler playground for trying the extension by hand; an npm workspace. Using it is NOT a pass/fail gate, but its production build (`npm run demo:build`) is part of `npm run validate`: it is the only check that bundles `extension/src/` against bpmn-js.
 - `.devcontainer/` + `.github/workflows/pages.yml` — reproducible dev/Codespaces env and the GitHub Pages deploy for `demo/`.
+
+## Skills
+Follow the matching procedure for these tasks:
+- Validating or reviewing BPMN diagrams, or checking extension changes before a commit or PR: `skills/bpmn-conformance/SKILL.md`.
+- Creating or changing a descriptor under `extension/model/`: `skills/moddle-extension-review/SKILL.md`.
+- Editing `package.json`, preparing a release or publishing: `skills/bpmn-naming-publishing/SKILL.md`.
+- Reviewing non-trivial changes under `extension/src/` or `tools/`, or any change before merge: `skills/architecture-review/SKILL.md`.
+
+Edit skills only under `skills/`. When adding or renaming a skill, keep the
+directory name equal to the frontmatter `name`, and create or update both links
+(`ln -s ../../skills/<name> .claude/skills/<name>`, same for `.agents/skills/`);
+commit them as symlinks, not copies.
 
 ## Always do
 - Run `npm run validate` before proposing a commit or PR. It is the full gate, the same one CI runs.
