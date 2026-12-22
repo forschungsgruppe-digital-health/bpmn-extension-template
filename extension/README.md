@@ -10,9 +10,12 @@ Author your extension here. The parts:
 - `lint/bpmnlint-plugin-myext/` — custom bpmnlint rules that enforce the
   semantics of your extension data, one file per rule under `rules/`, each
   with a RuleTester test under `test/rules/` (`npm run test:lint`, part of
-  `npm run validate`; not published). `lib/` holds what the rules share:
-  the namespace (`lib/namespace.js`, which must match the descriptor's
-  `prefix` and `uri`) and where a report points (`lib/locate.js`).
+  `npm run validate`; not published) and a negative fixture in
+  `examples/invalid/myext/<rule>/` that only this rule rejects
+  (`npm run lint:invalid:expect-fail` fails for a rule without one). `lib/`
+  holds what the rules share: the namespace (`lib/namespace.js`, which must
+  match the descriptor's `prefix` and `uri`) and where a report points
+  (`lib/locate.js`).
   `no-unrecognized-extension-elements` reports myext data that bpmn-moddle
   left untyped, because the descriptor is not registered or the diagram uses
   another namespace URI; type-based rules never see such data.

@@ -39,7 +39,7 @@
 // directory for debugging.
 import { spawnSync } from 'node:child_process';
 import {
-  cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync
+  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -47,6 +47,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { DiagramsError, findDiagrams } from './lib/diagrams.mjs';
+import { LINT_PLUGIN_NAME, lintPluginWorkspaces } from './lib/lint-plugins.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const KEEP = process.argv.includes('--keep');
@@ -248,22 +249,11 @@ async function bundle(vite, consumer, label, entry, expectedFiles) {
 
 // --- lint plugins ------------------------------------------------------------
 
-// bpmnlint loads "plugin:<key>/<config>" only from an installed package named
-// bpmnlint-plugin-<key> (@scope/bpmnlint-plugin-<key> for "@scope/<key>").
-const LINT_PLUGIN_NAME = /^(@[^/]+\/)?bpmnlint-plugin-(.+)$/;
-
-// The workspaces that are bpmnlint plugins, i.e. packages of their own.
-function lintPluginWorkspaces(pkg) {
-  const patterns = Array.isArray(pkg.workspaces) ? pkg.workspaces : pkg.workspaces?.packages || [];
-  return patterns
-    .flatMap((pattern) => globSync(pattern, { cwd: ROOT }))
-    .filter((dir) => existsSync(join(ROOT, dir, 'package.json')))
-    .map((dir) => ({ dir: posix(dir), manifest: readJson(join(ROOT, dir, 'package.json')) }))
-    .filter(({ manifest }) => !manifest.private && LINT_PLUGIN_NAME.test(manifest.name || ''))
-    .map((plugin) => {
-      const [, scope = '', key] = LINT_PLUGIN_NAME.exec(plugin.manifest.name);
-      return { ...plugin, key: scope + key };
-    });
+// The workspaces that are published bpmnlint plugins, i.e. packages of their
+// own. bpmnlint loads "plugin:<key>/<config>" only from an installed package
+// named bpmnlint-plugin-<key> (@scope/bpmnlint-plugin-<key> for "@scope/<key>").
+function publishedLintPlugins(pkg) {
+  return lintPluginWorkspaces({ root: ROOT, pkg }).filter(({ manifest }) => !manifest.private);
 }
 
 // Plugin keys a bpmnlint config uses: "myext" for an extends entry
@@ -393,7 +383,9 @@ function smokeLintPlugin({ scratch, packDir, pkg, subpaths, tarball, plugin }) {
 
   // A report row "  <id>  error  <message>  <key>/<rule>"; the id may be empty.
   // The lookahead stops an id-less "warning"/"info"/"rule-error" row whose
-  // message starts with "error" from counting (see tools/lint-expect-fail.mjs).
+  // message starts with "error" from counting. Which rule rejects which
+  // negative fixture is checked in the repo (tools/lint-expect-fail.mjs); the
+  // consumer's reports must equal the repo's, so the same rules fire here.
   const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pluginError = new RegExp(
     `^\\s+(?:(?!(?:warning|info|rule-error)\\s)\\S+\\s+)?error\\s+.*\\s${escapedKey}/\\S+\\s*$`, 'm'
@@ -573,7 +565,7 @@ async function main() {
     }
 
     // 6. lint plugins: install each packed plugin and lint the examples with it
-    const plugins = lintPluginWorkspaces(pkg);
+    const plugins = publishedLintPlugins(pkg);
     if (!plugins.length) console.log('  skip no bpmnlint-plugin-* workspace to check');
     for (const plugin of plugins) {
       smokeLintPlugin({ scratch, packDir, pkg, subpaths, tarball, plugin });
