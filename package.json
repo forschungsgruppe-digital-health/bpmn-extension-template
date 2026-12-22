@@ -33,7 +33,7 @@
   "peerDependencies": {
     "bpmn-js": ">=17",
     "diagram-js": ">=14",
-    "@bpmn-io/properties-panel": ">=3",
+    "@bpmn-io/properties-panel": ">=3.2",
     "bpmn-js-properties-panel": ">=5"
   },
   "peerDependenciesMeta": {
@@ -41,7 +41,11 @@
     "bpmn-js-properties-panel": { "optional": true }
   },
   "devDependencies": {
+    "@bpmn-io/properties-panel": "^3.24.1",
+    "bpmn-js": "^18.0.0",
+    "bpmn-js-properties-panel": "^5.30.0",
     "bpmn-moddle": "^10.4.0",
-    "bpmnlint": "^12.2.0"
+    "bpmnlint": "^12.2.0",
+    "diagram-js": "^15.1.0"
   }
 }

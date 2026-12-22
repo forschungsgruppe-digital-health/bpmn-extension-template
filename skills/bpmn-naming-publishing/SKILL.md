@@ -9,6 +9,9 @@ Run `npm run conventions`, then confirm:
 
 - Package name starts with `bpmn-js-` (modules) or `bpmnlint-plugin-` (lint plugins); scoped names like `@org/bpmn-js-foo` are fine.
 - `bpmn-js` / `diagram-js` are declared as `peerDependencies`, not `dependencies`.
+- Every peer also has a root `devDependencies` entry. Where `demo/package.json`
+  lists the same package, both ranges are identical. The peer table in
+  `README.md` (*Versioning & publishing*) matches both files.
 - `license` is set and `type` is `module` (ship ES modules).
 - In a repo created from this template, `LICENSE` names your own copyright
   holder and year, and the `author` field in `package.json` names your own

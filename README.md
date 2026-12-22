@@ -221,9 +221,10 @@ The demo (`npm run demo`) needs only Node; xmllint and bash are for the checks.
 
 1. **Create your repo** from this template and clone it.
 2. **Install dependencies:** `npm install` (Node 22.12+, see
-   [Prerequisites](#prerequisites)). It also pulls the bpmn-js UI stack and Vite
-   via the `demo/` workspace — that is expected, not bloat (the published package
-   ships only `extension/`).
+   [Prerequisites](#prerequisites)). It also installs the bpmn-js UI stack (root
+   `devDependencies`, the same ranges the `demo/` workspace uses) and Vite — that
+   is expected, not bloat (the published package ships only `extension/`, and
+   consumers never install its `devDependencies`).
 3. **Rename the placeholder** everywhere: `myext` → your prefix,
    `MyExtension` → your name, and rename
    `extension/lint/bpmnlint-plugin-myext/` accordingly. Set a stable, owned
@@ -365,10 +366,33 @@ Follow bpmn.io naming conventions so the ecosystem can discover your package
 - bpmn-js modules: name starts with **`bpmn-js-`**.
 - lint plugins: name starts with **`bpmnlint-plugin-`**.
 - Declare `bpmn-js` / `diagram-js` as **`peerDependencies`**, never hard deps.
+  `diagram-js` stays a peer even though the sample `extension/src/` does not
+  import it; [`docs/concepts.md`](docs/concepts.md#peer-dependencies) explains
+  why.
 - If `extension/src/` uses the properties panel, also declare
   `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` as **optional**
   peers (this template's `package.json` shows the pattern).
 - Ship **ES modules** (`"type": "module"`), set a `license`.
+
+Each peer is also a root `devDependency`, with the same range
+`demo/package.json` uses where the demo lists it. npm then installs one copy that both
+`extension/src/` and `demo/` resolve. If the two ranges diverge, npm can nest a
+second copy under `demo/node_modules/`, and the demo runs a different version
+than the one the extension code resolves. Change both files together when you
+bump a peer, and keep this table in step with `package.json`:
+
+| Peer | Declared (`peerDependencies`) | Tested (root `devDependencies`, `demo/`) |
+|------|-------------------------------|------------------------------------------|
+| `bpmn-js` | `>=17` | `^18.0.0` |
+| `diagram-js` | `>=14` | `^15.1.0`, the line bpmn-js 18 depends on (`demo/` gets it through bpmn-js) |
+| `@bpmn-io/properties-panel` | `>=3.2` | `^3.24.1` |
+| `bpmn-js-properties-panel` | `>=5` | `^5.30.0` |
+
+"Tested" means: `npm install` installs a release from that range, and
+`npm run demo:build` bundles `extension/src/` against it. No check builds or
+runs the extension against the lower floors of the declared ranges. The
+`@bpmn-io/properties-panel` floor is the lowest version any
+`bpmn-js-properties-panel` 5.x accepts (5.0.0 peer-requires `>= 3.2`).
 
 ---
 
