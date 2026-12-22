@@ -199,23 +199,27 @@ reports this as a warning. Nothing that failed the gate reaches npm.
 > rights for both packages, to enable the publish steps.
 
 Never hand-edit any of these versions or `CHANGELOG.md`; let Release Please
-own them. `npm run xsd:gen` copies the descriptor's `version` into the XSD, so
+own them (the one exception, a file an updater missed, is described below).
+`npm run xsd:gen` copies the descriptor's `version` into the XSD, so
 regenerating the XSD keeps its line in step. If you add a file that carries the
 release version, list it under `extra-files`, in the list above and in
 `tools/check-versions.mjs`.
 
 Two checks in the gate make sure the files agree
 ([ADR-0001](docs/adr/0001-versioning-and-release-please.md)).
-`npm run versions` compares every place in the list above with
-`.release-please-manifest.json` and fails on any difference. The drift guard
-`npm run xsd:gen:check` only ties the XSD to the descriptor, so it does not see
-a missed descriptor or lint-plugin updater. Release Please only logs an
-`extra-files` path it cannot find, so a stale entry is caught by
-`npm run versions`, at the latest on the release PR's merge commit, where
-`verify` then fails and nothing is tagged or published. In that case fix the
-`extra-files` entry; the file it missed still has to be brought to the
-manifest's version (for the XSD, by `npm run xsd:gen`) before the release can
-go out.
+`npm run versions` compares every place in the list above except
+`package-lock.json` with `.release-please-manifest.json` and fails on any
+difference. The drift guard `npm run xsd:gen:check` only ties the XSD to the
+descriptor, so it does not see a missed descriptor or lint-plugin updater.
+Release Please only logs an `extra-files` path it cannot find, so a stale entry
+is caught by `npm run versions`, at the latest on the release PR's merge
+commit, where `verify` then fails and nothing is tagged or published. In that
+case, fix the `extra-files` entry and, in the same PR, set the file it missed
+to the manifest's version: for the XSD, run `npm run xsd:gen` once the
+descriptor is right. This is the only time a maintainer changes one of these
+versions by hand, and only to the version Release Please already chose. The
+pending release is then tagged at the release PR's merge commit, where the
+files still differ, and `publish` packs the fixed commit (see above).
 
 ### CI on release PRs (optional `RELEASE_PLEASE_TOKEN`)
 

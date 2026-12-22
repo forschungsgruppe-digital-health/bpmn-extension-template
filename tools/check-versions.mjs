@@ -14,8 +14,9 @@
 // missing extra-files entry leaves that file at the old version without any
 // error. For the lint plugin that is worse than a wrong number: the publish job
 // publishes it with the version in its own package.json and skips a version
-// that is already on npm, so no new plugin would be published at all. The drift guard (`npm run xsd:gen:check`) catches only an XSD that no
-// longer matches the descriptor; it reads no other version. This check
+// that is already on npm, so no new plugin would be published at all. The
+// drift guard (`npm run xsd:gen:check`) catches only an XSD that no longer
+// matches the descriptor; it reads no other version. This check
 // compares all five against the manifest, the release Release Please tracks,
 // and fails on any difference. It runs in `npm run validate`, so on every PR,
 // and in release-please.yml's `verify` job, before anything is tagged or
@@ -48,9 +49,12 @@ const MARKER = 'x-release-please-version';
 // semver.org's official pattern: the manifest must hold a full SemVer.
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
-// On a marked line, Release Please's generic updater replaces the first match
-// of this pattern, so that match is the version the line carries.
-const LINE_VERSION = /\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[-\w.]+)?/;
+// On a marked line, Release Please's generic updater replaces the first
+// MAJOR.MINOR.PATCH (with any pre-release and build part), so that is the
+// version the line carries. Read it with every character SemVer allows there,
+// hyphens included. Release Please's own pattern stops at a hyphen inside a
+// pre-release, so it would read a correct "1.0.0-alpha-1" as "1.0.0-alpha".
+const LINE_VERSION = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?/;
 
 const USAGE = 'usage: node tools/check-versions.mjs [--root <dir>]';
 const args = process.argv.slice(2);

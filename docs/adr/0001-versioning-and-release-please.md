@@ -66,17 +66,20 @@ the XSD, applied automatically by Release Please — and we leave the namespace
   push to `main` and `dev`, and in the release path: `release-please.yml` runs
   the full gate (`validate.yml`) on the commit pushed to `main` before Release
   Please may tag a release and before `npm publish`, and `publish` packs
-  exactly the commit the gate checked. So the release workflow never tags a
-  release or publishes the package or the lint plugin while their files carry
-  different versions; a failing check stops that release run instead of
-  reporting after it. A
-  release PR whose merge commit failed stays pending and is tagged at that
-  merge commit by the next passing run (see `CONTRIBUTING.md`).
+  exactly the commit the gate checked. So a release run tags and publishes
+  only when the commit it checked carries one version in all five places, and
+  npm never gets the package or the lint plugin from a commit whose files
+  differ; a failing check stops that release run instead of reporting after
+  it.
 - What this does not guarantee: with the default `GITHUB_TOKEN`, the release
   PR itself gets no CI, so a missed updater shows up only when the gate runs on
   its merge commit on `main`, where it blocks the release until fixed (an
   optional `RELEASE_PLEASE_TOKEN` moves the failure onto the release PR; see
-  `CONTRIBUTING.md`). Only the five places above are compared: a file that
+  `CONTRIBUTING.md`). The tag is not covered either: a release PR whose merge
+  commit failed stays pending, and the next passing run tags that merge
+  commit, whose files still differ, while `publish` packs the fixed commit
+  the gate checked (`CONTRIBUTING.md`, *How a release happens*; the `publish`
+  job warns about it). Only the five places above are compared: a file that
   starts carrying the release version must be added to `extra-files` and to
   the list in `tools/check-versions.mjs`. The namespace `uri` and the private
   demo's `package.json` are not compared, by design.

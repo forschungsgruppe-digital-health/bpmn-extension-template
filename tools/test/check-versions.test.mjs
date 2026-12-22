@@ -78,6 +78,13 @@ test('reads pre-release and build versions on the XSD line in full', () => {
   assert.match(r.out, /^OK {3}versions: 1\.0\.0-rc\.1\+build\.5 in all 5 places /m);
 });
 
+test('reads a pre-release with a hyphen inside it on the XSD line in full', () => {
+  // Valid SemVer; Release Please's own line pattern would stop at "1.0.0-alpha".
+  const r = run(['--root', tree('hyphen-prerelease', all('1.0.0-alpha-1'))]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^OK {3}versions: 1\.0\.0-alpha-1 in all 5 places /m);
+});
+
 test('fails on a missed descriptor updater, which the drift guard passes', () => {
   // The repro from #38: package and plugin bumped, descriptor and XSD left at
   // the old version. The two still agree, so xsd:gen:check sees no drift.
@@ -158,9 +165,14 @@ test('rejects unknown arguments', () => {
 
 test('checks the repository by default, from any working directory', () => {
   // Pass/fail of the real files is the gate's job (npm run versions); here we
-  // only require a verdict on all five places and a matching exit code.
+  // only require that, run from another directory (the scratch dir), the
+  // default reads the repository's files: the same verdict and output as an
+  // explicit --root, and no file it could not find.
   const r = run([]);
+  const explicit = run(['--root', repoRoot]);
   assert.match(r.out, /^(OK {3}|FAIL )versions: /m, `no verdict:\n${r.out}`);
-  assert.equal(r.code, /^OK {3}versions: /m.test(r.out) ? 0 : 1, r.out);
+  assert.doesNotMatch(r.out, /cannot read/, r.out);
+  assert.equal(r.code, explicit.code, r.out);
+  assert.equal(r.out, explicit.out);
   if (r.code === 0) assert.match(r.out, / in all 5 places /);
 });
