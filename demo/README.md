@@ -100,7 +100,14 @@ both this app and `../extension/src/` resolve. Bump them in both files together
   container.
 - **GitHub Pages** — `.github/workflows/pages.yml` builds this app
   (`vite build`) and publishes it as a static site. Enable it under
-  **Settings → Pages → Source: GitHub Actions**.
+  **Settings → Pages → Source: GitHub Actions**. Until then, pushes to `main`
+  skip the deploy instead of failing (the workflow checks the repository's
+  `has_pages` flag). After enabling it, deploy once by hand (**Actions →
+  deploy-demo → Run workflow**) or push to `main`; re-running a skipped run
+  does not help, as it still sees Pages as off. The base path comes from
+  `actions/configure-pages` and is passed to `vite.config.js` as `BASE_PATH`:
+  `/<repo>/` for a project site, `/` for a `<owner>.github.io` repository or
+  a custom domain.
 
 > Static hosting is enough because bpmn-js runs entirely in the browser. The
 > published bundle is public, so keep only abstract/synthetic diagrams here —

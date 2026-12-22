@@ -4,6 +4,12 @@ name: deploy-demo
 # Enable once under Settings -> Pages -> Source: "GitHub Actions".
 # Independent of validate.yml and release-please.yml — a demo deploy is not a
 # package gate and is not coupled to releases.
+#
+# Until Pages is enabled, pushes to main skip both jobs instead of failing, so
+# a repository generated from this template does not start with a red run.
+# After enabling Pages, deploy once by hand (Actions -> deploy-demo -> Run
+# workflow) or push to main. Re-running a skipped run does not help: a re-run
+# reuses the original event, which still says Pages was off.
 
 on:
   push:
@@ -24,8 +30,22 @@ concurrency:
 
 jobs:
   build:
+    # Push: run only where Pages is enabled (`has_pages` in the event's
+    # repository data). A manual run always proceeds, so where Pages is still
+    # off it fails in configure-pages with a message saying so, instead of
+    # skipping without a word. deploy needs build, so it is skipped with it.
+    if: github.event.repository.has_pages || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # Job-level permissions replace the workflow-level block for this job.
+    permissions:
+      contents: read   # check out the repository
+      pages: read      # actions/configure-pages reads the Pages site settings
     steps:
+      # Reads the Pages site's URL before anything else runs, so a repository
+      # without Pages fails here, before the install and build.
+      - id: pages
+        uses: actions/configure-pages@v6
+
       - uses: actions/checkout@v7
         with:
           # No step pushes with git, so do not leave the token on disk where
@@ -40,11 +60,13 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Build demo
-        # Project Pages serve from https://<owner>.github.io/<repo>/, so assets
-        # must be requested from that sub-path.
+        # Assets must be requested from the path the site is served from:
+        # /<repo>/ for a project site, / for a <owner>.github.io repository or a
+        # custom domain. configure-pages reports it without a trailing slash
+        # ("/<repo>" or ""), and Vite's `base` needs one.
         run: npm --prefix demo run build
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}/
 
       - uses: actions/upload-pages-artifact@v5
         with:
