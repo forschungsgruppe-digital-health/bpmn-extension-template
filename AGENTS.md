@@ -39,7 +39,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 - Keep `extension/src/index.js` (the package's main entry) free of imports of the optional properties-panel peers; that code goes behind `extension/src/properties-panel.js` (`./properties-panel`).
 - Keep the lint plugin (`extension/lint/bpmnlint-plugin-myext/`, published as its own package `bpmnlint-plugin-myext`) free of dependencies: rules may `require` only Node built-ins and the plugin's own files (`lib/`, `rules/`; list any new top-level folder in its `files`), so inline small helpers (as `annotation-requires-category` does with `is()`). Keep its `LICENSE` identical to the root `LICENSE`. `npm run package:smoke` checks both.
 - When bumping a peer (`bpmn-js`, `diagram-js`, the properties panels), change its root `devDependencies` range and, where the demo lists it, `demo/package.json` together (it does not list `diagram-js`, which it gets through `bpmn-js`), and update the peer table in `README.md` (*Versioning & publishing*), so root and demo resolve one copy.
-- In `.github/workflows/`, keep `permissions: contents: read` at workflow level, grant any extra scope on the one job that needs it, and set `persist-credentials: false` on every `actions/checkout` step (see *Continuous integration* in `README.md`).
+- In `.github/workflows/`, keep `permissions: contents: read` at workflow level, grant any extra scope on the one job that needs it, and set `persist-credentials: false` on every `actions/checkout` step (see *Continuous integration* in `README.md`). Only `validate.yml` may have a job named `validate`: the ruleset on `main` requires a check of that name, and a job of that name in any other workflow would satisfy it.
 - Pin every action you add or change to the full commit SHA of a release, with that release in a comment (`uses: actions/checkout@<40-char sha> # v7.0.1`), and update every reference of the action together. Resolve the SHA with `gh api` as *Pinned actions* in `CONTRIBUTING.md` shows; never guess or shorten it. `npm run test:tools` fails on an unpinned `uses:`.
 
 ## Ask first
@@ -66,6 +66,17 @@ full gate (`validate.yml`, called as the `verify` job) passes on that commit.
 Publishing to npm is opt-in (repository variable `NPM_PUBLISH`) and uses npm
 trusted publishing; never turn it on, or add or change `NPM_TOKEN`, without an
 explicit request. See `CONTRIBUTING.md` (*Publishing to npm*).
+
+PRs are squash-merged with the PR title as the commit title, so the **PR
+title** is the Conventional Commit Release Please reads; branch commits only
+end up in the squash body, where their types do not count but a
+`BREAKING CHANGE:` footer in any of them still makes the PR breaking (write
+one only for a breaking change). Open fix and feature PRs against `dev`. Give
+every PR a title of the form `<type>[(scope)][!]: <description>` whose type
+fits the change (mark breaking changes with `!` in the title), and fix a failing
+`pr-title` check (`.github/workflows/pr-title.yml`) by editing the title. The
+check proves only the format; choosing the type is up to you. See
+`CONTRIBUTING.md` (*Squash merges: the PR title is the commit*).
 
 ## Commands
 Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so `npm install` refuses older Node), `xmllint` on `PATH` for `xsd` and `xsd:ext`, and `bash` for `xsd` (`tools/validate-xsd.sh`). The dev container provides all three.

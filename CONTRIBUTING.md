@@ -96,11 +96,77 @@ removing or renaming one is a breaking change.
 
 ## Pull requests
 
-- Branch from `dev` and open the PR against `dev`; keep PRs focused.
+- Branch from `dev` and open fix and feature PRs against `dev`; keep PRs
+  focused.
 - `npm run validate` must pass locally before opening the PR.
 - CI (`.github/workflows/validate.yml`) runs the same `npm run validate` on the
   PR, then `npm audit --audit-level=high` (see [npm audit in CI](#npm-audit-in-ci)).
+- The PR title must be a Conventional Commit: it becomes the commit Release
+  Please reads, and the `pr-title` check enforces the format (see below).
 - Record non-obvious architectural decisions as an ADR under `docs/adr/`.
+
+### Squash merges: the PR title is the commit
+
+Every PR is squash-merged. The repository allows no merge commits and no
+rebase merges, and the ruleset on `main` allows only squash. The squash commit
+takes the **PR title** as its subject and the PR's commit messages as its body
+(*Settings → General → Pull Requests*: only *Allow squash merging*, with the
+default commit message *Pull request title and commit details*). That commit
+is what lands on the branch and what Release Please reads, so the PR title is
+the Conventional Commit that decides the release (see
+[Commit messages](#commit-messages--conventional-commits) for what each type
+releases):
+
+- Write the title as `<type>[(scope)][!]: <description>`, for example
+  `fix(lint): reject blank categories` or `feat!: rename prefix`. A title has
+  one line, so mark a breaking change with `!` in the title. Footers in
+  branch commits end up in the squash body, and Release Please reads them
+  differently: a `BREAKING CHANGE:` paragraph counts anywhere in the
+  message, so one in any branch commit makes the whole PR breaking, whatever
+  its title says; a `Release-As:` footer counts only among the footers at
+  the very end of the message (see the end of
+  [Commit messages](#commit-messages--conventional-commits)).
+- The `pr-title` check (`.github/workflows/pr-title.yml`, using
+  [`amannn/action-semantic-pull-request`](https://github.com/amannn/action-semantic-pull-request))
+  runs when a PR is opened, reopened or edited and on every push to it. It
+  fails unless the title parses as a Conventional Commit with a subject and
+  one of the types `feat`, `fix`, `perf`, `docs`, `style`, `refactor`,
+  `test`, `build`, `ci`, `chore` or `revert` (lowercase; a scope is
+  optional). A title such as `Add severity attribute`, `feature: …` or
+  `Fix: …` fails, and so does the `Revert "…"` title GitHub's *Revert*
+  button suggests (use `revert: …`). To fix it, edit the PR title; the edit
+  runs the check again.
+- The check only proves the title is well formed, not that its type is
+  right. Pick the type by what the change does to the published packages: a
+  `chore:` on a breaking descriptor change releases nothing, and a `fix:` on
+  it releases the wrong bump.
+- When merging, keep the commit title GitHub fills in: the PR title followed
+  by the PR number, `(#<number>)`. To change it, change the PR title and let
+  the check run again, so the title that lands is the one that was checked.
+- The commits on the branch need no particular format, but keep their
+  messages meaningful: they become the body of the squash commit. Their
+  types do not count, but write a `BREAKING CHANGE:` paragraph in one only
+  if the PR really is breaking (see above).
+- A PR into `main` lands as one commit too, whatever it contains. Release
+  Please takes the type from that commit's title only; the commits squashed
+  into its body (GitHub lists them as bullet points) do not count as
+  commits of their own, though a `BREAKING CHANGE:` footer in any of them
+  still makes the commit breaking. So a PR that brings several changes into
+  `main` needs the title of its largest one: `feat!:` if any of them is
+  breaking, else `feat:` if any adds a feature, else `fix:` or `perf:` if
+  any fixes something in the packages. The changelog gets one line for that
+  PR.
+- Bots need Conventional titles as well. `.github/dependabot.yml` sets a
+  `commit-message` prefix with `include: scope`, so Dependabot's version
+  updates are titled `build(deps): …`, `build(deps-dev): …` or
+  `ci(deps): …` and pass the check; without it they would be titled
+  `Bump …` and fail. Its security updates skip those settings (see
+  [Dependabot](#dependabot)), so give such a PR a Conventional title before
+  you merge it.
+- The workflow runs on `pull_request`, so it comes from the PR's own branch:
+  a PR could change it to skip its own check. Before merging, make sure
+  `pr-title` ran on the PR and passed; never merge a PR whose `pr-title`
+  check failed.
 
 ## Dependency updates and pinned actions
 
@@ -143,7 +209,8 @@ part of `dependabot.yml`. They ignore `target-branch` and open against the
 default branch, `main`: change such a PR's base branch to `dev` before you
 merge it. They skip the `commit-message` settings too, so make sure the PR
 title, which becomes the squash commit, is a Conventional Commit of a
-no-release type such as `build(deps): …`. A repository without a `dev` branch
+no-release type such as `build(deps): …` (the `pr-title` check fails
+otherwise; edit the title to fix it). A repository without a `dev` branch
 must create one or delete both `target-branch` lines from `dependabot.yml`;
 otherwise Dependabot reports an error and opens no version updates.
 
@@ -247,9 +314,22 @@ chore: release 1.0.0
 Release-As: 1.0.0
 ```
 
+PRs are squash-merged (see
+[Squash merges](#squash-merges-the-pr-title-is-the-commit)), so such a footer
+has to end up at the end of the squash commit's message. Either open a PR that
+contains just this one commit, titled like the commit (`chore: release 1.0.0`):
+the squash commit then takes the commit's body, footer included. Or add the
+footer as the last line of the commit message in the merge dialog. A
+`Release-As:` footer anywhere else in the squash body is ignored. A
+`BREAKING CHANGE:` footer, by contrast, counts anywhere in the squash body;
+still mark a breaking change with `!` in the PR title, so the checked title
+says so.
+
 ## How a release happens
 
-1. You merge Conventional Commits into `main`.
+1. Conventional Commits reach `main` through merged PRs, each as one squash
+   commit titled with its PR title (see
+   [Squash merges](#squash-merges-the-pr-title-is-the-commit)).
 2. On every push to `main`, `release-please.yml` first runs its `verify` job:
    it calls `validate.yml`, so the pushed commit must pass the full
    `npm run validate` gate (check `verify / validate`). Release Please runs
@@ -397,7 +477,10 @@ admin merges the release PR through the ruleset's admin bypass. The release
 itself is still gated: `verify` runs on the merge commit before anything is
 tagged or published.
 
-To get the `validate` check on release PRs, give Release Please its own token:
+To get the `validate` check on release PRs, give Release Please its own token
+(the release PR then gets the `pr-title` check as well; its title,
+`chore(main): release …` from `pull-request-title-pattern` in
+`release-please-config.json`, passes it):
 
 - **Fine-grained personal access token:** limit it to this repository, give it
   an expiry, and grant only *Contents*, *Pull requests* and *Issues* (labels)

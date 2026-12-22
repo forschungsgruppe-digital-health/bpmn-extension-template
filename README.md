@@ -220,6 +220,7 @@ Key descriptor conventions:
     ├── dependabot.yml          # weekly npm + Actions update PRs against dev
     └── workflows/              # every action pinned to a commit SHA
         ├── validate.yml        # `npm run validate` + `npm audit` on push / PR (and for releases)
+        ├── pr-title.yml        # the PR title (= squash commit) is a Conventional Commit
         ├── pages.yml           # builds demo/ → GitHub Pages
         └── release-please.yml  # full gate → SemVer release PR + npm publish on merge (opt-in)
 ```
@@ -303,12 +304,15 @@ after `npm install`, the cache holds every package it installs.
 9. **Turn on the security settings** and adapt `SECURITY.md`, see
    [Repository security settings](#repository-security-settings). Best do it
    right after step 1, so push protection is on before you push anything.
-10. *(Optional)* **Publish the demo** on GitHub Pages: set **Settings → Pages →
+10. **Set the merge settings:** squash merges only, with the PR title as the
+    commit title, see [Merge settings](#merge-settings). Release Please reads
+    those titles, and `pr-title.yml` checks them.
+11. *(Optional)* **Publish the demo** on GitHub Pages: set **Settings → Pages →
     Source: GitHub Actions**, then run **Actions → deploy-demo → Run workflow**
     once. Until Pages is on, `pages.yml` skips the deploy on every push to
     `main` instead of failing (see
     [Continuous integration](#continuous-integration)).
-11. *(Optional)* **Publish to npm.** Publishing is off until you set the
+12. *(Optional)* **Publish to npm.** Publishing is off until you set the
     repository variable `NPM_PUBLISH` to `true`; until then releases exist on
     GitHub only, so a fresh copy never publishes the placeholder names. The
     repository must be public (npm provenance accepts no other). The first
@@ -340,7 +344,8 @@ often leave them off. Enable them in the new repo under **Settings**, section
 - *(Optional)* under **Settings → Actions → General**: require actions to be
   pinned to a full-length commit SHA, so GitHub refuses to run a workflow with
   an unpinned action, and allow only actions created by GitHub plus
-  `googleapis/release-please-action`. The workflows here already pin every
+  `googleapis/release-please-action` and `amannn/action-semantic-pull-request`
+  (the `pr-title` check). The workflows here already pin every
   action, and `npm run test:tools` checks it on every PR (see
   [Continuous integration](#continuous-integration)). The SHA requirement
   applies to the workflow files of every branch, so turn it on only once the
@@ -358,10 +363,11 @@ gh api -X PATCH repos/$R --input - <<'EOF'
                            "secret_scanning_push_protection": {"status": "enabled"}}}
 EOF
 gh api -X PATCH repos/$R/code-scanning/default-setup -f state=configured  # optional: CodeQL
-# optional: pinned actions only, from GitHub plus release-please-action
+# optional: pinned actions only, from GitHub plus the two third-party actions
 gh api -X PUT repos/$R/actions/permissions -F enabled=true -f allowed_actions=selected -F sha_pinning_required=true
 gh api -X PUT repos/$R/actions/permissions/selected-actions -F github_owned_allowed=true \
-  -F verified_allowed=false -f 'patterns_allowed[]=googleapis/release-please-action@*'
+  -F verified_allowed=false -f 'patterns_allowed[]=googleapis/release-please-action@*' \
+  -f 'patterns_allowed[]=amannn/action-semantic-pull-request@*'
 ```
 
 These features are free for public repositories. Private vulnerability
@@ -371,6 +377,36 @@ GitHub Secret Protection / Code Security for secret scanning and CodeQL.
 Then adapt [`SECURITY.md`](SECURITY.md): point the reporting link at your own
 repository (or at another private contact if your repo is private), and set
 the supported versions and response times you can actually commit to.
+
+### Merge settings
+
+Release Please reads the commits on `main`. With squash merges, each commit
+there is titled with its PR title, and the `pr-title` workflow checks that the
+title is a Conventional Commit (see
+[Squash merges](CONTRIBUTING.md#squash-merges-the-pr-title-is-the-commit) in
+`CONTRIBUTING.md`). A repo created from this template does not inherit merge
+settings either, so set them under **Settings → General → Pull Requests**:
+
+- Allow only **squash merging**; turn off merge commits and rebase merging.
+  Their commits land on `main` with subjects nobody checked.
+- Under squash merging, set the default commit message to **Pull request
+  title and commit details**. With GitHub's *Default message*, a PR with a
+  single commit is squashed under that commit's subject instead of the
+  checked PR title.
+
+With the GitHub CLI (same `R` as above):
+
+```sh
+gh api -X PATCH repos/$R -F allow_squash_merge=true -F allow_merge_commit=false \
+  -F allow_rebase_merge=false -f squash_merge_commit_title=PR_TITLE \
+  -f squash_merge_commit_message=COMMIT_MESSAGES
+```
+
+If a ruleset protects `main`, allow only *Squash* in its pull request rule as
+well. To have GitHub block the merge of a PR whose title fails the check, add
+`pr-title` (GitHub Actions) to the ruleset's required status checks; the
+workflow also runs on every push to the PR, so the check exists for its
+latest commit.
 
 ---
 
@@ -487,6 +523,15 @@ reliable and independent of any particular agent or model.
   in the installed tree; it is kept out of `npm run validate` because its
   result depends on the advisory database, not on the change (see
   [npm audit in CI](CONTRIBUTING.md#npm-audit-in-ci)).
+- **`pr-title.yml`** runs on every pull request when it is opened, reopened
+  or edited and on every push to it. Its `pr-title` job fails unless the PR
+  title is a Conventional Commit with one of the types `feat`, `fix`, `perf`,
+  `docs`, `style`, `refactor`, `test`, `build`, `ci`, `chore` or `revert`
+  ([`amannn/action-semantic-pull-request`](https://github.com/amannn/action-semantic-pull-request),
+  pinned to a commit SHA). PRs are squash-merged with the PR title as the
+  commit title, so this is the message Release Please reads; see
+  [Squash merges](CONTRIBUTING.md#squash-merges-the-pr-title-is-the-commit).
+  It checks only the format, not whether the type fits the change.
 - **`pages.yml`** builds the `demo/` playground (`vite build`) and deploys it to
   GitHub Pages on every push to `main`. Enable it once under
   **Settings → Pages → Source: GitHub Actions**; it is independent of the
@@ -526,7 +571,9 @@ reliable and independent of any particular agent or model.
 Token scopes follow least privilege, so repos generated from this template stay
 locked down even when their default workflow permissions are read/write. Every
 workflow sets `permissions: contents: read` at the top, and only the jobs that
-need more declare it: `build` in `pages.yml` (`pages: read`, so
+need other scopes declare them: `pr-title` in `pr-title.yml`
+(`pull-requests: read` only, to read the PR's current title; it checks out
+nothing), `build` in `pages.yml` (`pages: read`, so
 `actions/configure-pages` can read the site's URL), `deploy` in `pages.yml`
 (`pages: write`, `id-token: write`), `release-please` (`contents: write`,
 `pull-requests: write`) and `publish` (`id-token: write`, for trusted
@@ -565,7 +612,10 @@ bump versions by hand — your **commit types** drive the next version:
 Below `1.0.0` a breaking change bumps only the minor (`bump-minor-pre-major`
 in `release-please-config.json`). `docs:` and the other no-release types are
 hidden from the changelog, so on their own they open no release PR (details
-under *Commit messages* in [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+under *Commit messages* in [`CONTRIBUTING.md`](CONTRIBUTING.md)). PRs are
+squash-merged with the PR title as the commit title, so the type that counts
+is the one in the **PR title**; `pr-title.yml` checks its format (see
+[Merge settings](#merge-settings)).
 
 The flow: merge Conventional Commits → Release Please opens a release PR
 (bumping `package.json` + manifest, writing `CHANGELOG.md`) → merge it → the
