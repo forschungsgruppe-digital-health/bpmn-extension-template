@@ -34,9 +34,10 @@ They say nothing about whether a diagram or the extension data conforms (step
 bpmnlint (steps 1 and 2) and the tools of steps 3, 5 and 6 use the descriptors
 listed under `"moddleExtensions"` in `.bpmnlintrc` and no others: a descriptor
 under `extension/model/` that is not listed there fails steps 3, 5 and 6 ("is
-not registered"). Steps 1 to 6 find the diagrams with the same rule
-(`tools/lib/diagrams.mjs`: any `.bpmn` file in any letter case, at any depth),
-so they all check the same files.
+not registered"). Steps 1, 2, 3, 4 and 6, and the lint run of step 13, find
+the diagrams with the same rule (`tools/lib/diagrams.mjs`: any `.bpmn` file in
+any letter case, at any depth), so they all check the same files. Step 5 reads
+no diagrams.
 
 ## Scope boundary — state this in every report
 The plain XSD step (4) checks the BPMN core only. Data under

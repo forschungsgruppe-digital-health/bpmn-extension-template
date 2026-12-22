@@ -55,12 +55,14 @@ Individual checks:
 | `npm run package:smoke` | packs the package, installs the tarball into a scratch consumer with only the required peers, resolves every `exports` entry and bundles the main entry with Vite (then `./properties-panel` with the optional peers). Then packs the lint plugin, installs it with the main package and bpmnlint (npm's linked strategy) and lints the examples with the consumer `.bpmnlintrc`; the reports must equal the repo's. Needs the npm registry or a warm npm cache |
 | `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
 
-Every check reads the descriptors from `"moddleExtensions"` in `.bpmnlintrc`
-and nothing else, so register a new descriptor there under its prefix; the
+bpmnlint, the round-trip, the XSD generator (and its drift guard) and
+`xsd:ext` read the descriptors from `"moddleExtensions"` in `.bpmnlintrc` and
+nothing else, so register a new descriptor there under its prefix; the
 round-trip, the XSD generator and `xsd:ext` fail on an `extension/model/*.json`
-that is not listed. They all find the example diagrams with one rule (any
-`.bpmn` file under `examples/`, in any letter case and at any depth), and fail
-instead of passing when there is none. Each positive fixture must hold data of
+that is not listed. Every check that reads the example diagrams (both lint
+runs, the round-trip, `xsd`, `xsd:ext` and the package smoke test) finds them
+with one rule (any `.bpmn` file under `examples/`, in any letter case and at
+any depth), and fails instead of passing when there is none. Each positive fixture must hold data of
 your types, in the descriptor's own namespace URI: one without it, or with data
 in another format version of the namespace, fails the round-trip. See
 [Fixtures](README.md#fixtures) in the README.
