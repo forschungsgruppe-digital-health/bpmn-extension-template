@@ -1,6 +1,9 @@
 {
   "name": "bpmn-extension-template",
-  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  // Node major = the one in .nvmrc (24), which CI also runs on. The image tag
+  // cannot read .nvmrc; `npm run test:tools` fails if the two differ. See
+  // CONTRIBUTING.md, Node.js versions.
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
 
   // Install xmllint (for the xsd / xsd:ext checks) and all workspace deps.
   // The `demo` workspace pulls in bpmn-js + properties-panel + vite, so the

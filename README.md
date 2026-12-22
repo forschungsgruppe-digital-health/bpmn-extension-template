@@ -167,6 +167,7 @@ Key descriptor conventions:
 ├── SECURITY.md                # how to report vulnerabilities, supported versions
 ├── .bpmnlintrc                # lint config: recommended + your plugin + moddle ext
 ├── .npmrc                     # engine-strict=true: npm install refuses Node < 22.12
+├── .nvmrc                     # Node.js major for the dev container, Pages build, npm publish (24)
 ├── package.json               # entry points (exports), validation scripts, conventions
 ├── release-please-config.json # SemVer release automation (release-please-action v5)
 ├── .release-please-manifest.json
@@ -221,7 +222,7 @@ Key descriptor conventions:
 └── .github/
     ├── dependabot.yml          # weekly npm + Actions update PRs against dev
     └── workflows/              # every action pinned to a commit SHA
-        ├── validate.yml        # `npm run validate` + `npm audit` on push / PR (and for releases)
+        ├── validate.yml        # `npm run validate` + `npm audit` on Node 22 + 24, push / PR (and for releases)
         ├── pr-title.yml        # the PR title (= squash commit) is a Conventional Commit
         ├── pages.yml           # builds demo/ → GitHub Pages
         └── release-please.yml  # full gate → SemVer release PR + npm publish on merge (opt-in)
@@ -239,6 +240,11 @@ sets all of this up for you. For a local checkout you need:
 - **Node.js >= 22.12** (with npm). `package.json` declares it in `engines`, and
   the tracked `.npmrc` sets `engine-strict=true`, so `npm install` stops with
   `EBADENGINE` on an older Node instead of installing and failing later.
+  Node 24, the version in [`.nvmrc`](.nvmrc) (`nvm use` reads it), is the one
+  the dev container, the Pages build and the npm publish run on; CI runs the
+  gate on Node 22 and 24. Node 22 reaches end-of-life on 2027-04-30, and the
+  floor then moves to 24 (see
+  [Node.js versions](CONTRIBUTING.md#nodejs-versions)).
 - **xmllint**, for `npm run xsd` and `npm run xsd:ext` (both part of
   `npm run validate`). Debian/Ubuntu: `sudo apt-get install libxml2-utils`.
   macOS: preinstalled as `/usr/bin/xmllint`. Check with `xmllint --version`.
@@ -475,15 +481,16 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from each registered descriptor: the **structure** of your custom data. Also fails on any element or attribute in your namespace that the XSD does not declare (e.g. a misspelled `<myext:annotationn>`), which xmllint alone accepts, and on a diagram that binds your prefix to another URI (e.g. `…/1.1`), whose data the XSD would not cover. |
 | Conventions | `npm run conventions` | Both published packages follow the bpmn.io naming and packaging rules in [Versioning & publishing](#versioning--publishing), read from their `package.json` and the file list of `npm pack --dry-run`: names, `license` and a LICENSE file, `repository.url` (npm provenance requires it), the bpmn.io UI stack as peers only, an entry point (`exports` with a `.` entry, or `main`) whose targets are in the tarball, and a declaration for every package a shipped script imports. The publish job adds `--publish`, which also rejects the template's placeholders. |
 | Version check | `npm run versions` | Every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Catches an updater that Release Please skipped, which the drift guard misses when the descriptor and XSD were both left behind. Read-only. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on each rule it enforces (both packages) and, with `--publish`, on the template's placeholders. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). There, too, the negative lint fails on a rule switched off or set to `warn` (even while another fixture still fails lint), on a fixture that a second rule rejects as well or that is not in its rule's directory, on a crash, and on a plugin rule without a fixture; and a negative fixture with a structural error fails the round-trip, `xsd` or `xsd:ext`. Two repository guards run here too: the agent skill links, and every action under `.github/` must be pinned to a full commit SHA with its version in a comment. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on each rule it enforces (both packages) and, with `--publish`, on the template's placeholders. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). There, too, the negative lint fails on a rule switched off or set to `warn` (even while another fixture still fails lint), on a fixture that a second rule rejects as well or that is not in its rule's directory, on a crash, and on a plugin rule without a fixture; and a negative fixture with a structural error fails the round-trip, `xsd` or `xsd:ext`. Three repository guards run here too: the agent skill links, every action under `.github/` must be pinned to a full commit SHA with its version in a comment, and the Node.js versions must agree (`.nvmrc`, the `validate.yml` matrix, the `engines` floor, the dev container image). |
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
 | Package smoke test | `npm run package:smoke` | The **published** package works for a consumer: `npm pack`, then install the tarball into a scratch project outside the repo with only the required peers, resolve every `exports` entry from there, import `./moddle` as JSON in Node, and bundle the main entry with Vite. Fails if the main entry imports an optional peer. Then installs the optional peers and bundles `./properties-panel`. Last, packs the lint plugin, installs it with the main package and bpmnlint into a second consumer (npm's linked install strategy, so a rule that requires an undeclared package fails to load) and lints the examples there with the [consumer `.bpmnlintrc`](#linting-diagrams-with-the-plugin): the reports must equal the repo's own lint run. Needs the npm registry or a warm npm cache (after `npm install`, the cache has every package it needs). Bundling only: it does not run the editor modules. |
 
 `npm run validate` runs every stage above in this order and stops at the first
-failure. CI runs the same script, so a green local `validate` predicts a green
-gate in CI; CI then also audits the dependencies (`npm audit`, see
+failure. CI runs the same script, on Node 22 and 24, so a green local
+`validate` predicts a green gate in CI on your Node version; CI then also
+audits the dependencies (`npm audit`, see
 [Continuous integration](#continuous-integration)). Run a single stage on its
 own to narrow down a failure.
 
@@ -576,19 +583,22 @@ green by accident:
 ## Continuous integration
 
 - **`validate.yml`** runs on every push to `main` or `dev` and every pull
-  request (a newer push to the same PR cancels the outdated run): installs
-  deps and `xmllint`, then runs `npm run validate` — the positive lint,
-  the negative lint (each fixture rejected by exactly its rule), the
-  round-trip, the XSD core check, the extension-XSD drift guard
-  (`xsd:gen:check`) and dual conformance (`xsd:ext`), the conventions check,
-  the version check (`versions`), the tool smoke tests (`test:tools`), the
-  lint rule tests (`test:lint`), the `extension/src/` syntax check
-  (`src:syntax`), the demo build (`demo:build`), and the package smoke test
-  (`package:smoke`). After the gate it runs
+  request (a newer push to the same PR cancels the outdated run). Its
+  `gate (Node 22)` and `gate (Node 24)` jobs each install deps and `xmllint`,
+  then run `npm run validate` — the positive lint, the negative lint (each
+  fixture rejected by exactly its rule), the round-trip, the XSD core check,
+  the extension-XSD drift guard (`xsd:gen:check`) and dual conformance
+  (`xsd:ext`), the conventions check, the version check (`versions`), the tool
+  smoke tests (`test:tools`), the lint rule tests (`test:lint`), the
+  `extension/src/` syntax check (`src:syntax`), the demo build (`demo:build`),
+  and the package smoke test (`package:smoke`). After the gate they run
   `npm audit --audit-level=high`, which fails on any high or critical advisory
   in the installed tree; it is kept out of `npm run validate` because its
   result depends on the advisory database, not on the change (see
-  [npm audit in CI](CONTRIBUTING.md#npm-audit-in-ci)).
+  [npm audit in CI](CONTRIBUTING.md#npm-audit-in-ci)). The `validate` job
+  passes only if both gate jobs passed; it is the status check to require
+  (this repository's ruleset on `main` does), not the per-version jobs (see
+  [Node.js versions](CONTRIBUTING.md#nodejs-versions)).
 - **`pr-title.yml`** runs on every pull request when it is opened, reopened
   or edited and on every push to it. Its `pr-title` job fails unless the PR
   title is a Conventional Commit with one of the types `feat`, `fix`, `perf`,
@@ -644,7 +654,8 @@ nothing), `build` in `pages.yml` (`pages: read`, so
 `actions/configure-pages` can read the site's URL), `deploy` in `pages.yml`
 (`pages: write`, `id-token: write`), `release-please` (`contents: write`,
 `pull-requests: write`) and `publish` (`id-token: write`, for trusted
-publishing and provenance).
+publishing and provenance). The `validate` job in `validate.yml` drops even
+`contents: read` (`permissions: {}`): it only reads its gate jobs' result.
 Every `actions/checkout` step sets `persist-credentials: false`, since no job
 pushes with git. Keep both rules when you add jobs or steps. Secrets stay
 where they are used: the `verify` call passes none to `validate.yml`, the

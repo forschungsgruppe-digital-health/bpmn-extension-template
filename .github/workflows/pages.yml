@@ -52,9 +52,10 @@ jobs:
           # later steps (e.g. dependency install scripts) could read it.
           persist-credentials: false
 
+      # The Node version in .nvmrc (CONTRIBUTING.md, Node.js versions).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version-file: .nvmrc
 
       - name: Install dependencies (workspaces incl. demo)
         run: npm install --no-audit --no-fund

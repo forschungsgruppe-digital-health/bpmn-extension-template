@@ -6,7 +6,8 @@ it. Point other agents at it too.
 
 ## Project
 A template for a custom BPMN 2.0 / bpmn.io extension with automated conformance
-checks. Node 22.12+, ES modules.
+checks. Node 22.12+ (`engines`); CI tests Node 22 and 24, and the dev container,
+the Pages build and the npm publish run on Node 24 (`.nvmrc`). ES modules.
 
 - `extension/` — the custom extension you author (moddle model descriptor, lint plugin, optional bpmn-js modules).
 - `examples/valid/` and `examples/invalid/` — abstract diagrams used as positive and negative validation fixtures.
@@ -15,6 +16,7 @@ checks. Node 22.12+, ES modules.
 - `.claude/skills/`, `.agents/skills/` — relative symlinks to `skills/<name>`, where Claude Code and Codex discover project skills.
 - `demo/` — private (non-published) bpmn-js modeler playground for trying the extension by hand; an npm workspace. Using it is NOT a pass/fail gate, but its production build (`npm run demo:build`) is part of `npm run validate`: it bundles `extension/src/` from source against bpmn-js (`npm run package:smoke` bundles the packed package's entry points).
 - `.devcontainer/` + `.github/workflows/pages.yml` — reproducible dev/Codespaces env and the GitHub Pages deploy for `demo/`.
+- `.nvmrc` — the Node.js major the dev container, `pages.yml` and the publish job use. Change it together with the dev container image and the `node:` matrix in `validate.yml`; `npm run test:tools` fails if they disagree (*Node.js versions* in `CONTRIBUTING.md`).
 - `.github/dependabot.yml` — weekly Dependabot update PRs against `dev` for the npm dependencies and the GitHub Actions.
 
 ## Skills
@@ -42,7 +44,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 - Keep `extension/src/index.js` (the package's main entry) free of imports of the optional properties-panel peers; that code goes behind `extension/src/properties-panel.js` (`./properties-panel`).
 - Keep the lint plugin (`extension/lint/bpmnlint-plugin-myext/`, published as its own package `bpmnlint-plugin-myext`) free of dependencies: rules may `require` only Node built-ins and the plugin's own files (`lib/`, `rules/`; list any new top-level folder in its `files`), so inline small helpers (as `annotation-requires-category` does with `is()`). Keep its `LICENSE` identical to the root `LICENSE`. `npm run package:smoke` checks both.
 - When bumping a peer (`bpmn-js`, `diagram-js`, the properties panels), change its root `devDependencies` range and, where the demo lists it, `demo/package.json` together (it does not list `diagram-js`, which it gets through `bpmn-js`), and update the peer table in `README.md` (*Versioning & publishing*), so root and demo resolve one copy.
-- In `.github/workflows/`, keep `permissions: contents: read` at workflow level, grant any extra scope on the one job that needs it, and set `persist-credentials: false` on every `actions/checkout` step (see *Continuous integration* in `README.md`). Only `validate.yml` may have a job named `validate`: the ruleset on `main` requires a check of that name, and a job of that name in any other workflow would satisfy it.
+- In `.github/workflows/`, keep `permissions: contents: read` at workflow level, grant any extra scope on the one job that needs it, and set `persist-credentials: false` on every `actions/checkout` step (see *Continuous integration* in `README.md`). Only `validate.yml` may have a job named `validate`: the ruleset on `main` requires a check of that name, and a job of that name in any other workflow would satisfy it. There it is the job that aggregates the `gate (Node …)` matrix: keep its `if: always()` (a skipped job counts as a passed check) and its failure unless every gate job passed.
 - Pin every action you add or change to the full commit SHA of a release, with that release in a comment (`uses: actions/checkout@<40-char sha> # v7.0.1`), and update every reference of the action together. Resolve the SHA with `gh api` as *Pinned actions* in `CONTRIBUTING.md` shows; never guess or shorten it. `npm run test:tools` fails on an unpinned `uses:`.
 
 ## Ask first
@@ -50,6 +52,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 - Changing the extension's `uri` or `prefix` (this breaks diagrams already in the wild). If approved, change `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` with it; `npm run test:lint` fails until both match.
 - Editing files under `examples/invalid/` (each must keep failing lint at exactly the rule its directory names).
 - Removing or renaming an entry of the `exports` map in `package.json` (consumers import those paths).
+- Raising `engines.node` in `package.json`: it is a breaking change, planned for when Node 22 reaches end-of-life (*Node.js versions* in `CONTRIBUTING.md`).
 
 ## Never do
 - Never report "XSD passed" as "extension valid" — the XSD does not cover `<extensionElements>`.
@@ -92,7 +95,7 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - Extension XSD (structure-only, part of the full check): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
 - Conventions (both packages): `npm run conventions`; publish guard against the template's placeholders: `npm run conventions -- --publish` (fails on the template by design)
 - Version check (read-only; every file that carries the release version agrees with `.release-please-manifest.json`): `npm run versions`
-- Tool smoke tests, plus the skill-link and action-pin guards: `npm run test:tools`
+- Tool smoke tests, plus the skill-link, action-pin and Node-version guards: `npm run test:tools`
 - Lint rule tests (bpmnlint RuleTester, one file per rule under `extension/lint/bpmnlint-plugin-myext/test/rules/`): `npm run test:lint`
 - Editor module (`extension/src/`): syntax `npm run src:syntax`, bundle via the demo `npm run demo:build`
 - Package smoke test (pack, install as a consumer, resolve `exports`, bundle the entry points, then lint the examples with the packed lint plugin; needs the npm registry or a warm cache): `npm run package:smoke`
