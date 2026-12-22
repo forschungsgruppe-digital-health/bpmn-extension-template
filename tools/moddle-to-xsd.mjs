@@ -130,18 +130,6 @@ const tagName = (name, tagAlias) => (tagAlias === 'lowerCase' ? lowerFirst(name)
 // written as an element of its own.
 const isExtendsOnly = (t) => (t.extends || []).length > 0 && (t.superClass || []).length === 0;
 
-/**
- * Serialized XML tags of the descriptor's top-level extension elements
- * (types whose superClass is "Element" — i.e. those that may appear directly
- * under bpmn:extensionElements). Used by the dual-validation canary.
- */
-export function extensionTags(descriptor) {
-  const tagAlias = (descriptor.xml || {}).tagAlias;
-  return (descriptor.types || [])
-    .filter((t) => (t.superClass || []).includes('Element'))
-    .map((t) => tagName(t.name, tagAlias));
-}
-
 const xmlEscapeAttr = (v) =>
   String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 

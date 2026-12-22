@@ -387,9 +387,9 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | Round-trip | `npm run roundtrip` | Every example goes through `bpmn-moddle` (`fromXML`, `toXML`, `fromXML` again) with your descriptor registered, without warnings and without loss: no extension value is changed while reading (a `Boolean` other than `true`/`false`, which moddle reads as `false`; an `Integer` or `Real` that becomes `NaN` or another number; a repeated single-valued child element, of which moddle keeps only the last), and the re-imported model equals the first one. |
 | XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. |
 | XSD drift guard | `npm run xsd:gen:check` | The committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from the descriptor, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
-| XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. |
+| XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. Also fails on any element or attribute in your namespace that the XSD does not declare (e.g. a misspelled `<myext:annotationn>`), which xmllint alone accepts. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), and the round-trip fails on lossy or changed extension data. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, and `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied. |
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
@@ -412,8 +412,14 @@ CI run. Run a single stage on its own to narrow down a failure.
 > and `npm run xsd:ext` validates the examples against `BPMN20.xsd` + that XSD
 > in one pass (via a driver schema; `BPMN20.xsd` is never patched). Both the
 > drift guard and `xsd:ext` are part of `npm run validate`. The XSD is
-> **generated from the descriptor** — the single source of truth — and a
-> built-in self-check fails loudly if the `lax` wildcard ever skips your schema.
+> **generated from the descriptor** — the single source of truth. `lax` skips
+> whatever the validator holds no declaration for, so `xsd:ext` also fails on
+> every element or attribute in your namespace that the XSD does not declare.
+> Built-in self-checks fail loudly, with xmllint's own message, if the schemas
+> do not compile, if the `lax` wildcard skips your schema, or if an undeclared
+> name gets through. If the XSD declares nothing a canary can break (e.g. only
+> `extends` attributes of type `String`), `xsd:ext` warns loudly that it cannot
+> prove xmllint applies your schema.
 > Its `Boolean` and `Real` types are narrower than the XSD built-ins: a
 > `Boolean` is `true` or `false` (`xsd:boolean` would also admit `1` and `0`,
 > which moddle reads as `false`), and a `Real` excludes `INF`/`-INF` (read as
