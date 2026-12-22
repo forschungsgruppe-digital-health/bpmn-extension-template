@@ -10,11 +10,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Least-privilege token scopes required by actions/deploy-pages.
+# Least privilege: every job gets a read-only token by default. Only the deploy
+# job, which runs no third-party code from the dependency tree, is granted the
+# scopes actions/deploy-pages needs (see the job below). The build job runs
+# npm install and vite build and never holds pages/id-token write.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Never run two Pages deploys at once; let an in-progress run finish.
 concurrency:
@@ -26,6 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # No step pushes with git, so do not leave the token on disk where
+          # later steps (e.g. dependency install scripts) could read it.
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -48,6 +53,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # Job-level permissions replace the workflow-level block for this job.
+    permissions:
+      pages: write      # create the Pages deployment
+      id-token: write   # OIDC token that proves where the deployment comes from
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

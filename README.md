@@ -348,8 +348,9 @@ reliable and independent of any particular agent or model.
 
 ## Continuous integration
 
-- **`validate.yml`** runs on every push to `main` and every pull request:
-  installs deps and `xmllint`, then runs `npm run validate` — the positive lint,
+- **`validate.yml`** runs on every push to `main` or `dev` and every pull
+  request (a newer push to the same PR cancels the outdated run): installs
+  deps and `xmllint`, then runs `npm run validate` — the positive lint,
   the negative lint (asserting failure), the round-trip, the XSD core check, the
   extension-XSD drift guard (`xsd:gen:check`) and dual conformance (`xsd:ext`),
   the conventions check, the tool smoke tests (`test:tools`), the lint rule
@@ -362,6 +363,15 @@ reliable and independent of any particular agent or model.
 - **`release-please.yml`** runs on every push to `main`: it maintains a release
   PR from your Conventional Commits and, once that PR is merged, tags the
   release and publishes to npm with provenance. Add an `NPM_TOKEN` secret first.
+
+Token scopes follow least privilege, so repos generated from this template stay
+locked down even when their default workflow permissions are read/write. Every
+workflow sets `permissions: contents: read` at the top, and only the jobs that
+need more declare it: `deploy` in `pages.yml` (`pages: write`,
+`id-token: write`), `release-please` (`contents: write`,
+`pull-requests: write`) and `publish` (`id-token: write`, for provenance).
+Every `actions/checkout` step sets `persist-credentials: false`, since no job
+pushes with git. Keep both rules when you add jobs or steps.
 
 ---
 

@@ -2,14 +2,31 @@ name: validate
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
+
+# Least privilege: the gate only reads the repository. Declared explicitly so
+# repos generated from this template stay read-only even when their owner's
+# default workflow permissions are read/write.
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older, now outdated run.
+# Pushes to main/dev get a group of their own (the run id), so they never
+# cancel or replace each other and every commit there keeps its own result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # No step pushes with git, so do not leave the token on disk where
+          # later steps (e.g. dependency install scripts) could read it.
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:

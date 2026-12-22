@@ -4,9 +4,10 @@ on:
   push:
     branches: [main]
 
+# Least privilege: read-only by default. Each job below declares the scopes it
+# needs, so a job added later does not silently inherit write access.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 # Run one release-please workflow at a time so two quick pushes to main cannot
 # race on the release PR, tag or npm publish. Never cancel a run in progress:
@@ -20,6 +21,10 @@ concurrency:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    # Job-level permissions replace the workflow-level block for this job.
+    permissions:
+      contents: write        # push the release branch, create the tag and GitHub release
+      pull-requests: write   # open and update the release PR
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
@@ -43,6 +48,10 @@ jobs:
       id-token: write   # required for npm provenance
     steps:
       - uses: actions/checkout@v7
+        with:
+          # No step pushes with git, so do not leave the token on disk where
+          # later steps (e.g. dependency install scripts) could read it.
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
