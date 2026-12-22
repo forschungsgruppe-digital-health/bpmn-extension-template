@@ -5,8 +5,9 @@ on:
     branches: [main, dev]
   pull_request:
   # release-please.yml calls this workflow as its `verify` job, so the commit
-  # that gets tagged and published passes the same gate as every PR. Called
-  # this way, it receives no secrets and its check is named `verify / validate`.
+  # that gets published passes the same gate as every PR. Called this way, it
+  # receives no repository secrets (only the caller's read-only GITHUB_TOKEN),
+  # and its check is named `verify / validate`.
   workflow_call:
 
 # Least privilege: the gate only reads the repository. Declared explicitly so

@@ -137,9 +137,18 @@ Release-As: 1.0.0
    `verify` and `release-please`, and runs only when a release was created
    (`release_created`).
 
-If `verify` fails, nothing is tagged or published. Re-run the workflow if the
-failure was flaky; otherwise fix the problem in a normal PR. Release Please
-creates the pending release on the next push to `main` that passes the gate.
+If `verify` fails, that run tags and publishes nothing. If the failure was
+transient, re-run the failed jobs of that run: the gate checks the same commit
+again, and Release Please tags and publishes it.
+
+Otherwise fix the problem in a normal PR, but know what happens to a release
+that is still pending. Release Please always tags a release PR's own merge
+commit. So if the merge commit of a release PR failed the gate, the next run
+that passes tags that failing merge commit and creates the GitHub Release
+there, while `publish` packs the newer commit that `verify` checked. The same
+happens when a newer push replaces the queued run of a release PR's merge
+commit. The npm package then does not match its tag, and the `publish` job
+reports this as a warning. Nothing that failed the gate reaches npm.
 
 > Publishing runs inside `release-please.yml`, not on a tag trigger: a tag
 > pushed by `GITHUB_TOKEN` does not start a second workflow, so a tag-triggered

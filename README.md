@@ -425,8 +425,10 @@ reliable and independent of any particular agent or model.
   commit must pass the full `npm run validate` gate first. Only then does
   Release Please maintain a release PR from your Conventional Commits and, once
   that PR is merged, tag the release; the `publish` job needs `verify` as well
-  and publishes to npm with provenance. A commit that fails the gate is neither
-  tagged nor published. Add an `NPM_TOKEN` secret first.
+  and publishes the commit the gate checked to npm with provenance. A run whose
+  gate fails tags and publishes nothing; for what then happens to a pending
+  release, see [How a release happens](CONTRIBUTING.md#how-a-release-happens).
+  Add an `NPM_TOKEN` secret first.
 - **Release PRs and CI:** with the default `GITHUB_TOKEN`, Release Please's PR
   starts no workflow, so it never gets the `validate` check. Where `main`
   requires that check (as this repository's ruleset does), an admin merges the

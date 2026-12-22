@@ -47,8 +47,11 @@ the XSD, applied automatically by Release Please — and we leave the namespace
   a silent inconsistency.
 - The release path is gated: `release-please.yml` runs the full gate
   (`validate.yml`, drift guard included) on the commit pushed to `main` before
-  Release Please may tag it and before `npm publish`, so a failing check stops
-  the release instead of reporting after it.
+  Release Please may tag a release and before `npm publish`, and `publish`
+  packs exactly the commit the gate checked, so a failing check stops that
+  release run instead of reporting after it. A release PR whose merge commit
+  failed stays pending and is tagged at that merge commit by the next passing
+  run (see `CONTRIBUTING.md`).
 - The namespace stays stable across ordinary releases — diagrams keep parsing.
 - Cost: the descriptor carries a `version` field that moddle ignores, and the XSD
   carries a version comment. Both verified harmless (round-trip is clean).
