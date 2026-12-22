@@ -29,8 +29,10 @@ files through the package's entry points (`bpmn-js-my-extension/properties-panel
 `npm run package:smoke` checks.
 
 The two slots are the whole mental model: **`moddleExtensions` is the data layer**
-(parse/serialise — required, or your `myext:` data is dropped on save) and
-**`additionalModules` is the UI layer** (the editing controls — optional). See
+(parse/serialise — required: without it your `myext:` data is still kept and
+saved, but only as untyped generic elements, so the panel cannot bind them and
+the lint rules do not match them) and **`additionalModules` is the UI layer**
+(the editing controls — optional). See
 [`../docs/concepts.md`](../docs/concepts.md).
 
 > The sample panel edits `category` and `reviewed` only. The descriptor's `note`

@@ -232,11 +232,24 @@ flowchart LR
 ```
 
 - **bpmn-moddle** turns XML into objects and back. With your descriptor
-  registered, your `myext:` data survives the trip; without it, the data would
-  be dropped on save. The **round-trip tool** asserts exactly this, and that no
-  value changes on the way: moddle converts attribute text to the descriptor's
-  types without a warning (a `Boolean` is `true` only for exactly `"true"`, so
-  `"1"` becomes `false`), and the tool fails on every such lossy conversion.
+  registered, your `myext:` data becomes typed objects (`myext:Annotation`).
+  Without it, or when a diagram binds the data to a namespace URI the
+  descriptor does not declare (e.g. another format version such as `…/2.0`),
+  the data is **not** dropped: bpmn-moddle keeps it as untyped *generic*
+  elements and writes it back on save. Nothing typed sees it, though: the
+  properties panel cannot bind it, and lint rules that match your types skip
+  it, so the diagram would lint clean although nothing checked its data. The
+  plugin's `myext/no-unrecognized-extension-elements` rule closes that gap by
+  reporting every generic element in your namespace. (One variant does not
+  even save: a diagram that binds the `myext` prefix itself to another URI
+  while the descriptor is registered imports without a warning, but
+  bpmn-moddle 10.4's `toXML` then throws
+  `no namespace uri given for prefix <ns0>`.) The **round-trip tool** registers
+  the descriptor and asserts that the data survives the trip without a warning
+  and that no value changes on the way: moddle converts attribute text to the
+  descriptor's types without a warning (a `Boolean` is `true` only for exactly
+  `"true"`, so `"1"` becomes `false`), and the tool fails on every such lossy
+  conversion.
 - **bpmn-js** (optional) lets a human render and edit those objects. Your
   `extension/src/` modules decide how your data is shown and changed.
 - **bpmnlint** runs your rules over the parsed objects to enforce semantics.
@@ -253,8 +266,12 @@ two separate slots, and the distinction *is* the mental model:
 
 - **`moddleExtensions: { myext: <descriptor> }`** — the **data layer**. Registers
   your moddle descriptor so bpmn-moddle can read and write your `myext:` data.
-  **Required**: without it, your custom data is silently dropped the next time
-  the diagram is saved.
+  **Required**: without it, your custom data still loads and is written back
+  on save, but only as untyped generic elements. The properties-panel group
+  cannot bind them, so the data cannot be edited, and your lint rules do not
+  match them. bpmnlint needs the same registration (`moddleExtensions` in
+  `.bpmnlintrc`); without it, `myext/no-unrecognized-extension-elements`
+  reports the untyped data, so the lint fails instead of passing silently.
 - **`additionalModules: [ MyExtPropertiesPanelModule ]`** — the **UI layer**.
   Injects your optional `extension/src/` bpmn-js modules. **Optional**: they
   only change the editing experience; the data is valid and round-trips with
@@ -295,6 +312,7 @@ editor and back. See [`demo/README.md`](../demo/README.md).
 | **descriptor `version`** | The package release version, kept in sync by Release Please. moddle ignores it, and it is not the data-format version in the namespace URI. |
 | **bpmnlint** | The BPMN linter; runs `recommended` plus your plugin's rules over the parsed model. |
 | **lint plugin** | A package (`bpmnlint-plugin-*`) of custom rules enforcing semantics the descriptor and XSD cannot express. |
+| **generic element** | What bpmn-moddle makes of an element it has no descriptor type for, e.g. `myext:` data when the descriptor is not registered or the namespace URI differs: kept and written back, but untyped (`$descriptor.isGeneric`), so type checks such as `is(element, 'myext:Annotation')` miss it. `myext/no-unrecognized-extension-elements` reports it. |
 | **`extensionElements`** | The standard BPMN container under any element that holds foreign-namespace custom data. |
 | **namespace / prefix / URI** | Your data lives in its own XML namespace, identified by a stable URI you own and referenced via a short prefix (here `myext`). |
 | **`processContents="lax"`** | The XSD setting on `extensionElements` that makes a validator skip (rather than reject) content it has no schema for — why the XSD never checks your data. |

@@ -37,7 +37,7 @@ stops at the first failure. Individual checks:
 | Command | Purpose |
 |---------|---------|
 | `npm run lint:valid` | `examples/valid/` must pass lint |
-| `npm run lint:invalid:expect-fail` | `examples/invalid/` must fail lint, with at least one error from the plugin's rules; a crash, parse error or import warning counts as a failure (negative test) |
+| `npm run lint:invalid:expect-fail` | every fixture in `examples/invalid/`, linted on its own, must fail lint with at least one error from the plugin's rules; a crash, parse error or import warning counts as a failure (negative test) |
 | `npm run lint:invalid` | raw lint run over `examples/invalid/`; exits non-zero (for debugging the negative test) |
 | `npm run roundtrip` | extension data round-trips through `bpmn-moddle` unchanged: no warning, no value moddle converts lossily on read, no difference after `toXML` and a second `fromXML` |
 | `npm run xsd` | BPMN core validates against `BPMN20.xsd` |
@@ -61,7 +61,9 @@ invalid case and the exact report (`id`, `message`, `path`). Copy
 `bpmnlint/lib/testers/rule-tester` under `node --test` and fails any case whose
 diagram imports with warnings or whose `<myext:annotation>` elements do not
 come out as typed `myext:Annotation`, so a case cannot pass because the
-descriptor was not applied. Test files are not published
+descriptor was not applied. A rule about data the descriptor does *not* type
+needs cases parsed without it as well; `no-unrecognized-extension-elements.test.mjs`
+shows how. Test files are not published
 (`"!extension/**/test"` in `files`).
 
 When you bump a peer (`bpmn-js`, `diagram-js`, `@bpmn-io/properties-panel`,
