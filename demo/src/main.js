@@ -47,7 +47,9 @@ const statusEl = document.querySelector('#status');
 // earlier export error), so import warnings stay visible until the next import.
 let importStatus = { kind: statusEl.dataset.kind, text: statusEl.textContent };
 
-// bpmn-js types warnings as strings, but passes moddle's Error objects.
+// bpmn-js types warnings as strings, but passes plain objects with a `message`
+// (moddle's `{ message, error }`, the importer's `{ message, context }`);
+// import and export errors are Error objects.
 const messageOf = (problem) => (problem && problem.message) || String(problem);
 // moddle messages put line/column details on further lines: the toolbar shows
 // the first line, the tooltip the full text.
