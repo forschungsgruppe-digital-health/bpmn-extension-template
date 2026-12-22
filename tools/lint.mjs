@@ -15,7 +15,7 @@
 // to pass.
 //
 // Usage: node tools/lint.mjs <dir>
-// Requires a prior `npm install`.
+// Requires a prior `npm ci`.
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { DiagramsError, findDiagrams } from './lib/diagrams.mjs';
@@ -44,7 +44,7 @@ let bin;
 try {
   bin = createRequire(import.meta.url).resolve('bpmnlint/bin/bpmnlint.js');
 } catch {
-  console.error("FAIL lint: bpmnlint is not installed. Run 'npm install' first.");
+  console.error("FAIL lint: bpmnlint is not installed. Run 'npm ci' first.");
   process.exit(1);
 }
 

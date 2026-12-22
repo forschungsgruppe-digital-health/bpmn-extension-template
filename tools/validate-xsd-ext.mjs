@@ -46,7 +46,7 @@
 // extension XSD is generated on the fly from the moddle descriptor, so it can
 // never drift from the source of truth here.
 //
-// Requires: xmllint (libxml2-utils) and a prior `npm install`.
+// Requires: xmllint (libxml2-utils) and a prior `npm ci`.
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -476,7 +476,7 @@ const isMain = (() => {
 
 if (isMain) {
   if (!existsSync(DEFAULT_BPMN_XSD)) {
-    console.error(`BPMN20.xsd not found at ${DEFAULT_BPMN_XSD}. Run 'npm install' first.`);
+    console.error(`BPMN20.xsd not found at ${DEFAULT_BPMN_XSD}. Run 'npm ci' first.`);
     process.exit(1);
   }
   if (spawnSync('xmllint', ['--version'], { stdio: 'ignore' }).error) {

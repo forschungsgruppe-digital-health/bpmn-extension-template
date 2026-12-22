@@ -48,7 +48,7 @@
 // Finally, the run fails unless every descriptor of this repository is
 // exercised: at least one positive fixture must hold data of its types.
 //
-// Requires a prior `npm install`.
+// Requires a prior `npm ci`.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BpmnModdle } from 'bpmn-moddle';

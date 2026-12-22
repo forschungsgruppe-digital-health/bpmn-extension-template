@@ -506,14 +506,18 @@ release version, list it under `extra-files`, in the list above and in
 Two checks in the gate make sure the files agree
 ([ADR-0001](docs/adr/0001-versioning-and-release-please.md)).
 `npm run versions` compares every place in the list above with
-`.release-please-manifest.json` and fails on any difference. The drift guard `npm run xsd:gen:check` only ties the XSD to the
-descriptor, so it does not see a missed descriptor or lint-plugin updater.
+`.release-please-manifest.json` and fails on any difference. The drift guard
+`npm run xsd:gen:check` only ties the XSD to the descriptor, so it does not
+see a missed descriptor or lint-plugin updater.
 Release Please only logs an `extra-files` path it cannot find, so a stale entry
 is caught by `npm run versions`, at the latest on the release PR's merge
 commit, where `verify` then fails and nothing is tagged or published. In that
 case, fix the `extra-files` entry and, in the same PR, set the file it missed
 to the manifest's version: for the XSD, run `npm run xsd:gen` once the
-descriptor is right. This is the only time a maintainer changes one of these
+descriptor is right; for `package-lock.json`, run `npm install` on the
+`.nvmrc` Node once the `package.json` files are right, which copies their
+versions into the lockfile (never edit it by hand, see [Lockfile](#lockfile)).
+This is the only time a maintainer changes one of these
 versions by hand, and only to the version Release Please already chose. The
 pending release is then tagged at the release PR's merge commit, where the
 files still differ, and `publish` packs the fixed commit (see above).
