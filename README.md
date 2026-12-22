@@ -298,7 +298,12 @@ after `npm install`, the cache holds every package it installs.
 9. **Turn on the security settings** and adapt `SECURITY.md`, see
    [Repository security settings](#repository-security-settings). Best do it
    right after step 1, so push protection is on before you push anything.
-10. *(Optional)* **Publish to npm.** Publishing is off until you set the
+10. *(Optional)* **Publish the demo** on GitHub Pages: set **Settings → Pages →
+    Source: GitHub Actions**, then run **Actions → deploy-demo → Run workflow**
+    once. Until Pages is on, `pages.yml` skips the deploy on every push to
+    `main` instead of failing (see
+    [Continuous integration](#continuous-integration)).
+11. *(Optional)* **Publish to npm.** Publishing is off until you set the
     repository variable `NPM_PUBLISH` to `true`; until then releases exist on
     GitHub only, so a fresh copy never publishes the placeholder names. The
     repository must be public (npm provenance accepts no other). The first
@@ -376,7 +381,7 @@ Three surfaces, one `demo/` build:
 |---------|-----|----------|
 | **Local** | `npm run demo` | day-to-day authoring |
 | **Dev container / Codespaces** | open in a container — `.devcontainer/` installs deps and auto-starts the modeler on a forwarded port | zero-setup contribution / live walkthrough |
-| **GitHub Pages** | `.github/workflows/pages.yml` builds `demo/` and publishes a static site; enable **Settings → Pages → Source: GitHub Actions** | a permanent public "try it" link |
+| **GitHub Pages** | `.github/workflows/pages.yml` builds `demo/` and publishes a static site; enable **Settings → Pages → Source: GitHub Actions** (until then, pushes skip the deploy; see [Continuous integration](#continuous-integration)) | a permanent public "try it" link |
 
 The playground is a **private, non-published** workspace (excluded from the npm
 package). Trying it by hand is **not** a pass/fail gate — the deterministic
@@ -462,7 +467,17 @@ reliable and independent of any particular agent or model.
 - **`pages.yml`** builds the `demo/` playground (`vite build`) and deploys it to
   GitHub Pages on every push to `main`. Enable it once under
   **Settings → Pages → Source: GitHub Actions**; it is independent of the
-  validation and release workflows.
+  validation and release workflows. Until Pages is enabled, a push skips
+  both jobs instead of failing, so a repository generated from this template
+  does not start with a failed run (the guard is the `has_pages` flag of the
+  pushed repository). After enabling Pages, deploy once by hand (**Actions →
+  deploy-demo → Run workflow**) or push to `main`. Re-running a skipped run
+  does not help: a re-run reuses the original event, which still says Pages
+  was off. A manual run is never skipped, so where Pages is still off it
+  fails with a message saying so. The build takes the site's base path from
+  `actions/configure-pages` (`/<repo>/` for a project site, `/` for a
+  `<owner>.github.io` repository or a custom domain) and passes it to Vite as
+  `BASE_PATH`.
 - **`release-please.yml`** runs on every push to `main`. Its `verify` job calls
   `validate.yml` as a reusable workflow (`workflow_call`), so the pushed
   commit must pass the full `npm run validate` gate first. Only then does
@@ -488,8 +503,9 @@ reliable and independent of any particular agent or model.
 Token scopes follow least privilege, so repos generated from this template stay
 locked down even when their default workflow permissions are read/write. Every
 workflow sets `permissions: contents: read` at the top, and only the jobs that
-need more declare it: `deploy` in `pages.yml` (`pages: write`,
-`id-token: write`), `release-please` (`contents: write`,
+need more declare it: `build` in `pages.yml` (`pages: read`, so
+`actions/configure-pages` can read the site's URL), `deploy` in `pages.yml`
+(`pages: write`, `id-token: write`), `release-please` (`contents: write`,
 `pull-requests: write`) and `publish` (`id-token: write`, for trusted
 publishing and provenance).
 Every `actions/checkout` step sets `persist-credentials: false`, since no job
