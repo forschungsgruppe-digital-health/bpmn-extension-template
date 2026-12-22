@@ -54,7 +54,9 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 ## Commits & releases
 Use [Conventional Commits](https://www.conventionalcommits.org/): `fix:` → patch,
 `feat:` → minor, `feat!:`/`BREAKING CHANGE:` → major. Release Please turns these
-into a release PR and publishes on merge. See `CONTRIBUTING.md`.
+into a release PR and publishes on merge, but only after the full gate
+(`validate.yml`, called as the `verify` job) passes on that commit. See
+`CONTRIBUTING.md`.
 
 ## Commands
 Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so `npm install` refuses older Node), `xmllint` on `PATH` for `xsd` and `xsd:ext`, and `bash` for `xsd` (`tools/validate-xsd.sh`). The dev container provides all three.

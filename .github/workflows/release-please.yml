@@ -19,7 +19,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The full conformance gate on the commit that was pushed to main: it calls
+  # validate.yml, the same `npm run validate` (xmllint included) every PR must
+  # pass. validate.yml also runs on its own for this push, but a job cannot
+  # wait for another workflow, so the gate runs here as well. Release Please
+  # may tag a release only after it passes, and publish needs it too, so a run
+  # whose gate fails tags and publishes nothing, and npm only ever gets a
+  # commit the gate checked. The call passes no secrets: the gate never sees
+  # the release or npm token.
+  verify:
+    uses: ./.github/workflows/validate.yml
+
   release-please:
+    needs: verify
     runs-on: ubuntu-latest
     # Job-level permissions replace the workflow-level block for this job.
     permissions:
@@ -28,11 +40,19 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}   # the commit the tag points at
     steps:
       - uses: googleapis/release-please-action@v5
         id: release
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          # Optional RELEASE_PLEASE_TOKEN secret (a fine-grained PAT): a release
+          # PR opened with it starts validate.yml, so it gets the required
+          # `validate` check. Without it, GITHUB_TOKEN is used and the release
+          # PR gets no CI (events made with GITHUB_TOKEN start no workflow).
+          # The job permissions above apply to GITHUB_TOKEN only, so scope the
+          # PAT itself. For a GitHub App instead, mint its token in a step
+          # before this one and pass that here (see CONTRIBUTING.md).
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
@@ -40,7 +60,7 @@ jobs:
   # A tag pushed by GITHUB_TOKEN does not trigger a separate workflow, so a
   # tag-triggered publish would never fire.
   publish:
-    needs: release-please
+    needs: [verify, release-please]
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     permissions:
@@ -52,6 +72,21 @@ jobs:
           # No step pushes with git, so do not leave the token on disk where
           # later steps (e.g. dependency install scripts) could read it.
           persist-credentials: false
+
+      # This job publishes the commit `verify` checked (github.sha). Release
+      # Please always tags a release PR's own merge commit, so the two differ
+      # when the tag is created by a run for a later push: the merge commit's
+      # own run failed the gate, or a newer push replaced its queued run. The
+      # npm package then does not match the tag; make that visible.
+      - name: Warn if the tag points at another commit
+        if: ${{ needs.release-please.outputs.sha != github.sha }}
+        env:
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+          TAG_SHA: ${{ needs.release-please.outputs.sha }}
+        run: >-
+          echo "::warning title=Tag and package differ::$TAG_NAME points at
+          $TAG_SHA, but this job publishes $GITHUB_SHA, the commit the verify
+          job checked. See CONTRIBUTING.md, How a release happens."
 
       - uses: actions/setup-node@v7
         with:

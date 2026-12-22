@@ -33,6 +33,10 @@ Run `npm run conventions`, then confirm:
 - Publishing runs inside `.github/workflows/release-please.yml` when the Release
   Please PR is merged — **not** on a tag push (a tag pushed by `GITHUB_TOKEN`
   starts no second workflow). An `NPM_TOKEN` repository secret must be set.
+- Both the tag and the publish wait for the `verify` job, which runs the full
+  `npm run validate` gate (via `validate.yml`) on the commit pushed to `main`;
+  `publish` packs exactly that commit. Keep `publish` listing `verify` in its
+  `needs:`.
 
 Report violations with the exact field to change.
 Do not bump versions or publish unless asked.

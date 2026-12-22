@@ -212,9 +212,9 @@ Key descriptor conventions:
 ├── .agents/skills/             # symlinks to skills/* — loaded by Codex
 ├── .devcontainer/             # reproducible dev env / Codespaces (modeler preinstalled)
 └── .github/workflows/
-    ├── validate.yml            # runs `npm run validate` on push / PR
+    ├── validate.yml            # runs `npm run validate` on push / PR (and for releases)
     ├── pages.yml               # builds demo/ → GitHub Pages
-    └── release-please.yml      # SemVer release PR + npm publish on merge
+    └── release-please.yml      # full gate → SemVer release PR + npm publish on merge
 ```
 
 ---
@@ -420,9 +420,21 @@ reliable and independent of any particular agent or model.
   GitHub Pages on every push to `main`. Enable it once under
   **Settings → Pages → Source: GitHub Actions**; it is independent of the
   validation and release workflows.
-- **`release-please.yml`** runs on every push to `main`: it maintains a release
-  PR from your Conventional Commits and, once that PR is merged, tags the
-  release and publishes to npm with provenance. Add an `NPM_TOKEN` secret first.
+- **`release-please.yml`** runs on every push to `main`. Its `verify` job calls
+  `validate.yml` as a reusable workflow (`workflow_call`), so the pushed
+  commit must pass the full `npm run validate` gate first. Only then does
+  Release Please maintain a release PR from your Conventional Commits and, once
+  that PR is merged, tag the release; the `publish` job needs `verify` as well
+  and publishes the commit the gate checked to npm with provenance. A run whose
+  gate fails tags and publishes nothing; for what then happens to a pending
+  release, see [How a release happens](CONTRIBUTING.md#how-a-release-happens).
+  Add an `NPM_TOKEN` secret first.
+- **Release PRs and CI:** with the default `GITHUB_TOKEN`, Release Please's PR
+  starts no workflow, so it never gets the `validate` check. Where `main`
+  requires that check (as this repository's ruleset does), an admin merges the
+  release PR through the ruleset's bypass. To get CI on release PRs, add a
+  fine-grained PAT as the `RELEASE_PLEASE_TOKEN` secret, or use a GitHub App
+  token. See [CI on release PRs](CONTRIBUTING.md#ci-on-release-prs-optional-release_please_token).
 
 Token scopes follow least privilege, so repos generated from this template stay
 locked down even when their default workflow permissions are read/write. Every
@@ -431,7 +443,9 @@ need more declare it: `deploy` in `pages.yml` (`pages: write`,
 `id-token: write`), `release-please` (`contents: write`,
 `pull-requests: write`) and `publish` (`id-token: write`, for provenance).
 Every `actions/checkout` step sets `persist-credentials: false`, since no job
-pushes with git. Keep both rules when you add jobs or steps.
+pushes with git. Keep both rules when you add jobs or steps. Secrets stay
+where they are used: the `verify` call passes none to `validate.yml`, and the
+optional `RELEASE_PLEASE_TOKEN` reaches only the `release-please` job.
 
 ---
 
@@ -450,8 +464,9 @@ bump versions by hand — your **commit types** drive the next version:
 
 The flow: merge Conventional Commits → Release Please opens a release PR
 (bumping `package.json` + manifest, writing `CHANGELOG.md`) → merge it → the
-release is tagged and published. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for
-the commit convention and the rationale behind in-workflow publishing.
+full gate passes on the merge commit → the release is tagged and published.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the commit convention and the
+rationale behind in-workflow publishing.
 
 One release bumps **all** of the extension's artifacts to the same version — via
 `extra-files` in `release-please-config.json` it updates the lint-plugin

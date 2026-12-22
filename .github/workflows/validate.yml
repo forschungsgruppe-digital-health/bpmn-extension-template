@@ -4,6 +4,11 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+  # release-please.yml calls this workflow as its `verify` job, so the commit
+  # that gets published passes the same gate as every PR. Called this way, it
+  # receives no repository secrets (only the caller's read-only GITHUB_TOKEN),
+  # and its check is named `verify / validate`.
+  workflow_call:
 
 # Least privilege: the gate only reads the repository. Declared explicitly so
 # repos generated from this template stay read-only even when their owner's
@@ -14,6 +19,9 @@ permissions:
 # A newer push to the same pull request cancels the older, now outdated run.
 # Pushes to main/dev get a group of their own (the run id), so they never
 # cancel or replace each other and every commit there keeps its own result.
+# When release-please.yml calls this workflow, the github context is the
+# caller's (a push), so the call gets a run-id group too: it never waits on or
+# cancels another run, and it never shares the caller's `release-please` group.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
