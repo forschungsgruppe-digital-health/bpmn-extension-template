@@ -58,8 +58,12 @@
     "bpmn-js-properties-panel": ">=5"
   },
   "peerDependenciesMeta": {
-    "@bpmn-io/properties-panel": { "optional": true },
-    "bpmn-js-properties-panel": { "optional": true }
+    "@bpmn-io/properties-panel": {
+      "optional": true
+    },
+    "bpmn-js-properties-panel": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@bpmn-io/properties-panel": "^3.24.1",

@@ -55,7 +55,7 @@ Individual checks:
 | `npm run xsd:ext` | examples validate against BPMN core + each extension XSD, use no extension element or attribute the XSD does not declare, and bind no extension prefix to another URI |
 | `npm run conventions` | both published packages (root `package.json` and the lint plugin) follow the bpmn.io naming and packaging rules: names, `license` and LICENSE file, the `repository.url` npm provenance needs, the bpmn.io UI stack as peers only, an entry point (`exports` with a `.` entry, or `main`) whose targets are in the tarball (`npm pack --dry-run`), and a declaration for every package a shipped script imports. `npm run conventions -- --publish` (run by the `publish` job) also fails on the template's placeholders |
 | `npm run versions` | every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root `package.json`, the root and root-package versions in `package-lock.json`, and every `extra-files` entry of `release-please-config.json` (the lint-plugin `package.json`, the lint-plugin workspace entry in `package-lock.json`, the descriptor's `version`, the XSD line marked `x-release-please-version`). Also fails on an `extra-files` path that does not exist, on a registered descriptor, its XSD or the published lint plugin (`package.json` and lockfile entry) that `extra-files` does not list, and on an entry it cannot read the way Release Please does (no `type`, a glob, another updater, a path Release Please rejects). Read-only (see *How a release happens*) |
-| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus four repository guards: the skill links, that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)), that the Node.js versions agree (see [Node.js versions](#nodejs-versions)), and that `PLUGIN_DIR` in the `publish` job of `release-please.yml` is the lint plugin's workspace |
+| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus five repository guards: the skill links, that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)), that the Node.js versions agree (see [Node.js versions](#nodejs-versions)), that `PLUGIN_DIR` in the `publish` job of `release-please.yml` is the lint plugin's workspace, and that the JSON files Release Please rewrites are already in the layout it writes them in (see [How a release happens](#how-a-release-happens)) |
 | `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
 | `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
 | `npm run demo:build` | the demo bundles `extension/src/` against the real bpmn-js / properties-panel stack, so broken imports and removed exports fail |
@@ -182,15 +182,14 @@ releases):
   messages meaningful: they become the body of the squash commit. Their
   types do not count, but write a `BREAKING CHANGE:` paragraph in one only
   if the PR really is breaking (see above).
-- A PR into `main` lands as one commit too, whatever it contains. Release
-  Please takes the type from that commit's title only; the commits squashed
-  into its body (GitHub lists them as bullet points) do not count as
-  commits of their own, though a `BREAKING CHANGE:` footer in any of them
-  still makes the commit breaking. So a PR that brings several changes into
-  `main` needs the title of its largest one: `feat!:` if any of them is
-  breaking, else `feat:` if any adds a feature, else `fix:` or `perf:` if
-  any fixes something in the packages. The changelog gets one line for that
-  PR.
+- A PR from `dev` into `main` lands as one commit too, whatever it
+  contains. On its own, Release Please would take the type from that
+  commit's title only: the commits squashed into its body (GitHub lists them
+  as bullet points) would not count as commits of their own, though a
+  `BREAKING CHANGE:` footer in any of them would still make the release
+  breaking. So such a PR needs the title of its largest change and a commit
+  override in its description that lists every change; see
+  [Bringing `dev` into `main`](#bringing-dev-into-main).
 - Bots need Conventional titles as well. `.github/dependabot.yml` sets a
   `commit-message` prefix with `include: scope`, so Dependabot's version
   updates are titled `build(deps): …`, `build(deps-dev): …` or
@@ -202,6 +201,127 @@ releases):
   a PR could change it to skip its own check. Before merging, make sure
   `pr-title` ran on the PR and passed; never merge a PR whose `pr-title`
   check failed.
+
+### Bringing `dev` into `main`
+
+Fix and feature PRs land on `dev`; `main` gets them through one PR from
+`dev` into `main`, squash-merged like every PR. Release Please reads only
+`main`, so on its own it would see that PR as a single commit:
+
+- Its **title** would be the only line the changes get in the changelog.
+- Its **body** would be GitHub's default squash message: the messages of
+  every commit the PR lists. Squash merges never make the commits of `dev`
+  part of the history of `main`, so a PR from `dev` lists every commit `dev`
+  has ever had, including those that earlier `dev` → `main` PRs already
+  released. A `BREAKING CHANGE:` paragraph counts anywhere in the message,
+  so an old one would make the next release breaking again.
+
+A **commit override** in the PR description avoids both: when the
+description of a merged PR holds one, Release Please reads it instead of the
+squash commit's message, and it reads the description again on every run.
+Bring `dev` into `main` like this:
+
+1. **Merge `main` into `dev` first if `main` has anything `dev` lacks**, such
+   as the merge commit of a release PR or a fix merged straight into `main`.
+   Use a normal merge, so `dev` gets those changes:
+
+   ```sh
+   git fetch origin
+   git switch dev && git pull --ff-only
+   git merge origin/main
+   ```
+
+   Where a file that Release Please owns conflicts (see
+   [How a release happens](#how-a-release-happens)), keep the version from
+   `main`. Run `npm run validate`, then push the merge to `dev` directly: a
+   PR would be squash-merged, and its squash commit would not record `main`
+   as a parent. Once `git merge-tree --write-tree origin/main dev` exits with
+   0, the PR into `main` will have no conflicts.
+2. **Open the PR** from `dev` into `main`, titled after its largest change:
+   `feat!:` if any change is breaking, else `feat:` if any adds a feature,
+   else `fix:` or `perf:` if any fixes something in the packages, else a
+   no-release type such as `chore:`.
+3. **List its changes.** They are the commits on `dev` after the head commit
+   of the previous `dev` → `main` PR (before the first such PR, after the
+   commit `dev` was created from), without merge commits:
+
+   ```sh
+   prev=$(gh pr list --base main --head dev --state merged --limit 1 --json headRefOid --jq '.[0].headRefOid')
+   git log --first-parent --no-merges --reverse --format='%h %s' "$prev"..origin/dev
+   ```
+
+   Check that `prev` is the head of the previous `dev` → `main` PR. Leave
+   out a commit whose change is already on `main`, such as a fix that was
+   also merged into `main` on its own.
+4. **Write the commit override** at the end of the description: the first
+   change right after the opening line, every other change in a nested
+   block of its own. A change is the commit's subject. For a breaking one
+   (a `!` in its subject, or a real `BREAKING CHANGE:` paragraph in its
+   message: `git log -1 --format=%B <commit>`), keep or add the `!` and add
+   a blank line and that paragraph:
+
+   ```
+   BEGIN_COMMIT_OVERRIDE
+   feat!: add package entry points and a separate properties-panel export (#66)
+
+   BREAKING CHANGE: deep imports such as
+   bpmn-js-my-extension/extension/src/index.js now fail with
+   ERR_PACKAGE_PATH_NOT_EXPORTED; import the exported paths instead.
+
+   BEGIN_NESTED_COMMIT
+   fix(lint): reject blank categories and give each annotation its own report (#63)
+   END_NESTED_COMMIT
+   BEGIN_NESTED_COMMIT
+   docs: add SECURITY.md and document per-repo security settings (#67)
+   END_NESTED_COMMIT
+   END_COMMIT_OVERRIDE
+   ```
+
+   List the no-release changes as well; the changelog leaves them out. Two
+   rules keep Release Please from misreading the block:
+   - Put every change after the first in a nested block. Outside nested
+     blocks, Release Please starts a new commit only at a blank line
+     followed by a header without `!`, so a `fix!:` written there would
+     become part of the change before it.
+   - Write the four marker words nowhere else in the description, not even
+     in backticks: Release Please takes the override from the first opening
+     marker it finds.
+
+   Before you merge, count them: the description
+   (`gh pr view <number> --json body --jq .body`) holds the opening and the
+   closing override marker once each, and one nested block fewer than the
+   changes you listed.
+5. **Merge the PR**: squash, and keep the commit title GitHub fills in (see
+   [Squash merges](#squash-merges-the-pr-title-is-the-commit)). Leave
+   *Delete branch* alone; `dev` stays.
+6. **Merge `main` back into `dev` right away.** The squash commit has
+   exactly the files of `dev`, so record it on `dev` without changing a
+   file:
+
+   ```sh
+   git fetch origin
+   git switch dev && git pull --ff-only
+   if git diff --quiet origin/main dev; then
+     git merge -s ours --no-ff origin/main -m "chore: merge main into dev" && git push origin dev
+   else
+     echo "dev and main differ: merge main into dev normally (step 1)"
+   fi
+   ```
+
+   `-s ours` keeps the files of `dev` and drops whatever `main` changed, so
+   use it only here, when `git diff` has shown that both have the same
+   files. Without this merge, the next PR into `main` is compared against
+   the old merge base, and every later change on `dev` to a line that the
+   squash commit changed as well conflicts.
+7. **Check the release PR.** Release Please updates it with a changelog
+   built from the override. If a change is missing or in the wrong section,
+   correct the override in the merged PR's description and re-run the
+   `release-please` workflow run of the merge commit
+   (`gh run rerun <run id>`); it reads the description again.
+
+After you merge a release PR, merge `main` into `dev` as in step 1, with a
+normal merge: the release commit changes the versions and `CHANGELOG.md`,
+and `dev` needs those changes. Never use `-s ours` for it.
 
 ## Dependency updates and pinned actions
 
@@ -453,7 +573,10 @@ says so.
 
 1. Conventional Commits reach `main` through merged PRs, each as one squash
    commit titled with its PR title (see
-   [Squash merges](#squash-merges-the-pr-title-is-the-commit)).
+   [Squash merges](#squash-merges-the-pr-title-is-the-commit)). The changes
+   merged into `dev` come through one PR from `dev` whose description lists
+   them in a commit override (see
+   [Bringing `dev` into `main`](#bringing-dev-into-main)).
 2. On every push to `main`, `release-please.yml` first runs its `verify` job:
    it calls `validate.yml`, so the pushed commit must pass the full
    `npm run validate` gate (check `verify / validate`). Release Please runs
@@ -470,9 +593,16 @@ says so.
      `version` in the moddle descriptor `extension/model/myExtension.json`,
      and the line marked `x-release-please-version` in
      `extension/model/myExtension.xsd`.
+
+   Release Please writes each of these JSON files back as a whole, through
+   `JSON.stringify` with the file's own indent, so a file in another layout
+   (an array or object kept on one line) would come back reformatted.
+   `npm run test:tools` fails while one of them is not in that layout, so
+   the release PR changes only their versions.
 4. When you merge that release PR, the gate runs again on the merge commit;
    only if it passes does Release Please tag the commit and create a GitHub
-   Release.
+   Release. Then merge `main` into `dev` with a normal merge (see the end of
+   [Bringing `dev` into `main`](#bringing-dev-into-main)).
 5. If publishing is turned on (repository variable `NPM_PUBLISH`, see
    [Publishing to npm](#publishing-to-npm)), the same workflow then publishes
    to npm. The `publish` job needs both `verify` and `release-please`, and

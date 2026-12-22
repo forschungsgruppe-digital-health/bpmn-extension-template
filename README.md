@@ -99,19 +99,44 @@ file is the source of truth; this is a copy of it:
   "types": [
     {
       "name": "Annotation",
-      "superClass": ["Element"],
+      "superClass": [
+        "Element"
+      ],
       "properties": [
-        { "name": "category", "type": "String", "isAttr": true },
-        { "name": "reviewed", "type": "Boolean", "isAttr": true, "default": false },
-        { "name": "note", "type": "Note", "isMany": true }
+        {
+          "name": "category",
+          "type": "String",
+          "isAttr": true
+        },
+        {
+          "name": "reviewed",
+          "type": "Boolean",
+          "isAttr": true,
+          "default": false
+        },
+        {
+          "name": "note",
+          "type": "Note",
+          "isMany": true
+        }
       ]
     },
     {
       "name": "Note",
-      "superClass": ["Element"],
+      "superClass": [
+        "Element"
+      ],
       "properties": [
-        { "name": "author", "type": "String", "isAttr": true },
-        { "name": "text", "type": "String", "isBody": true }
+        {
+          "name": "author",
+          "type": "String",
+          "isAttr": true
+        },
+        {
+          "name": "text",
+          "type": "String",
+          "isBody": true
+        }
       ]
     }
   ]
@@ -605,7 +630,7 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from each registered descriptor: the **structure** of your custom data. Also fails on any element or attribute in your namespace that the XSD does not declare (e.g. a misspelled `<myext:annotationn>`), which xmllint alone accepts, and on a diagram that binds your prefix to another URI (e.g. `…/1.1`), whose data the XSD would not cover. |
 | Conventions | `npm run conventions` | Both published packages follow the bpmn.io naming and packaging rules in [Versioning & publishing](#versioning--publishing), read from their `package.json` and the file list of `npm pack --dry-run`: names, `license` and a LICENSE file, `repository.url` (npm provenance requires it), the bpmn.io UI stack as peers only, an entry point (`exports` with a `.` entry, or `main`) whose targets are in the tarball, and a declaration for every package a shipped script imports. The publish job adds `--publish`, which also rejects the template's placeholders. |
 | Version check | `npm run versions` | Every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root `package.json`, the two root versions in `package-lock.json`, and every `extra-files` entry of `release-please-config.json` (the lint-plugin `package.json` and its workspace entry in `package-lock.json`, the descriptor's `version`, the XSD line marked `x-release-please-version`). Catches an updater that Release Please skipped, which the drift guard misses when the descriptor and XSD were both left behind. Also fails on an `extra-files` path that does not exist (Release Please only logs it and stops bumping that file, e.g. after a rename), on a registered descriptor, its XSD or the published lint plugin (`package.json` and lockfile entry) that `extra-files` does not list, and on an entry it cannot read the way Release Please does (no `type`, a glob, another updater, a path Release Please rejects). Read-only. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version and on a stale or incomplete `extra-files` list while a complete rename passes, and the conventions check fails on each rule it enforces (both packages) and, with `--publish`, on the template's placeholders. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). There, too, the negative lint fails on a rule switched off or set to `warn` (even while another fixture still fails lint), on a fixture that a second rule rejects as well or that is not in its rule's directory, on a crash, and on a plugin rule without a fixture; and a negative fixture with a structural error fails the round-trip, `xsd` or `xsd:ext`. Given paths (see [Checking your own diagrams](#checking-your-own-diagrams)), the lint, the round-trip, `xsd` and `xsd:ext` check exactly the diagrams named, list each one, and fail on a path that does not exist, a directory without a diagram or a path with glob syntax. Four repository guards run here too: the agent skill links, every action under `.github/` must be pinned to a full commit SHA with its version in a comment, the Node.js versions must agree (`.nvmrc`, the `validate.yml` matrix, the `engines` floor, the dev container image), and `PLUGIN_DIR` in the `publish` job of `release-please.yml` must be the lint plugin's workspace. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version and on a stale or incomplete `extra-files` list while a complete rename passes, and the conventions check fails on each rule it enforces (both packages) and, with `--publish`, on the template's placeholders. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). There, too, the negative lint fails on a rule switched off or set to `warn` (even while another fixture still fails lint), on a fixture that a second rule rejects as well or that is not in its rule's directory, on a crash, and on a plugin rule without a fixture; and a negative fixture with a structural error fails the round-trip, `xsd` or `xsd:ext`. Given paths (see [Checking your own diagrams](#checking-your-own-diagrams)), the lint, the round-trip, `xsd` and `xsd:ext` check exactly the diagrams named, list each one, and fail on a path that does not exist, a directory without a diagram or a path with glob syntax. Five repository guards run here too: the agent skill links, every action under `.github/` must be pinned to a full commit SHA with its version in a comment, the Node.js versions must agree (`.nvmrc`, the `validate.yml` matrix, the `engines` floor, the dev container image), `PLUGIN_DIR` in the `publish` job of `release-please.yml` must be the lint plugin's workspace, and the JSON files Release Please rewrites (`package.json`, `package-lock.json`, the manifest and the `json` extra-files) must already be in the layout it writes, so a release PR changes only their versions. |
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the `prefix` and `uri` of the descriptor `.bpmnlintrc` registers. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
@@ -857,10 +882,14 @@ squash-merged with the PR title as the commit title, so the type that counts
 is the one in the **PR title**; `pr-title.yml` checks its format (see
 [Merge settings](#merge-settings)).
 
-The flow: merge Conventional Commits → Release Please opens a release PR
+The flow: merge Conventional Commits into `dev` → bring `dev` into `main`
+with one PR whose description lists the changes (see
+[Bringing `dev` into `main`](CONTRIBUTING.md#bringing-dev-into-main)) →
+Release Please opens a release PR
 (bumping `package.json` + manifest, writing `CHANGELOG.md`) → merge it → the
 full gate passes on the merge commit → the release is tagged, and published
-to npm if you [turned publishing on](CONTRIBUTING.md#publishing-to-npm).
+to npm if you [turned publishing on](CONTRIBUTING.md#publishing-to-npm). After
+each merge into `main`, merge `main` back into `dev` (same section).
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the commit convention and the
 rationale behind in-workflow publishing.
 

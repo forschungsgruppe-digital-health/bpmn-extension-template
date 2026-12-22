@@ -87,6 +87,16 @@ fits the change (mark breaking changes with `!` in the title), and fix a failing
 check proves only the format; choosing the type is up to you. See
 `CONTRIBUTING.md` (*Squash merges: the PR title is the commit*).
 
+A PR from `dev` into `main` lists every change since the previous one in a
+commit override in its description; without it Release Please reads only its
+title, plus every old `BREAKING CHANGE:` paragraph `dev` ever had. Right after
+it is merged, merge `main` back into `dev` (`-s ours` only there, and only
+when `git diff origin/main dev` is empty), and after a release PR, merge
+`main` into `dev` normally. Follow *Bringing `dev` into `main`* in
+`CONTRIBUTING.md`. Keep the JSON files Release Please rewrites in the layout
+it writes (`JSON.stringify`, two-space indent): `npm run test:tools` fails
+otherwise.
+
 ## Commands
 Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so `npm ci` and `npm install` refuse older Node), `xmllint` on `PATH` for `xsd` and `xsd:ext`, and `bash` for `xsd` (`tools/validate-xsd.sh`). The dev container provides all three.
 
@@ -100,7 +110,7 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - A diagram outside `examples/` (the commands above, `npm run validate` included, never read it): `node tools/lint.mjs <file>...`, `npm run roundtrip -- <file>...`, `npm run xsd -- <file>...`, `npm run xsd:ext -- <file>...`, from the repository root; a path may also be a directory. Each fails on a path that does not exist or a directory without a diagram. Do not decide with `npx bpmnlint <file>`: it exits 0 on a path that matches no file
 - Conventions (both packages): `npm run conventions`; publish guard against the template's placeholders: `npm run conventions -- --publish` (fails on the template by design)
 - Version check (read-only; every file that carries the release version, `package-lock.json` included, agrees with `.release-please-manifest.json`, and every `extra-files` path in `release-please-config.json` exists and the list covers each registered descriptor, its XSD and the published lint plugin with its `package-lock.json` entry): `npm run versions`
-- Tool smoke tests, plus the skill-link, action-pin, Node-version and `PLUGIN_DIR` (publish job) guards: `npm run test:tools`
+- Tool smoke tests, plus the skill-link, action-pin, Node-version, `PLUGIN_DIR` (publish job) and release-JSON-layout guards: `npm run test:tools`
 - Lint rule tests (bpmnlint RuleTester, one file per rule under `extension/lint/bpmnlint-plugin-myext/test/rules/`): `npm run test:lint`
 - Editor module (`extension/src/`): syntax `npm run src:syntax`, bundle via the demo `npm run demo:build`
 - Package smoke test (pack, install as a consumer, resolve `exports`, bundle the entry points, then lint the examples with the packed lint plugin; needs the npm registry or a warm cache): `npm run package:smoke`
