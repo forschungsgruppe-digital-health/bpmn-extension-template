@@ -20,7 +20,7 @@ checks. Node 22.12+, ES modules.
 - After changing the moddle descriptor, run `npm run xsd:gen` and commit the regenerated `extension/model/*.xsd` with it.
 - Keep custom data in its own namespace; never reuse the `bpmn:` prefix for extension data.
 - Treat `tools/` output as the decision. Do not declare conformance from your own reading of a diagram.
-- When bumping a peer (`bpmn-js`, `diagram-js`, the properties panels), change its root `devDependencies` range and `demo/package.json` together and update the peer table in `README.md` (*Versioning & publishing*), so root and demo resolve one copy.
+- When bumping a peer (`bpmn-js`, `diagram-js`, the properties panels), change its root `devDependencies` range and, where the demo lists it, `demo/package.json` together (it does not list `diagram-js`, which it gets through `bpmn-js`), and update the peer table in `README.md` (*Versioning & publishing*), so root and demo resolve one copy.
 
 ## Ask first
 - Adding a runtime dependency (extensions should rely on `peerDependencies`).
