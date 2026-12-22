@@ -55,16 +55,18 @@ reviewed change, never mixed into other work. To re-sync:
 > - **"Tests pass"** (and "What tests were run?") means `npm run validate`
 >   exits 0. It is the full gate CI runs and chains `lint:valid`,
 >   `lint:invalid:expect-fail`, `roundtrip`, `xsd`, `xsd:gen:check`, `xsd:ext`,
->   `conventions`, `test:tools`, `test:lint`, `src:syntax` and `demo:build`.
+>   `conventions`, `test:tools`, `test:lint`, `src:syntax`, `demo:build` and
+>   `package:smoke`.
 >   The `bpmn-conformance` skill describes each stage. The raw
 >   `npm run lint:invalid` exits non-zero by design (negative fixtures), so a
 >   non-zero exit from it is not a test failure.
 > - **"Build succeeds"** (and "Did the build pass?") means `npm run demo:build`
 >   exits 0. The package ships source and has no build step of its own. The
->   demo's Vite build is the only build here, and it is the only check that
->   bundles `extension/src/` against bpmn-js. `npm run validate` already ends
->   with it, so a green `validate` covers this item too; run it on its own to
->   check just the editor module after a change to `extension/src/`.
+>   demo's Vite build is the only build here; it bundles `extension/src/` from
+>   source against bpmn-js. `npm run package:smoke` additionally bundles the
+>   packed package's entry points as a consumer would. `npm run validate` runs
+>   both, so a green `validate` covers this item too; run `demo:build` on its
+>   own to check just the editor module after a change to `extension/src/`.
 >
 > The pass/fail decision is the exit code of these commands, never a reading of
 > the code.
