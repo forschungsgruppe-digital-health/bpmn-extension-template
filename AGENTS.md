@@ -49,6 +49,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 - Never report "XSD passed" as "extension valid" — the XSD does not cover `<extensionElements>`.
 - Never hand-edit the version in `package.json` or `.release-please-manifest.json`; Release Please owns it.
 - Never publish manually or outside the release workflow without an explicit request.
+- Never put details of a not-yet-public vulnerability or a leaked secret in a public issue, PR or commit message; report it privately as `SECURITY.md` describes. Dependencies with an already published advisory can be handled in a normal issue or PR.
 
 ## Commits & releases
 Use [Conventional Commits](https://www.conventionalcommits.org/): `fix:` → patch,

@@ -164,6 +164,7 @@ Key descriptor conventions:
 ├── CLAUDE.md                  # imports AGENTS.md
 ├── CONTRIBUTING.md            # dev workflow + Conventional Commits + releases
 ├── LICENSE                    # MIT
+├── SECURITY.md                # how to report vulnerabilities, supported versions
 ├── .bpmnlintrc                # lint config: recommended + your plugin + moddle ext
 ├── .npmrc                     # engine-strict=true: npm install refuses Node < 22.12
 ├── package.json               # entry points (exports), validation scripts, conventions
@@ -271,6 +272,50 @@ after `npm install`, the cache holds every package it installs.
    `npm run validate` syntax-checks every script there and bundles the module
    through the demo build, which only reaches what `extension/src/index.js`
    imports. Wire new modules into `index.js` so the build covers them.
+9. **Turn on the security settings** and adapt `SECURITY.md`, see
+   [Repository security settings](#repository-security-settings). Best do it
+   right after step 1, so push protection is on before you push anything.
+
+### Repository security settings
+
+GitHub security features are repository settings. A repo created from this
+template does not inherit them; it starts with its owner's defaults, which
+often leave them off. Enable them in the new repo under **Settings**, section
+*Security* (the page is called *Advanced Security*, formerly *Code security*):
+
+- **Dependency graph**: Dependabot needs it. Check that it is on even in a
+  public repo; an owner's settings can turn it off.
+- **Dependabot alerts**: warns about vulnerable dependencies.
+- **Dependabot security updates**: opens pull requests that fix those
+  dependencies.
+- **Secret scanning** and **push protection**: push protection rejects pushes
+  that contain a detected secret, such as an npm access token.
+- **Private vulnerability reporting**: the private channel `SECURITY.md` sends
+  reporters to.
+- *(Optional)* **Code scanning → CodeQL default setup** (JavaScript/TypeScript,
+  GitHub Actions). This template repo does not enable it.
+
+With an admin token you can do the same with the GitHub CLI:
+
+```sh
+R=<owner>/<repo>
+gh api -X PUT repos/$R/vulnerability-alerts             # Dependabot alerts + dependency graph
+gh api -X PUT repos/$R/automated-security-fixes         # Dependabot security updates
+gh api -X PUT repos/$R/private-vulnerability-reporting  # private vulnerability reporting
+gh api -X PATCH repos/$R --input - <<'EOF'
+{"security_and_analysis": {"secret_scanning": {"status": "enabled"},
+                           "secret_scanning_push_protection": {"status": "enabled"}}}
+EOF
+gh api -X PATCH repos/$R/code-scanning/default-setup -f state=configured  # optional: CodeQL
+```
+
+These features are free for public repositories. Private vulnerability
+reporting exists only for public repositories, and private repositories need
+GitHub Secret Protection / Code Security for secret scanning and CodeQL.
+
+Then adapt [`SECURITY.md`](SECURITY.md): point the reporting link at your own
+repository (or at another private contact if your repo is private), and set
+the supported versions and response times you can actually commit to.
 
 ---
 
