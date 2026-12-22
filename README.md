@@ -151,6 +151,7 @@ Key descriptor conventions:
 ├── CONTRIBUTING.md            # dev workflow + Conventional Commits + releases
 ├── LICENSE                    # MIT
 ├── .bpmnlintrc                # lint config: recommended + your plugin + moddle ext
+├── .npmrc                     # engine-strict=true: npm install refuses Node < 22.12
 ├── package.json               # validation scripts + conventions
 ├── release-please-config.json # SemVer release automation (Release Please v4)
 ├── .release-please-manifest.json
@@ -199,10 +200,30 @@ Key descriptor conventions:
 
 ## Using the template
 
+### Prerequisites
+
+The [dev container](.devcontainer/devcontainer.json) (locally or in Codespaces)
+sets all of this up for you. For a local checkout you need:
+
+- **Node.js >= 22.12** (with npm). `package.json` declares it in `engines`, and
+  the tracked `.npmrc` sets `engine-strict=true`, so `npm install` stops with
+  `EBADENGINE` on an older Node instead of installing and failing later.
+- **xmllint**, for `npm run xsd` (part of `npm run validate`) and
+  `npm run xsd:ext`. Debian/Ubuntu: `sudo apt-get install libxml2-utils`.
+  macOS: preinstalled as `/usr/bin/xmllint`. Check with `xmllint --version`.
+- **bash**, because `npm run xsd` runs `tools/validate-xsd.sh`. Preinstalled on
+  macOS and Linux. On Windows, work in Git Bash (bash only; you still need an
+  `xmllint` on `PATH`) or in WSL (install Node and `libxml2-utils` there).
+
+The demo (`npm run demo`) needs only Node; xmllint and bash are for the checks.
+
+### Steps
+
 1. **Create your repo** from this template and clone it.
-2. **Install dependencies:** `npm install` (Node 22.12+; an `engines` field enforces
-   this). It also pulls the bpmn-js UI stack and Vite via the `demo/` workspace —
-   that is expected, not bloat (the published package ships only `extension/`).
+2. **Install dependencies:** `npm install` (Node 22.12+, see
+   [Prerequisites](#prerequisites)). It also pulls the bpmn-js UI stack and Vite
+   via the `demo/` workspace — that is expected, not bloat (the published package
+   ships only `extension/`).
 3. **Rename the placeholder** everywhere: `myext` → your prefix,
    `MyExtension` → your name, and rename
    `extension/lint/bpmnlint-plugin-myext/` accordingly. Set a stable, owned
