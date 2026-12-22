@@ -16,14 +16,16 @@ all of them; details in the README under
 
 - **Node.js >= 22.12** with npm. The `engines` field declares it and `.npmrc`
   sets `engine-strict=true`, so `npm install` fails with `EBADENGINE` on an
-  older Node.
+  older Node. CI tests Node 22 and 24; the dev container, the Pages build and
+  the npm publish use Node 24, from `.nvmrc` (see
+  [Node.js versions](#nodejs-versions)).
 - **xmllint** for `npm run xsd` and `npm run xsd:ext` (both run by
   `npm run validate`): `libxml2-utils` on Debian/Ubuntu, preinstalled on macOS.
 - **bash** for `npm run xsd` (`tools/validate-xsd.sh`): on Windows use Git Bash
   or WSL.
 
 ```bash
-npm install        # Node 22.12+; sets up the workspaces (lint plugin + demo)
+npm install        # Node 22.12+ (24 in .nvmrc); sets up the workspaces (lint plugin + demo)
 npm run validate   # full gate, the same one CI runs
 npm run demo       # optional: interactive modeler playground at http://localhost:5173
 ```
@@ -32,8 +34,9 @@ npm run demo       # optional: interactive modeler playground at http://localhos
 negative lint, round-trip, XSD core, extension-XSD drift guard, XSD core +
 extension, conventions, the version check, the tool smoke tests, the lint rule
 tests, the `extension/src/` syntax check, the demo build, and the package smoke
-test. It stops at the first failure. CI's `validate` job then also runs
-`npm audit --audit-level=high` (see [npm audit in CI](#npm-audit-in-ci)).
+test. It stops at the first failure. CI runs it on Node 22 and 24 and then
+also runs `npm audit --audit-level=high` (see
+[npm audit in CI](#npm-audit-in-ci)).
 Individual checks:
 
 | Command | Purpose |
@@ -48,7 +51,7 @@ Individual checks:
 | `npm run xsd:ext` | examples validate against BPMN core + each extension XSD, use no extension element or attribute the XSD does not declare, and bind no extension prefix to another URI |
 | `npm run conventions` | both published packages (root `package.json` and the lint plugin) follow the bpmn.io naming and packaging rules: names, `license` and LICENSE file, the `repository.url` npm provenance needs, the bpmn.io UI stack as peers only, an entry point (`exports` with a `.` entry, or `main`) whose targets are in the tarball (`npm pack --dry-run`), and a declaration for every package a shipped script imports. `npm run conventions -- --publish` (run by the `publish` job) also fails on the template's placeholders |
 | `npm run versions` | every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Read-only (see *How a release happens*) |
-| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus two repository guards: the skill links, and that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)) |
+| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus three repository guards: the skill links, that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)), and that the Node.js versions agree (see [Node.js versions](#nodejs-versions)) |
 | `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
 | `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
 | `npm run demo:build` | the demo bundles `extension/src/` against the real bpmn-js / properties-panel stack, so broken imports and removed exports fail |
@@ -236,14 +239,15 @@ otherwise Dependabot reports an error and opens no version updates.
 
 ### npm audit in CI
 
-After the gate, the `validate` job runs `npm audit --audit-level=high`. It fails
-on any known vulnerability rated high or critical in the installed tree: root,
-lint plugin and demo, dev dependencies included. It also runs when the gate
-failed, so one run reports both. It is not part of `npm run validate`, because
-its result depends on the advisory database on the day of the run, not on your
-change: a new advisory can turn a PR red that touched no dependency. Since
-`validate.yml` is also the `verify` job of `release-please.yml`, a failing
-audit holds back tagging and publishing too.
+After the gate, each `gate (Node …)` job of `validate.yml` runs
+`npm audit --audit-level=high`, so a failing audit also fails the `validate`
+check. It fails on any known vulnerability rated high or critical in the
+installed tree: root, lint plugin and demo, dev dependencies included. It also
+runs when the gate failed, so one run reports both. It is not part of
+`npm run validate`, because its result depends on the advisory database on the
+day of the run, not on your change: a new advisory can turn a PR red that
+touched no dependency. Since `validate.yml` is also the `verify` job of
+`release-please.yml`, a failing audit holds back tagging and publishing too.
 
 When it fails, run `npm audit` locally (after `npm install`, which writes the
 `package-lock.json` it reads) to see the advisory and the fixed version. Then
@@ -282,6 +286,47 @@ gh api repos/actions/checkout/git/tags/<sha from above> --jq '.object.sha'
 Update every reference of the action in the same change, and give the job only
 the permissions the action needs (see
 [Continuous integration](README.md#continuous-integration)).
+
+### Node.js versions
+
+[`.nvmrc`](.nvmrc) holds the Node.js major the repository runs on, today `24`
+(`nvm use` reads it as well). `pages.yml` and the `publish` job in
+`release-please.yml` set Node up from it (`node-version-file: .nvmrc`). Two
+places cannot read the file and name the major themselves: the dev container
+image (`javascript-node:24` in `.devcontainer/devcontainer.json`) and the gate
+matrix in `validate.yml`.
+
+`validate.yml` runs the gate once per supported major, in the jobs
+`gate (Node 22)` and `gate (Node 24)`: the major of the `engines` floor and
+the one in `.nvmrc`. setup-node installs the newest release of each. Its
+`validate` job passes only if every gate job passed, and it is the check to
+require in a ruleset (this repository's ruleset on `main` requires it). Keep
+that name on this aggregating job only, and give any other job another name.
+The job runs with `if: always()`: a skipped job reports success, so a skipped
+`validate` would satisfy the required check.
+
+`npm run test:tools` (`tools/test/node-versions.test.mjs`) fails when these
+places drift apart: a setup-node step that does not read `.nvmrc` (outside
+the matrix), a matrix without the `.nvmrc` major or the `engines` floor's
+major, or a dev container image of another major.
+
+`engines.node` is `>=22.12` (Vite 8 needs 22.12 or later), and `.npmrc` makes
+it binding. Node 22 reaches end-of-life on 2027-04-30, Node 24 on 2028-04-30.
+The plan:
+
+1. Until 2027-04-30, the floor stays `>=22.12`, and the matrix tests 22 and
+   24.
+2. Then one PR drops `'22'` from the matrix and raises `engines.node` to
+   `>=24`, and updates the Node version stated in `.npmrc`, `README.md`, this
+   file and `AGENTS.md`. Consumers still on Node 22 can no longer install the
+   package, so this is a breaking change: mark it with `!` in the PR title
+   (e.g. `feat!: require Node.js 24`) and describe it in a
+   `BREAKING CHANGE:` footer. Below `1.0.0` it releases a minor version, from
+   `1.0.0` on a major (see
+   [Commit messages](#commit-messages--conventional-commits)).
+3. To run on a newer major (Node 26 is Active LTS since 2026-10-28), change
+   `.nvmrc`, the dev container image and the matrix together. That is no
+   breaking change as long as the `engines` floor stays.
 
 ## Commit messages — Conventional Commits
 
@@ -438,8 +483,10 @@ The job authenticates with
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers): npm trades
 the workflow's OIDC token (`id-token: write`) for a short-lived token that can
 publish only that one package, so no long-lived npm token has to stay in the
-repository. Trusted publishing needs npm 11.5.1 or later; Node 22 bundles npm
-10, so the job upgrades npm within major version 11 from the npm registry.
+repository. Trusted publishing needs npm 11.5.1 or later. The job runs on
+the Node version in `.nvmrc`; if the npm bundled with it is older (Node 22
+bundles npm 10, Node 24 before 24.5.0 an older npm 11), the job upgrades npm
+within major version 11 from the npm registry.
 npm can only add a trusted publisher to a package that is already on npm, so
 the **first** publish of each package uses a token. If no trusted publisher
 matches, npm falls back to the token in the `NPM_TOKEN` secret.

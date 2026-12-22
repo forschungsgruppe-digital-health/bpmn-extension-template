@@ -20,13 +20,13 @@ concurrency:
 
 jobs:
   # The full conformance gate on the commit that was pushed to main: it calls
-  # validate.yml, the same `npm run validate` (xmllint included) every PR must
-  # pass. validate.yml also runs on its own for this push, but a job cannot
-  # wait for another workflow, so the gate runs here as well. Release Please
-  # may tag a release only after it passes, and publish needs it too, so a run
-  # whose gate fails tags and publishes nothing, and npm only ever gets a
-  # commit the gate checked. The call passes no secrets: the gate never sees
-  # the release or npm token.
+  # validate.yml, the same `npm run validate` (xmllint included, on every Node
+  # version of its matrix) every PR must pass. validate.yml also runs on its
+  # own for this push, but a job cannot wait for another workflow, so the
+  # gate runs here as well. Release Please may tag a release only after it
+  # passes, and publish needs it too, so a run whose gate fails tags and
+  # publishes nothing, and npm only ever gets a commit the gate checked. The
+  # call passes no secrets: the gate never sees the release or npm token.
   verify:
     uses: ./.github/workflows/validate.yml
 
@@ -98,14 +98,16 @@ jobs:
           $TAG_SHA, but this job publishes $GITHUB_SHA, the commit the verify
           job checked. See CONTRIBUTING.md, How a release happens."
 
+      # The Node version in .nvmrc (CONTRIBUTING.md, Node.js versions).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version-file: .nvmrc
           registry-url: 'https://registry.npmjs.org'
 
-      # Trusted publishing needs npm >= 11.5.1, and Node 22 bundles npm 10.
-      # Upgrade within npm 11, from the npm registry, unless the bundled npm
-      # is new enough already.
+      # Trusted publishing needs npm >= 11.5.1. The npm bundled with the
+      # newest Node 24 is newer, but Node 22 bundles npm 10 and Node 24
+      # before 24.5.0 an older npm 11. Upgrade within npm 11, from the npm
+      # registry, unless the bundled npm is new enough already.
       - name: Use npm >= 11.5.1 (trusted publishing)
         run: |
           if ! node -e '
