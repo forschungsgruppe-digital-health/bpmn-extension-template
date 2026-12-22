@@ -99,8 +99,20 @@ jobs:
       - name: Enforce naming & publishing conventions
         run: npm run conventions
 
+      # Both publish steps skip a version that is already on npm. If the job
+      # fails after the main package was published (e.g. NPM_TOKEN may not
+      # publish the lint plugin), fix the cause and re-run the failed job: it
+      # then publishes only what is still missing, instead of failing on the
+      # main package's existing version and never reaching the plugin.
       - name: Publish to npm
-        run: npm publish --provenance --access public
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
+            echo "::notice::$name@$version is already on npm, not publishing it again."
+          else
+            npm publish --provenance --access public
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
@@ -111,6 +123,14 @@ jobs:
       # ("extra-files" in release-please-config.json), so both are published
       # with the same version from the same release.
       - name: Publish the lint plugin to npm
-        run: npm publish --workspace extension/lint/bpmnlint-plugin-myext --provenance --access public
+        run: |
+          name=$(node -p "require('./$PLUGIN_DIR/package.json').name")
+          version=$(node -p "require('./$PLUGIN_DIR/package.json').version")
+          if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
+            echo "::notice::$name@$version is already on npm, not publishing it again."
+          else
+            npm publish --workspace "$PLUGIN_DIR" --provenance --access public
+          fi
         env:
+          PLUGIN_DIR: extension/lint/bpmnlint-plugin-myext
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -151,7 +151,10 @@ Release-As: 1.0.0
    (`release_created`). It publishes the main package, then the lint plugin
    from its workspace
    (`npm publish --workspace extension/lint/bpmnlint-plugin-myext`), both with
-   the version of the release.
+   the version of the release. Each publish step skips a version that is
+   already on npm, so if `publish` fails after the main package went out (for
+   example because `NPM_TOKEN` may not publish the plugin), fix the cause and
+   re-run the failed job: it publishes only the package that is missing.
 
 If `verify` fails, that run tags and publishes nothing. If the failure was
 transient, re-run the failed jobs of that run: the gate checks the same commit
