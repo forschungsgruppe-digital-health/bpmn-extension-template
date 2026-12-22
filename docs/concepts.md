@@ -227,6 +227,8 @@ See [`demo/README.md`](../demo/README.md).
 | **descriptor type** | One entry in the descriptor's `types` array — a custom element (e.g. `Annotation`) with its `properties`. |
 | **`superClass: ["Element"]`** | Marks a descriptor type as something that can live under `extensionElements`. |
 | **`isAttr` / `isMany` / `isBody`** | Property flags: XML attribute / repeatable child element / element text content. |
+| **`xml.tagAlias: "lowerCase"`** | Descriptor setting that writes each type as an XML element starting with a lowercase letter (type `Annotation` → `<myext:annotation>`). Without it, element names must equal the type names. |
+| **descriptor `version`** | The package release version, kept in sync by Release Please. moddle ignores it, and it is not the data-format version in the namespace URI. |
 | **bpmnlint** | The BPMN linter; runs `recommended` plus your plugin's rules over the parsed model. |
 | **lint plugin** | A package (`bpmnlint-plugin-*`) of custom rules enforcing semantics the descriptor and XSD cannot express. |
 | **`extensionElements`** | The standard BPMN container under any element that holds foreign-namespace custom data. |

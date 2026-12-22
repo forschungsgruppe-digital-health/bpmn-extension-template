@@ -8,6 +8,8 @@ description: Review a moddle extension descriptor (the JSON model file) for corr
 Check every `extension/model/*.json` descriptor against these rules:
 
 - `name`, `uri`, and `prefix` are all present; the `uri` is a stable, owned URI.
+- `xml.tagAlias` matches the element names used in the XML. With `"xml": { "tagAlias": "lowerCase" }`, type `Annotation` is written as `<myext:annotation>`; without it, element names must equal the type names (`<myext:Annotation>`). Compare against the diagrams in `examples/` by reading the XML, because only one direction of a mismatch produces a warning: without `tagAlias`, lowercase elements give `unparsable content … unknown type` warnings and the data is dropped on import; with `tagAlias: "lowerCase"`, PascalCase elements import without a warning but are written back in lowercase.
+- `version` is present, equals the root `package.json` version, and the descriptor is listed under `extra-files` in `release-please-config.json` (json updater, `"jsonpath": "$.version"`). Release Please owns the value: report a mismatch, a missing `extra-files` entry or a hand edit, and never fix the value yourself. Do not confuse it with the data-format version at the end of the `uri`.
 - Types that attach under `bpmn:extensionElements` declare `"superClass": ["Element"]`.
 - Attributes use `"isAttr": true`; repeatable children use `"isMany": true`; text content uses `"isBody": true`.
 - The `prefix` is never `bpmn`, `bpmndi`, `dc`, or `di` — custom data must live in its own namespace.
