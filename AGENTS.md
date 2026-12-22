@@ -43,3 +43,4 @@ into a release PR and publishes on merge. See `CONTRIBUTING.md`.
 - XSD core: `npm run xsd`
 - Extension XSD (optional, structure-only): generate `npm run xsd:gen`, drift-guard `npm run xsd:gen:check`, validate `npm run xsd:ext`
 - Conventions: `npm run conventions`
+- Tool smoke tests: `npm run test:tools`

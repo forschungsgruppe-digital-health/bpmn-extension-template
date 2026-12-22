@@ -146,7 +146,8 @@ children use `"isMany": true`; element text uses `"isBody": true`.
 │   ├── moddle-roundtrip.mjs    # fromXML -> toXML with extension registered
 │   ├── moddle-to-xsd.mjs       # generate extension XSD from the descriptor
 │   ├── validate-xsd-ext.mjs    # validate examples vs BPMN core + extension XSD
-│   └── check-package-conventions.mjs
+│   ├── check-package-conventions.mjs
+│   └── test/                   # smoke tests for the tools (npm run test:tools)
 ├── skills/                     # agent skills (vendor-neutral)
 │   ├── bpmn-conformance/
 │   ├── moddle-extension-review/
@@ -222,6 +223,7 @@ abstract/synthetic diagrams in `examples/`.
 | Round-trip | `npm run roundtrip` | Custom extension data parses and serialises through `bpmn-moddle` without warnings or loss. |
 | XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths. |
 | XSD extension *(opt-in)* | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** a generated extension XSD — the **structure** of your custom data. |
 
 `npm run validate` chains the common subset. `xsd:ext` is **not** in that chain
@@ -257,8 +259,8 @@ reliable and independent of any particular agent or model.
 - **`validate.yml`** runs on every push to `main` and every pull request:
   installs deps and `xmllint`, then runs the positive lint, the negative lint
   (asserting failure), the round-trip, the XSD core check, the extension-XSD
-  drift guard (`xsd:gen:check`) and dual conformance (`xsd:ext`), and the
-  conventions check.
+  drift guard (`xsd:gen:check`) and dual conformance (`xsd:ext`), the
+  conventions check, and the tool smoke tests (`test:tools`).
 - **`pages.yml`** builds the `demo/` playground (`vite build`) and deploys it to
   GitHub Pages on every push to `main`. Enable it once under
   **Settings → Pages → Source: GitHub Actions**; it is independent of the

@@ -19,8 +19,8 @@
 //   - isBody property          -> simpleContent text (or mixed content if combined with children)
 //   - typed child properties   -> element refs to the referenced type's global element
 //   - isMany                   -> maxOccurs="unbounded"
-import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const XSD_NS = 'http://www.w3.org/2001/XMLSchema';
 
@@ -171,7 +171,20 @@ export function generateXsd(descriptor) {
 }
 
 // ---- CLI ---------------------------------------------------------------
-const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+// Run the CLI only when this file is the entry point, not when it is imported
+// (tools/validate-xsd-ext.mjs imports generateXsd). Compare REAL paths: Node
+// realpaths the main module for import.meta.url, but process.argv[1] is only
+// path.resolve()d, so a symlinked invocation path (a symlinked checkout, or
+// macOS /tmp -> /private/tmp) would otherwise never match and the CLI would
+// silently exit 0 without checking or writing anything.
+const isMain = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
+  } catch {
+    return false;
+  }
+})();
 if (isMain) {
   const args = process.argv.slice(2);
   const check = args.includes('--check');
