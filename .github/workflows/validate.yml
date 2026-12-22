@@ -47,3 +47,6 @@ jobs:
 
       - name: Package conventions
         run: npm run conventions
+
+      - name: Tool smoke tests (XSD generator CLI entry point)
+        run: npm run test:tools
