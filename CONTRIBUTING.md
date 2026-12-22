@@ -113,19 +113,35 @@ Releases and version bumps are automated by
 [optional footer(s)]
 ```
 
-| Commit | Example | Release effect |
-|--------|---------|----------------|
-| `fix:` | `fix: serialise empty notes` | PATCH (`0.1.0` → `0.1.1`) |
-| `feat:` | `feat: add severity attribute` | MINOR (`0.1.0` → `0.2.0`) |
-| `feat!:` or `BREAKING CHANGE:` footer | `feat!: rename prefix` | MAJOR after 1.0; MINOR while pre-1.0 |
-| `docs:` `chore:` `refactor:` `test:` `ci:` `build:` `style:` | `docs: clarify scope boundary` | no release |
+| Commit | Example | Below `1.0.0` | From `1.0.0` on |
+|--------|---------|---------------|-----------------|
+| `fix:`, `perf:` | `fix: serialise empty notes` | PATCH (`0.1.0` → `0.1.1`) | PATCH (`1.2.3` → `1.2.4`) |
+| `feat:` | `feat: add severity attribute` | MINOR (`0.1.0` → `0.2.0`) | MINOR (`1.2.3` → `1.3.0`) |
+| `!` after any type, or a `BREAKING CHANGE:` footer | `feat!: rename prefix` | MINOR (`0.1.0` → `0.2.0`) | MAJOR (`1.2.3` → `2.0.0`) |
+| `docs:` `chore:` `refactor:` `test:` `ci:` `build:` `style:` (any other type) | `docs: clarify scope boundary` | no release | no release |
 
-While the package is below `1.0.0`, breaking changes bump the **minor** and
-features bump the **patch** (configured via `bump-minor-pre-major` and
-`bump-patch-for-minor-pre-major` in `release-please-config.json`). Remove those
-flags once you cut `1.0.0`.
+A release collects every commit since the previous one, and the largest effect
+wins: one `feat:` among several `fix:` commits makes a MINOR release. Commits
+of a no-release type never open a release PR on their own and are left out of
+`CHANGELOG.md`; they ship with the next release that a `fix:`, `perf:`,
+`feat:` or breaking commit starts.
 
-Force a specific version when needed with a `Release-As:` footer:
+`release-please-config.json` sets this up:
+
+- `bump-minor-pre-major: true`: below `1.0.0`, a breaking change bumps the
+  **minor** instead of the major.
+- `bump-patch-for-minor-pre-major: false`: below `1.0.0`, a feature bumps the
+  **minor**, as it does after `1.0.0`.
+- `changelog-sections`: only `feat`, `fix` and `perf` are visible sections.
+  `docs`, `refactor` and `chore` are listed with `"hidden": true`, and types
+  not listed are hidden too. Release Please opens no release PR while the
+  changelog would be empty, so hidden commits alone release nothing. A commit
+  of a hidden type still counts if it is breaking or has a `Release-As:`
+  footer.
+
+Both bump flags only apply below `1.0.0`, so nothing in the config needs to
+change when you cut `1.0.0`. Do that, or force any other version, with a
+`Release-As:` footer:
 
 ```
 chore: release 1.0.0
@@ -140,9 +156,16 @@ Release-As: 1.0.0
    it calls `validate.yml`, so the pushed commit must pass the full
    `npm run validate` gate (check `verify / validate`). Release Please runs
    only after that.
-3. Release Please opens (and keeps updating) a **release PR** that bumps the
-   version in `package.json` and `.release-please-manifest.json` and writes the
-   `CHANGELOG.md`.
+3. Release Please opens (and keeps updating) a **release PR** that writes
+   `CHANGELOG.md` and sets the new version in every file it owns:
+   - `.release-please-manifest.json` and `version` in the root `package.json`
+     (and the root version in `package-lock.json`, if one is committed),
+     through the `node` release type;
+   - the `extra-files` in `release-please-config.json`:
+     `version` in `extension/lint/bpmnlint-plugin-myext/package.json`,
+     `version` in the moddle descriptor `extension/model/myExtension.json`,
+     and the line marked `x-release-please-version` in
+     `extension/model/myExtension.xsd`.
 4. When you merge that release PR, the gate runs again on the merge commit;
    only if it passes does Release Please tag the commit and create a GitHub
    Release.
@@ -174,8 +197,10 @@ reports this as a warning. Nothing that failed the gate reaches npm.
 > publish would never fire. Add an `NPM_TOKEN` repository secret, with publish
 > rights for both packages, to enable the publish steps.
 
-Never hand-edit the version in `package.json` or the manifest — let Release
-Please own it.
+Never hand-edit any of these versions or `CHANGELOG.md`; let Release Please
+own them. `npm run xsd:gen` copies the descriptor's `version` into the XSD, so
+regenerating the XSD keeps its line in step. If you add a file that carries the
+release version, list it under `extra-files` and in the list above.
 
 ### CI on release PRs (optional `RELEASE_PLEASE_TOKEN`)
 
