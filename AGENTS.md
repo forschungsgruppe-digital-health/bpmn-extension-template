@@ -26,7 +26,9 @@ Follow the matching procedure for these tasks:
 Edit skills only under `skills/`. When adding or renaming a skill, keep the
 directory name equal to the frontmatter `name`, and create or update both links
 (`ln -s ../../skills/<name> .claude/skills/<name>`, same for `.agents/skills/`);
-commit them as symlinks, not copies.
+commit them as symlinks, not copies. `npm run test:tools` (part of
+`npm run validate`) fails if a link is missing, a copy, stale or points
+elsewhere, or if a frontmatter `name` differs from its directory.
 
 ## Always do
 - Run `npm run validate` before proposing a commit or PR. It is the full gate, the same one CI runs.

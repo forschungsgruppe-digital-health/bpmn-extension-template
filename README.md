@@ -470,11 +470,17 @@ ln -s ../../skills/<name> .claude/skills/<name>
 ln -s ../../skills/<name> .agents/skills/<name>
 ```
 
+`npm run test:tools` (part of `npm run validate`) checks this layout
+(`tools/test/skill-links.test.mjs`): it fails if a skill has no link in either
+directory, if a link is a copy, stale (e.g. after a rename) or points
+elsewhere, or if a frontmatter `name` differs from its directory name.
+
 Git stores the links as symlinks (mode `120000`). Clones on Linux, macOS, in
 WSL or in Codespaces get real links. A native Windows clone gets them only with
 `core.symlinks=true`, which needs Developer Mode or an elevated shell
 (`git clone -c core.symlinks=true …`); otherwise Git writes each link as a small
-text file holding the target path, and no agent finds the skills.
+text file holding the target path, and no agent finds the skills. The link
+check then only compares those paths and reports the entries as skipped.
 
 `AGENTS.md` is the single source of project context: Codex and Cursor read it
 directly and `CLAUDE.md` imports it for Claude Code, so you maintain guidance
