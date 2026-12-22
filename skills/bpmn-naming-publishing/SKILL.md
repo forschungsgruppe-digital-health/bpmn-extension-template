@@ -63,10 +63,14 @@ Run `npm run conventions`, then confirm:
   publisher. A package that is not on npm yet cannot have a trusted
   publisher, so its first publish needs the `NPM_TOKEN` repository secret (a
   granular token with a short expiry); after that, the secret should be
-  deleted and tokens disallowed on the package. The steps are in
-  `CONTRIBUTING.md`, *Publishing to npm*. Before it publishes anything, the
-  job checks both `repository.url` values and, without `NPM_TOKEN`, that both
-  packages are already on npm.
+  deleted and tokens disallowed on the package. Add the trusted publishers
+  and delete the secret only right before the next release: a new trusted
+  publisher that has not published within 2 days expires, and with the
+  secret still set npm falls back to it without using the trusted publisher.
+  The steps are in `CONTRIBUTING.md`, *Publishing to npm*. Before it
+  publishes anything, the job checks that the repository is public (npm
+  provenance accepts no private one), both `repository.url` values and,
+  without `NPM_TOKEN`, that both packages are already on npm.
 - Both the tag and the publish wait for the `verify` job, which runs the full
   `npm run validate` gate (via `validate.yml`) on the commit pushed to `main`;
   `publish` packs exactly that commit. Keep `publish` listing `verify` in its

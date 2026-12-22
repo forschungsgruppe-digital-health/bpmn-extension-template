@@ -300,10 +300,12 @@ after `npm install`, the cache holds every package it installs.
 10. *(Optional)* **Publish to npm.** Publishing is off until you set the
     repository variable `NPM_PUBLISH` to `true`; until then releases exist on
     GitHub only, so a fresh copy never publishes the placeholder names. The
-    first publish of each package uses an `NPM_TOKEN` secret; after that,
-    register `release-please.yml` as the package's trusted publisher on
-    npmjs.com (npm trusted publishing, OIDC), delete the secret and disallow
-    tokens on the package. Follow
+    repository must be public (npm provenance accepts no other). The first
+    publish of each package uses an `NPM_TOKEN` secret; after that, right
+    before the next release (a new trusted publisher that has not published
+    within 2 days expires), register `release-please.yml` as the package's
+    trusted publisher on npmjs.com (npm trusted publishing, OIDC), delete the
+    secret and disallow tokens on the package. Follow
     [Publishing to npm](CONTRIBUTING.md#publishing-to-npm) step by step.
 
 ### Repository security settings

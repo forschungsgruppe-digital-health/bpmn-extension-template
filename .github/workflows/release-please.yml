@@ -124,6 +124,8 @@ jobs:
 
       # Check both packages before publishing either, so that neither reaches
       # npm while the other one would fail:
+      # - npm provenance accepts only a public source repository; a publish
+      #   from a private repository is rejected.
       # - npm provenance rejects a publish (E422) whose repository.url does
       #   not name the repository this workflow runs in. A copy of the
       #   template that still names the template repository stops here.
@@ -133,9 +135,14 @@ jobs:
       - name: Check that both packages can be published
         env:
           HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
         run: |
           repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           failed=0
+          if [ "$REPO_PRIVATE" = 'true' ]; then
+            echo "::error::$GITHUB_REPOSITORY is private, and npm provenance accepts only a public source repository. Make the repository public, or turn publishing off (NPM_PUBLISH)."
+            failed=1
+          fi
           for file in package.json "$PLUGIN_DIR/package.json"; do
             name=$(node -p "require('./$file').name")
             url=$(node -p "require('./$file').repository?.url ?? ''")
@@ -163,7 +170,9 @@ jobs:
       # npmjs.com name this repository and workflow file as its trusted
       # publisher. Otherwise npm falls back to NODE_AUTH_TOKEN, the NPM_TOKEN
       # secret. The first publish of each package needs that secret; delete it
-      # once both packages trust this workflow.
+      # when you add the trusted publishers, right before the next release (a
+      # new trusted publisher that has not published within 2 days expires).
+      # See CONTRIBUTING.md, Publishing to npm.
       #
       # Both publish steps skip a version that is already on npm. If the job
       # fails after the main package was published (e.g. the lint plugin has

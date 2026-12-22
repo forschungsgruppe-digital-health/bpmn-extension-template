@@ -231,9 +231,10 @@ Set it up once per repository:
    `extension/lint/bpmnlint-plugin-myext/package.json`, set `repository.url`
    and keep its `directory`. npm provenance rejects a publish (E422) whose
    `repository.url` does not name the repository the workflow runs in, and
-   compares case-sensitively. `npm run conventions` fails if the root
-   `repository.url` is missing. Before it publishes anything, the `publish`
-   job checks both URLs against the repository it runs in.
+   compares case-sensitively, and it accepts only a **public** repository.
+   `npm run conventions` fails if the root `repository.url` is missing.
+   Before it publishes anything, the `publish` job checks both URLs against
+   the repository it runs in and stops if that repository is private.
 2. **Add a token for the first publish.** On npmjs.com, create a granular
    access token with read and write access that may publish new packages,
    with a short expiry. If your account requires two-factor authentication
@@ -246,17 +247,26 @@ Set it up once per repository:
    publishes both packages, with the token and with provenance. Without
    `NPM_TOKEN`, the job stops before publishing anything if one of the
    packages is not on npm yet.
-4. **After the first publish, switch to trusted publishing.** On npmjs.com,
-   open the *Settings* of **each** package and add a trusted publisher:
-   *GitHub Actions*, your user or organization, the repository name, the
-   workflow file `release-please.yml`, and no environment. Then delete the
+4. **After the first publish, switch to trusted publishing, right before
+   the next release.** A new trusted publisher that has not published within
+   2 days expires and has to be deleted and added again, so do this step
+   only when the next release PR is ready to merge. On npmjs.com, open the
+   *Settings* of **each** package and add a trusted publisher: *GitHub
+   Actions*, your user or organization, the repository name, the workflow
+   file `release-please.yml`, and no environment. Then delete the
    `NPM_TOKEN` secret, revoke the token on npmjs.com, and under *Publishing
    access* of each package choose *Require two-factor authentication and
-   disallow tokens*. Every later release publishes through OIDC, and trusted
-   publishing creates the provenance attestation as well.
+   disallow tokens*. Now merge the release PR. Without the token it can only
+   publish through OIDC, so a mistake in a trusted publisher shows up in
+   this release, not later: fix it on npmjs.com and re-run the failed
+   `publish` job (see [How a release happens](#how-a-release-happens)).
+   With the token kept, npm would fall back to it silently, and the unused
+   trusted publisher would expire. Every later release publishes through
+   OIDC, and trusted publishing creates the provenance attestation as well.
 
 npm matches the workflow file name: if you rename `release-please.yml`,
-update the trusted publisher of both packages. Keep `id-token: write` on the
+replace the trusted publisher of both packages (npm cannot edit one), again
+right before a release. Keep `id-token: write` on the
 `publish` job; trusted publishing and provenance both need it. Each package
 you add to the release needs its own first publish and trusted publisher. To
 stop publishing, set `NPM_PUBLISH` to anything other than `true` or delete it.
