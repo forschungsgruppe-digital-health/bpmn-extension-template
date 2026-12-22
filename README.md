@@ -465,11 +465,17 @@ Versioning follows [SemVer](https://semver.org/) and is automated by
 in `release-please-config.json` + `.release-please-manifest.json`). You do not
 bump versions by hand — your **commit types** drive the next version:
 
-| Commit | Release effect |
-|--------|----------------|
-| `fix:` | PATCH |
-| `feat:` | MINOR |
-| `feat!:` / `BREAKING CHANGE:` | MAJOR (MINOR while pre-1.0) |
+| Commit | Below `1.0.0` | From `1.0.0` on |
+|--------|---------------|-----------------|
+| `fix:`, `perf:` | PATCH | PATCH |
+| `feat:` | MINOR | MINOR |
+| `feat!:` / `BREAKING CHANGE:` | MINOR | MAJOR |
+| `docs:`, `chore:`, `refactor:`, `test:`, `ci:`, `build:`, `style:` | no release | no release |
+
+Below `1.0.0` a breaking change bumps only the minor (`bump-minor-pre-major`
+in `release-please-config.json`). `docs:` and the other no-release types are
+hidden from the changelog, so on their own they open no release PR (details
+under *Commit messages* in [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
 The flow: merge Conventional Commits → Release Please opens a release PR
 (bumping `package.json` + manifest, writing `CHANGELOG.md`) → merge it → the

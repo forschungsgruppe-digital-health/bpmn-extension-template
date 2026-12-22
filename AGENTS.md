@@ -48,15 +48,18 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 ## Never do
 - Never report "XSD passed" as "extension valid" — the XSD does not cover `<extensionElements>`.
 - Never disable `myext/no-unrecognized-extension-elements` or drop `moddleExtensions` from `.bpmnlintrc` to make lint pass: without the descriptor the type-based rules see nothing.
-- Never hand-edit the version in `package.json` or `.release-please-manifest.json`; Release Please owns it.
+- Never hand-edit anything Release Please owns: `.release-please-manifest.json`, `CHANGELOG.md`, `version` in the root `package.json` and in `extension/lint/bpmnlint-plugin-myext/package.json`, the descriptor `version` in `extension/model/myExtension.json`, and the `x-release-please-version` line in `extension/model/myExtension.xsd` (`npm run xsd:gen` copies it from the descriptor). *How a release happens* in `CONTRIBUTING.md` lists them; the extension files are the `extra-files` in `release-please-config.json`. When another file starts carrying the release version, add it to both.
 - Never publish manually or outside the release workflow without an explicit request.
 - Never put details of a not-yet-public vulnerability or a leaked secret in a public issue, PR or commit message; report it privately as `SECURITY.md` describes. Dependencies with an already published advisory can be handled in a normal issue or PR.
 
 ## Commits & releases
-Use [Conventional Commits](https://www.conventionalcommits.org/): `fix:` → patch,
-`feat:` → minor, `feat!:`/`BREAKING CHANGE:` → major. Release Please turns these
-into a release PR and publishes on merge, but only after the full gate
-(`validate.yml`, called as the `verify` job) passes on that commit. See
+Use [Conventional Commits](https://www.conventionalcommits.org/). Below
+`1.0.0`: `fix:`/`perf:` → patch, `feat:` → minor, breaking (`feat!:`, any
+`<type>!:`, `BREAKING CHANGE:` footer) → minor. From `1.0.0` on: `fix:`/`perf:`
+→ patch, `feat:` → minor, breaking → major. `docs:`, `chore:`, `refactor:`,
+`test:`, `ci:`, `build:` and `style:` alone produce no release. Release Please
+turns these into a release PR and publishes on merge, but only after the full
+gate (`validate.yml`, called as the `verify` job) passes on that commit. See
 `CONTRIBUTING.md`.
 
 ## Commands
