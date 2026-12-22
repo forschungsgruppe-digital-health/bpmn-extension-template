@@ -38,14 +38,14 @@ Individual checks:
 
 | Command | Purpose |
 |---------|---------|
-| `npm run lint:valid` | `examples/valid/` must pass lint |
+| `npm run lint:valid` | `examples/valid/` must pass lint; fails if it holds no diagram |
 | `npm run lint:invalid:expect-fail` | every fixture in `examples/invalid/`, linted on its own, must fail lint with at least one error from the plugin's rules; a crash, parse error or import warning counts as a failure (negative test) |
 | `npm run lint:invalid` | raw lint run over `examples/invalid/`; exits non-zero (for debugging the negative test) |
-| `npm run roundtrip` | extension data round-trips through `bpmn-moddle` unchanged: no warning, no value moddle converts lossily on read, no difference after `toXML` and a second `fromXML` |
-| `npm run xsd` | BPMN core validates against `BPMN20.xsd` |
-| `npm run xsd:gen` | regenerate `extension/model/*.xsd` from the descriptor; commit the result |
-| `npm run xsd:gen:check` | the committed extension XSD is up to date and compiles, and the generator raised no warning (drift guard, `--strict`) |
-| `npm run xsd:ext` | examples validate against BPMN core + the extension XSD and use no extension element or attribute the XSD does not declare |
+| `npm run roundtrip` | extension data round-trips through `bpmn-moddle` unchanged: no warning, no value moddle converts lossily on read, no difference after `toXML` and a second `fromXML`; no registered prefix bound to another URI; every positive fixture holds data of a descriptor, and every descriptor is used by one |
+| `npm run xsd` | BPMN core validates against `BPMN20.xsd`; fails if `examples/` holds no diagram |
+| `npm run xsd:gen` | regenerate `extension/model/*.xsd` from every registered descriptor; commit the result |
+| `npm run xsd:gen:check` | every committed extension XSD is up to date and compiles, and the generator raised no warning (drift guard, `--strict`) |
+| `npm run xsd:ext` | examples validate against BPMN core + each extension XSD, use no extension element or attribute the XSD does not declare, and bind no extension prefix to another URI |
 | `npm run conventions` | `package.json` follows bpmn.io naming rules and has the `repository.url` npm provenance needs |
 | `npm run versions` | every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Read-only (see *How a release happens*) |
 | `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus two repository guards: the skill links, and that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)) |
@@ -54,6 +54,18 @@ Individual checks:
 | `npm run demo:build` | the demo bundles `extension/src/` against the real bpmn-js / properties-panel stack, so broken imports and removed exports fail |
 | `npm run package:smoke` | packs the package, installs the tarball into a scratch consumer with only the required peers, resolves every `exports` entry and bundles the main entry with Vite (then `./properties-panel` with the optional peers). Then packs the lint plugin, installs it with the main package and bpmnlint (npm's linked strategy) and lints the examples with the consumer `.bpmnlintrc`; the reports must equal the repo's. Needs the npm registry or a warm npm cache |
 | `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
+
+bpmnlint, the round-trip, the XSD generator (and its drift guard) and
+`xsd:ext` read the descriptors from `"moddleExtensions"` in `.bpmnlintrc` and
+nothing else, so register a new descriptor there under its prefix; the
+round-trip, the XSD generator and `xsd:ext` fail on an `extension/model/*.json`
+that is not listed. Every check that reads the example diagrams (both lint
+runs, the round-trip, `xsd`, `xsd:ext` and the package smoke test) finds them
+with one rule (any `.bpmn` file under `examples/`, in any letter case and at
+any depth), and fails instead of passing when there is none. Each positive fixture must hold data of
+your types, in the descriptor's own namespace URI: one without it, or with data
+in another format version of the namespace, fails the round-trip. See
+[Fixtures](README.md#fixtures) in the README.
 
 For every lint rule you add, add a positive fixture in `examples/valid/` **and**
 a deliberately broken one in `examples/invalid/`, plus a RuleTester test in

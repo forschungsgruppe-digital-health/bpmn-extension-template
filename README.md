@@ -198,6 +198,8 @@ Key descriptor conventions:
 │   ├── valid/                  # positive fixtures — must pass lint
 │   └── invalid/                # negative fixtures — must fail lint
 ├── tools/
+│   ├── lib/                    # shared by the checks: descriptors from .bpmnlintrc, diagram discovery
+│   ├── lint.mjs                # bpmnlint over a directory's diagrams (lint:valid, lint:invalid)
 │   ├── validate-xsd.sh         # BPMN-core XSD validation (xmllint)
 │   ├── moddle-roundtrip.mjs    # fromXML -> toXML -> fromXML; fails on lossy reads or changes
 │   ├── moddle-to-xsd.mjs       # generate extension XSD from the descriptor
@@ -275,7 +277,12 @@ after `npm install`, the cache holds every package it installs.
    `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` (`PREFIX`,
    `NAMESPACE_URI`, and `NAMESPACE_BASE`: the `uri` without its format
    version). `npm run test:lint` fails until they match the descriptor.
-4. **Model your data** in `extension/model/<your>.json`, then regenerate the
+4. **Model your data** in `extension/model/<your>.json` and register it in
+   `.bpmnlintrc` under `moddleExtensions`, keyed by its `prefix`
+   (`"myext": "./extension/model/myExtension.json"`). That entry is the single
+   list of descriptors: bpmnlint loads them from it, and so do the round-trip,
+   the XSD generator and `xsd:ext`, which fail on a descriptor in
+   `extension/model/` that is not listed there. Then regenerate the
    extension XSD with `npm run xsd:gen` and commit `extension/model/<your>.xsd`
    alongside it (the drift guard in `npm run validate` fails on a stale XSD).
 5. **Write rules** in the lint plugin for any constraint the XSD cannot check
@@ -295,7 +302,10 @@ after `npm install`, the cache holds every package it installs.
    range, not a pin); 12.0.0 and 12.1.0 need Node 24 and are excluded by that
    range.
 6. **Add fixtures:** a positive diagram in `examples/valid/` and a deliberately
-   broken one in `examples/invalid/` for every rule you add.
+   broken one in `examples/invalid/` for every rule you add. Every positive
+   diagram must hold data of your types, and every descriptor must appear in
+   at least one of them; see [Fixtures](#fixtures) for what the checks
+   require of them.
 7. **Run the full check:** `npm run validate` — the same gate CI runs.
 8. *(Optional)* add bpmn-js modules under `extension/src/` for editor behaviour.
    `npm run validate` syntax-checks every script there and bundles the module
@@ -452,15 +462,15 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 
 | Stage | Command | What it proves |
 |-------|---------|----------------|
-| Lint (positive) | `npm run lint:valid` | Valid diagrams satisfy `bpmnlint:recommended` + your rules. |
+| Lint (positive) | `npm run lint:valid` | Valid diagrams satisfy `bpmnlint:recommended` + your rules. Fails if `examples/valid/` is missing or holds no diagram. |
 | Lint (negative) | `npm run lint:invalid:expect-fail` | bpmnlint **rejects** each broken diagram in `examples/invalid/`, linted on its own, with at least one error from your plugin's rules. Fails if lint passes on any fixture, if bpmnlint or a rule crashes, or if a fixture reports a parse error or import warning. It does not check which plugin rule fires on which file. (`npm run lint:invalid` is the raw lint run, which exits non-zero.) |
-| Round-trip | `npm run roundtrip` | Every example goes through `bpmn-moddle` (`fromXML`, `toXML`, `fromXML` again) with your descriptor registered, without warnings and without loss: no extension value is changed while reading (a `Boolean` other than `true`/`false`, which moddle reads as `false`; an `Integer` or `Real` that becomes `NaN` or another number; a repeated single-valued child element, of which moddle keeps only the last), and the re-imported model equals the first one. |
-| XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. |
-| XSD drift guard | `npm run xsd:gen:check` | The committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from the descriptor, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
-| XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from the descriptor: the **structure** of your custom data. Also fails on any element or attribute in your namespace that the XSD does not declare (e.g. a misspelled `<myext:annotationn>`), which xmllint alone accepts. |
+| Round-trip | `npm run roundtrip` | Every example goes through `bpmn-moddle` (`fromXML`, `toXML`, `fromXML` again) with your descriptors registered, without warnings and without loss: no extension value is changed while reading (a `Boolean` other than `true`/`false`, which moddle reads as `false`; an `Integer` or `Real` that becomes `NaN` or another number; a repeated single-valued child element, of which moddle keeps only the last), and the re-imported model equals the first one. Also fails on a diagram that binds a registered prefix to another URI, and on a [positive fixture](#fixtures) without data of your types or with data in another format version of your namespace; and unless every descriptor appears in some positive fixture. |
+| XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. Fails if `examples/` is missing or holds no diagram. |
+| XSD drift guard | `npm run xsd:gen:check` | For every registered descriptor, the committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from it, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
+| XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from each registered descriptor: the **structure** of your custom data. Also fails on any element or attribute in your namespace that the XSD does not declare (e.g. a misspelled `<myext:annotationn>`), which xmllint alone accepts, and on a diagram that binds your prefix to another URI (e.g. `…/1.1`), whose data the XSD would not cover. |
 | Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules and sets `repository.url`, which npm provenance requires. |
 | Version check | `npm run versions` | Every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Catches an updater that Release Please skipped, which the drift guard misses when the descriptor and XSD were both left behind. Read-only. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on a missing `repository.url`. Two repository guards run here too: the agent skill links, and every action under `.github/` must be pinned to a full commit SHA with its version in a comment. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on a missing `repository.url`. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). Two repository guards run here too: the agent skill links, and every action under `.github/` must be pinned to a full commit SHA with its version in a comment. |
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
@@ -505,6 +515,36 @@ The tools are the source of truth: the pass/fail decision is deterministic and
 made by `bpmnlint`, `bpmn-moddle`, and `xmllint` — not by a language model. The
 agent skills only orchestrate and explain them, which keeps the workflow
 reliable and independent of any particular agent or model.
+
+### Fixtures
+
+A check that finds nothing to check fails instead of passing, so a moved,
+emptied or renamed fixture set, or a new descriptor, cannot turn the gate
+green by accident:
+
+- **Which diagrams.** Every check finds the diagrams with one rule
+  ([`tools/lib/diagrams.mjs`](tools/lib/diagrams.mjs)): every file under
+  `examples/` (positive ones in `examples/valid/`, negative ones in
+  `examples/invalid/`), at any depth, whose name ends in `.bpmn` in any letter
+  case, except hidden files and directories. An empty or missing
+  `examples/valid/` fails the positive lint and the round-trip, an empty or
+  missing `examples/invalid/` the negative lint, and an `examples/` without any
+  diagram every check over it. A file name with glob syntax (`[ ]`, `{ }`,
+  `*`, `\`) fails too: bpmnlint would read it as a pattern instead of the file.
+- **Which descriptors.** The descriptors are the entries of
+  `"moddleExtensions"` in `.bpmnlintrc`
+  ([`tools/lib/config.mjs`](tools/lib/config.mjs)). Each entry's key must be
+  the descriptor's `prefix`, and every `extension/model/*.json` must be
+  listed, or the round-trip, `xsd:gen`, `xsd:gen:check` and `xsd:ext` fail.
+- **Positive fixtures** (`examples/valid/`) must hold data that bpmn-moddle
+  reads as a type of one of your descriptors (an element such as
+  `<myext:annotation>`, or an attribute of an `extends` type), and each
+  descriptor must appear in at least one of them. They must not bind a
+  registered prefix to another URI, and must not use another format version
+  of your namespace (`…/my-extension/2.0`) under any prefix: bpmn-moddle reads
+  such data as untyped generic elements, which no check would see. Data in
+  another format version belongs in `examples/invalid/`, as
+  `other-namespace-version.bpmn` shows.
 
 ---
 

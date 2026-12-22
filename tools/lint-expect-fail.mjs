@@ -19,13 +19,17 @@
 // be hidden by the errors the other fixtures still produce. It does not check
 // *which* plugin rule fires on which fixture.
 //
-// Requires Node >= 22 (uses fs.globSync) and a prior `npm install`.
-import { readFileSync, globSync } from 'node:fs';
+// The fixtures are found with the discovery rule all checks share
+// (tools/lib/diagrams.mjs); none at all fails.
+//
+// Requires a prior `npm install`.
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
+import { DiagramsError, findDiagrams } from './lib/diagrams.mjs';
 
-const INVALID_GLOB = 'examples/invalid/**/*.bpmn';
+const INVALID_DIR = 'examples/invalid';
 
 function fail(message, details = '') {
   console.error(`FAIL negative lint: ${message}`);
@@ -48,9 +52,15 @@ function pluginPrefixes(config) {
   return [...prefixes];
 }
 
-const fixtures = globSync(INVALID_GLOB).sort();
+let fixtures = [];
+try {
+  fixtures = findDiagrams(INVALID_DIR);
+} catch (err) {
+  if (!(err instanceof DiagramsError)) throw err;
+  fail(err.message);
+}
 if (!fixtures.length) {
-  fail(`no negative fixtures match ${INVALID_GLOB}; add one per lint rule.`);
+  fail(`no negative fixture (*.bpmn) under ${INVALID_DIR}/; add one per lint rule.`);
 }
 
 let bin;

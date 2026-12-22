@@ -12,11 +12,12 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BpmnModdle } from 'bpmn-moddle';
+import { findDiagrams } from '../lib/diagrams.mjs';
 import { compareModels, createRoundtrip, lossyRead } from '../moddle-roundtrip.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -99,7 +100,7 @@ async function assertNoProblem(roundtrip, xml) {
 }
 
 describe('the repository\'s examples', () => {
-  const files = globSync('examples/**/*.bpmn', { cwd: repoRoot });
+  const files = findDiagrams('examples', { cwd: repoRoot });
 
   test('there are examples to check', () => {
     assert.ok(files.length > 0);
@@ -296,6 +297,81 @@ describe('compareModels: the model after toXML/fromXML must equal the first pars
   }
 });
 
+describe('namespaces and positive fixtures (issue #34)', () => {
+  const MYEXT_NS = `xmlns:myext="${descriptor.uri}"`;
+  const positive = (roundtrip) => (xml) => roundtrip(xml, { positive: true });
+
+  test('the valid fixture holds myext data', async () => {
+    const { problems, typed } = await roundtripMyext.check(validFixture, { positive: true });
+    assert.deepEqual(problems, []);
+    assert.deepEqual([...typed], ['myext']);
+  });
+
+  test('a positive fixture without extension data fails; a negative one may lack it', async () => {
+    await assertOneProblem(positive(roundtripFx), diagram(), 'fixture', /^fixture: no fx data that bpmn-moddle reads/);
+    await assertNoProblem(roundtripFx, diagram());
+  });
+
+  test('generic data of a namespace without a descriptor does not count as extension data', async () => {
+    const xml = diagram({ ns: ' xmlns:foo="http://example.com/foo"', ext: '<foo:bar a="1" />' });
+    await assertOneProblem(positive(roundtripFx), xml, 'fixture', /no fx data/);
+  });
+
+  test('an attribute of an "extends" type counts as extension data', async () => {
+    const { problems, typed } = await roundtripFx.check(diagram({ task: ' fx:priority="3"' }), { positive: true });
+    assert.deepEqual(problems, []);
+    assert.deepEqual([...typed], ['fx']);
+  });
+
+  test('binding the registered prefix to another URI fails before bpmn-moddle reads the diagram', async () => {
+    const xml = edit(validFixture, MYEXT_NS, 'xmlns:myext="http://example.com/schema/my-extension/1.1"');
+    await assertOneProblem(
+      roundtripMyext,
+      xml,
+      'namespace',
+      /^namespace: line 2: xmlns:myext=".*\/my-extension\/1\.1" binds the registered prefix myext to another namespace/
+    );
+  });
+
+  test('another format version of the namespace fails only in a positive fixture', async () => {
+    const xml = readFileSync(join(repoRoot, 'examples', 'invalid', 'other-namespace-version.bpmn'), 'utf8');
+    await assertNoProblem(roundtripMyext, xml);
+    const problems = await positive(roundtripMyext)(xml);
+    assert.equal(problems.length, 2, problems.join('\n'));
+    assert.match(problems[0], /^namespace: line 2: xmlns:myext2=".*\/my-extension\/2\.0" is another format version of the myext namespace/);
+    assert.match(problems[1], /^fixture: no myext data/);
+  });
+
+  test('every descriptor given is checked', async () => {
+    const both = createRoundtrip([descriptor, fx]);
+    const xml = edit(validFixture, MYEXT_NS, `${MYEXT_NS} xmlns:fx="${fx.uri}"`).replace(
+      '<bpmn:task id="Task_1"',
+      '<bpmn:task id="Task_1" fx:urgent="1"'
+    );
+    await assertOneProblem(both, xml, 'read', /fx:urgent "1" is read as false/);
+    const { problems, typed } = await both.check(xml.replace('fx:urgent="1"', 'fx:urgent="true"'), { positive: true });
+    assert.deepEqual(problems, []);
+    assert.deepEqual([...typed].sort(), ['fx', 'myext']);
+  });
+
+  test('an extra descriptor is registered, but its data is not checked', async () => {
+    const withExtra = createRoundtrip(descriptor, { extra: [fx] });
+    const xml = edit(validFixture, MYEXT_NS, `${MYEXT_NS} xmlns:fx="${fx.uri}"`).replace(
+      '<bpmn:task id="Task_1"',
+      '<bpmn:task id="Task_1" fx:urgent="1"'
+    );
+    const { problems, typed } = await withExtra.check(xml, { positive: true });
+    assert.deepEqual(problems, []);
+    assert.deepEqual([...typed], ['myext']);
+  });
+});
+
+// The valid fixture with `from` replaced by `to` (every occurrence).
+function edit(xml, from, to) {
+  assert.ok(xml.includes(from), `the fixture no longer contains ${from}`);
+  return xml.split(from).join(to);
+}
+
 describe('lossyRead', () => {
   test('ignores String and non-string raw values', () => {
     assert.equal(lossyRead('String', 'x', 'x'), null);
@@ -346,5 +422,18 @@ describe('CLI', () => {
     const r = run('empty', {});
     assert.equal(r.code, 1, r.stdout);
     assert.match(r.stderr, /No example diagrams found/);
+  });
+
+  test('finds diagrams in any letter case and in subdirectories (issue #34)', () => {
+    const r = run('case', { 'A.BPMN': validFixture });
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^OK {3}examples\/valid\/A\.BPMN$/m);
+  });
+
+  test('exits 1 when no positive fixture holds extension data (issue #34)', () => {
+    const r = run('no-data', { 'a.bpmn': validFixture.replace(/<myext:annotation[\s\S]*<\/myext:annotation>/, '') });
+    assert.equal(r.code, 1, r.stdout);
+    assert.match(r.stderr, /^FAIL examples\/valid\/a\.bpmn\n {5}- fixture: no myext data/m);
+    assert.match(r.stderr, /^FAIL extension\/model\/myExtension\.json: no positive fixture/m);
   });
 });

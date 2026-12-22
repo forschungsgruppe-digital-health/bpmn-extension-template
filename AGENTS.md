@@ -34,6 +34,8 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 ## Always do
 - Run `npm run validate` before proposing a commit or PR. It is the full gate, the same one CI runs.
 - After changing the moddle descriptor, run `npm run xsd:gen` and commit the regenerated `extension/model/*.xsd` with it.
+- Register every descriptor in `extension/model/` under `moddleExtensions` in `.bpmnlintrc`, keyed by its `prefix`. The round-trip, the XSD generator and `xsd:ext` read the descriptors only from there (`tools/lib/config.mjs`) and fail on one that is not listed.
+- Keep extension data in every positive fixture (`examples/valid/`), in the descriptor's own namespace URI, and use every descriptor in at least one of them: `npm run roundtrip` fails otherwise. Never make a check pass by removing a fixture or its extension data.
 - Keep custom data in its own namespace; never reuse the `bpmn:` prefix for extension data.
 - Treat `tools/` output as the decision. Do not declare conformance from your own reading of a diagram.
 - Keep `extension/src/index.js` (the package's main entry) free of imports of the optional properties-panel peers; that code goes behind `extension/src/properties-panel.js` (`./properties-panel`).
