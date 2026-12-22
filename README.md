@@ -431,7 +431,7 @@ skill wraps the deterministic tools above:
 - **bpmn-conformance** — run the full conformance pipeline and report per stage.
 - **moddle-extension-review** — review a model descriptor for structure and namespace hygiene.
 - **bpmn-naming-publishing** — check packaging/naming before release.
-- **architecture-review** — multi-axis code & architecture review (correctness, readability, architecture, security, performance), vendored from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) (MIT).
+- **architecture-review** — multi-axis code & architecture review (correctness, readability, architecture, security, performance), vendored from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) (MIT). Its header records the upstream base revision, the local adaptations (including how its "Tests pass" / "Build succeeds" items map to `npm run validate` and `npm run demo:build`) and how to re-sync it on purpose.
 
 `AGENTS.md` is the single source of project context; `CLAUDE.md` imports it (and
 other agents — Cursor, Codex — can be pointed at the same file), so you maintain
