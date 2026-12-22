@@ -15,6 +15,6 @@
     "bpmn-js-properties-panel": "^5.30.0"
   },
   "devDependencies": {
-    "vite": "^6.0.0"
+    "vite": "^8.4.5"
   }
 }

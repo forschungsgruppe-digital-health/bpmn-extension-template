@@ -164,7 +164,7 @@ children use `"isMany": true`; element text uses `"isBody": true`.
 ## Using the template
 
 1. **Create your repo** from this template and clone it.
-2. **Install dependencies:** `npm install` (Node 22+; an `engines` field enforces
+2. **Install dependencies:** `npm install` (Node 22.12+; an `engines` field enforces
    this). It also pulls the bpmn-js UI stack and Vite via the `demo/` workspace —
    that is expected, not bloat (the published package ships only `extension/`).
 3. **Rename the placeholder** everywhere: `myext` → your prefix,
