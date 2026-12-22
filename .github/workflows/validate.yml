@@ -56,7 +56,8 @@ jobs:
       # stack, so a broken import or a removed export fails here instead of in
       # consumers' builds. The package smoke test packs the package, installs
       # the tarball into a scratch consumer and bundles its "exports" entry
-      # points (the npm install above leaves every package it needs in the npm
+      # points, then installs the packed lint plugin and lints the examples
+      # with it (the npm install above leaves every package it needs in the npm
       # cache).
       - name: Full gate (npm run validate)
         run: npm run validate

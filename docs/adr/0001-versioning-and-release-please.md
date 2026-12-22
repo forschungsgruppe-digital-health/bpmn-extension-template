@@ -12,6 +12,7 @@ single version so a consumer can tell which release a file came from:
 
 - the published package (`package.json`),
 - the lint plugin (`extension/lint/bpmnlint-plugin-myext/package.json`),
+  published by the same release as a package of its own,
 - the moddle descriptor (`extension/model/myExtension.json`),
 - the generated XSD (`extension/model/myExtension.xsd`).
 

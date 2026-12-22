@@ -2,6 +2,22 @@
   "name": "bpmnlint-plugin-myext",
   "version": "0.1.0",
   "description": "Custom bpmnlint rules for the MyExtension BPMN extension.",
+  "keywords": [
+    "bpmnlint",
+    "bpmnlint-plugin"
+  ],
   "main": "index.js",
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/forschungsgruppe-digital-health/bpmn-extension-template.git",
+    "directory": "extension/lint/bpmnlint-plugin-myext"
+  },
+  "files": [
+    "index.js",
+    "rules"
+  ],
+  "peerDependencies": {
+    "bpmnlint": "^11.5.0 || ^12.0.0"
+  }
 }

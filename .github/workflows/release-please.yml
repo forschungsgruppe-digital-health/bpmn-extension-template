@@ -103,3 +103,14 @@ jobs:
         run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # The lint plugin is a package of its own: bpmnlint loads
+      # "plugin:myext/recommended" only from an installed package named
+      # bpmnlint-plugin-myext, never from a folder inside the main package.
+      # Release Please bumps its version together with the root package
+      # ("extra-files" in release-please-config.json), so both are published
+      # with the same version from the same release.
+      - name: Publish the lint plugin to npm
+        run: npm publish --workspace extension/lint/bpmnlint-plugin-myext --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

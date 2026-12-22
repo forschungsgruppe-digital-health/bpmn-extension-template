@@ -36,6 +36,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 - Keep custom data in its own namespace; never reuse the `bpmn:` prefix for extension data.
 - Treat `tools/` output as the decision. Do not declare conformance from your own reading of a diagram.
 - Keep `extension/src/index.js` (the package's main entry) free of imports of the optional properties-panel peers; that code goes behind `extension/src/properties-panel.js` (`./properties-panel`).
+- Keep the lint plugin (`extension/lint/bpmnlint-plugin-myext/`, published as its own package `bpmnlint-plugin-myext`) free of dependencies: rules may `require` only Node built-ins and the plugin's own files, so inline small helpers (as the sample rule does with `is()`). Keep its `LICENSE` identical to the root `LICENSE`. `npm run package:smoke` checks both.
 - When bumping a peer (`bpmn-js`, `diagram-js`, the properties panels), change its root `devDependencies` range and, where the demo lists it, `demo/package.json` together (it does not list `diagram-js`, which it gets through `bpmn-js`), and update the peer table in `README.md` (*Versioning & publishing*), so root and demo resolve one copy.
 - In `.github/workflows/`, keep `permissions: contents: read` at workflow level, grant any extra scope on the one job that needs it, and set `persist-credentials: false` on every `actions/checkout` step (see *Continuous integration* in `README.md`).
 
@@ -71,4 +72,4 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - Tool smoke tests: `npm run test:tools`
 - Lint rule tests (bpmnlint RuleTester, one file per rule under `extension/lint/bpmnlint-plugin-myext/test/rules/`): `npm run test:lint`
 - Editor module (`extension/src/`): syntax `npm run src:syntax`, bundle via the demo `npm run demo:build`
-- Package smoke test (pack, install as a consumer, resolve `exports`, bundle the entry points; needs the npm registry or a warm cache): `npm run package:smoke`
+- Package smoke test (pack, install as a consumer, resolve `exports`, bundle the entry points, then lint the examples with the packed lint plugin; needs the npm registry or a warm cache): `npm run package:smoke`

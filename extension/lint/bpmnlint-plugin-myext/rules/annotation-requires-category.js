@@ -1,5 +1,3 @@
-const { is } = require('bpmnlint-utils');
-
 /**
  * Every myext:Annotation must carry a non-empty "category" attribute. A missing
  * attribute, an empty one and a whitespace-only one are all rejected.
@@ -48,6 +46,27 @@ module.exports = function () {
 
   return { check };
 };
+
+/**
+ * Is `node` of the given type, or of a subtype of it? A type without a prefix
+ * means a `bpmn:` type.
+ *
+ * The same check as `is` from bpmnlint-utils, inlined on purpose: the plugin
+ * is published as a package of its own and declares no dependencies.
+ * bpmnlint-utils would resolve only where npm happens to hoist bpmnlint's copy
+ * next to the plugin; under pnpm, Yarn PnP or npm's linked install strategy
+ * the rule would fail to load. Rules may `require` only Node built-ins and
+ * files of this plugin (`npm run package:smoke` loads them in a linked install).
+ */
+function is(node, type) {
+  if (type.indexOf(':') === -1) {
+    type = 'bpmn:' + type;
+  }
+
+  return typeof node.$instanceOf === 'function'
+    ? node.$instanceOf(type)
+    : node.$type === type;
+}
 
 function isBlank(value) {
   return value === undefined || value === null || String(value).trim() === '';

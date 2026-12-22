@@ -20,9 +20,18 @@ Run `npm run conventions`, then confirm:
   (for the main entry) imports an optional peer.
 - `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` are optional
   peers, and only the `./properties-panel` entry point imports them.
-- In a repo created from this template, `LICENSE` names your own copyright
+- The lint plugin (`extension/lint/bpmnlint-plugin-myext/package.json`) is
+  published as its own package. `npm run conventions` does not read it, so
+  check by hand: the name starts with `bpmnlint-plugin-`, `license` is set,
+  there are no `dependencies` (its rules `require` only Node built-ins and the
+  plugin's own files), `bpmnlint` is a peer (`^11.5.0 || ^12.0.0`), `files`
+  lists `index.js` and `rules`, `repository` has the repo URL and the
+  plugin's `directory`, and there is no `exports` map. `npm run package:smoke`
+  must pass: it installs the packed plugin and lints the examples with it.
+- In a repo created from this template, `LICENSE` and its copy
+  `extension/lint/bpmnlint-plugin-myext/LICENSE` name your own copyright
   holder and year, and the `author` field in `package.json` names your own
-  holder. Neither may still say `Forschungsgruppe Digital Health` (the
+  holder. None of them may still say `Forschungsgruppe Digital Health` (the
   template's holder). Leave `skills/architecture-review/LICENSE` (the vendored
   skill's upstream notice) as is.
 - In a repo created from this template, `SECURITY.md` sends reporters to your
@@ -32,7 +41,10 @@ Run `npm run conventions`, then confirm:
   settings*).
 - Publishing runs inside `.github/workflows/release-please.yml` when the Release
   Please PR is merged — **not** on a tag push (a tag pushed by `GITHUB_TOKEN`
-  starts no second workflow). An `NPM_TOKEN` repository secret must be set.
+  starts no second workflow). It publishes the main package and then the lint
+  plugin (`npm publish --workspace extension/lint/bpmnlint-plugin-myext`), both
+  with the release version. An `NPM_TOKEN` repository secret with publish
+  rights for both packages must be set.
 - Both the tag and the publish wait for the `verify` job, which runs the full
   `npm run validate` gate (via `validate.yml`) on the commit pushed to `main`;
   `publish` packs exactly that commit. Keep `publish` listing `verify` in its
