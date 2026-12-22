@@ -16,8 +16,9 @@
 //     "optionalDependencies": the extension plugs into the application's copy;
 //   - a bpmn-js-* module declares bpmn-js and diagram-js as required (not
 //     optional) peers;
-//   - it has an entry point ("exports" or "main"), and every "exports" target
-//     and "main" is a file in the tarball;
+//   - it has an entry point: "exports" with a "." entry (once "exports" is
+//     set, "main" does not count), or else "main"; every "exports" target and
+//     "main" is a file in the tarball;
 //   - every package a shipped script imports is declared: the bpmn.io UI stack
 //     as a peer (the properties-panel packages may be optional peers), any
 //     other package as a dependency or peer. Relative imports must resolve to
@@ -367,11 +368,40 @@ function exportTargetPacked(path, files) {
   return files.has(path);
 }
 
+// What "exports" maps the package root (".") to, as Node reads the field: a
+// string or an array is the root's target, an object whose keys are all
+// conditions ("import", "default", ...) is the root's conditions, and an
+// object of subpaths ("./x") maps the root only under its "." key. Returns
+// INVALID for an object that mixes subpaths and conditions, which Node
+// rejects (ERR_INVALID_PACKAGE_CONFIG).
+const INVALID = Symbol('invalid');
+function rootExport(exportsField) {
+  if (typeof exportsField === 'string' || Array.isArray(exportsField)) return exportsField;
+  if (!exportsField || typeof exportsField !== 'object') return undefined;
+  const keys = Object.keys(exportsField);
+  const subpaths = keys.filter((k) => k.startsWith('.'));
+  if (subpaths.length && subpaths.length !== keys.length) return INVALID;
+  return subpaths.length ? exportsField['.'] : exportsField;
+}
+
 function checkEntryPoints(label, manifest, files) {
-  if (manifest.exports === undefined && manifest.main === undefined) {
+  // Node ignores "exports": null, as if the field were absent.
+  if (manifest.exports == null && manifest.main === undefined) {
     report(label, `has neither "exports" nor "main", so \`import '${manifest.name}'\` fails with ` +
       'ERR_MODULE_NOT_FOUND; add an "exports" map');
     return;
+  }
+  if (manifest.exports != null) {
+    // Once "exports" is set, Node and bundlers ignore "main" for the bare
+    // specifier, so the root has to be exported there.
+    const root = rootExport(manifest.exports);
+    if (root === INVALID) {
+      report(label, '"exports" mixes subpaths ("./...") and conditions at its top level, which Node rejects ' +
+        '(ERR_INVALID_PACKAGE_CONFIG); put the conditions under "."');
+    } else if (!exportTargets(root).length) {
+      report(label, `"exports" has no "." entry, so \`import '${manifest.name}'\` fails with ` +
+        'ERR_PACKAGE_PATH_NOT_EXPORTED ("main" does not count once "exports" is set)');
+    }
   }
   for (const target of exportTargets(manifest.exports)) {
     if (!target.startsWith('./')) {
@@ -526,7 +556,7 @@ function checkLintPlugin({ dir, label, manifest }, files) {
     report(label, `name "${manifest.name}" must be "bpmnlint-plugin-<name>" (or "@scope/bpmnlint-plugin-<name>"): ` +
       'bpmnlint loads "plugin:<name>/..." only from a package named so');
   }
-  if (manifest.exports !== undefined) {
+  if (manifest.exports != null) {
     report(label, 'has an "exports" map; remove it: bpmnlint loads each rule by its deep path ' +
       `(${manifest.name}/rules/<rule>), which an "exports" map blocks`);
   }

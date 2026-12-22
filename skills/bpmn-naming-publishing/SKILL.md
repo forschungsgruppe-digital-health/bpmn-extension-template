@@ -33,10 +33,10 @@ design.
 - `exports` in `package.json` lists every public import path (`.`,
   `./properties-panel`, `./moddle`, `./xsd`, `./package.json`), and
   `npm run package:smoke` passes. `npm run conventions` fails if there is
-  neither `exports` nor `main` or a target is not in the tarball; the smoke
-  test installs the packed tarball as a consumer and fails on an entry that
-  does not resolve, is missing from the tarball, or (for the main entry)
-  imports an optional peer.
+  neither `exports` nor `main`, `exports` has no `.` entry, or a target is
+  not in the tarball; the smoke test installs the packed tarball as a
+  consumer and fails on an entry that does not resolve, is missing from the
+  tarball, or (for the main entry) imports an optional peer.
 - `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` are optional
   peers, and only the `./properties-panel` entry point imports them.
   `npm run conventions` fails if a shipped script imports a package that is

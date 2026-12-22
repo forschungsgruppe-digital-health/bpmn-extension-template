@@ -194,6 +194,33 @@ const failing = [
     p.peerDependenciesMeta['bpmn-js'] = { optional: true };
   }), [violation('package.json', '"bpmn-js" is a required peer of a bpmn-js extension; do not mark it optional')]],
 
+  // The main package's own fields. A name without "bpmn-js-" turns off the
+  // bpmn-js peer rules, so the missing bpmn-js peer is a case of its own.
+  ['broken main manifest', (d) => editJson(d, 'package.json', (p) => {
+    p.name = 'my-extension';
+    p.type = 'commonjs';
+    delete p.license;
+    p.exports.import = p.exports['.'];
+  }), [
+    violation('package.json', 'name "my-extension" should start with "bpmn-js-" or "bpmnlint-plugin-"'),
+    violation('package.json', '"type" should be "module"'),
+    violation('package.json', 'missing "license" field'),
+    violation('package.json', '"exports" mixes subpaths \\("\\./\\.\\.\\."\\) and conditions')
+  ]],
+  ['no LICENSE, no bpmn-js peer, no root export', (d) => {
+    rmSync(join(d, 'LICENSE'));
+    editJson(d, 'package.json', (p) => {
+      delete p.peerDependencies['bpmn-js'];
+      delete p.exports['.'];
+    });
+  }, [
+    violation('package.json', 'the tarball of \\S+ has no LICENSE file'),
+    violation('package.json', 'a bpmn-js extension must declare "bpmn-js" as a peerDependency'),
+    // "main" is still set, but Node ignores it once "exports" is.
+    violation('package.json', '"exports" has no "\\." entry, so `import \'[^\']+\'` fails with ' +
+      'ERR_PACKAGE_PATH_NOT_EXPORTED')
+  ]],
+
   // Imports of the shipped scripts.
   ['broken imports', (d) => {
     write(d, 'extension/src/util.js', "import { isArray } from 'min-dash';\nexport default isArray;\n");
@@ -319,6 +346,10 @@ const passing = [
     ].join('\n'));
     editJson(d, `${PLUGIN}/package.json`, (p) => { p.dependencies = { 'bpmnlint-utils': '^1.1.1' }; });
   }],
+  // Root conditions without subpaths ("exports" sugar for ".").
+  ['conditions-only exports', (d) => editJson(d, 'package.json', (p) => {
+    p.exports = { import: p.exports['.'], default: p.exports['.'] };
+  })],
   ['placeholders without --publish', placeholderNames],
   ['own names with --publish', ownNames, ['--publish']]
 ];
