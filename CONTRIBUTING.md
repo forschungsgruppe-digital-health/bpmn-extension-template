@@ -37,7 +37,7 @@ stops at the first failure. Individual checks:
 | Command | Purpose |
 |---------|---------|
 | `npm run lint:valid` | `examples/valid/` must pass lint |
-| `npm run lint:invalid:expect-fail` | `examples/invalid/` must fail lint, with at least one error from the plugin's rules; a crash, parse error or import warning counts as a failure (negative test) |
+| `npm run lint:invalid:expect-fail` | every fixture in `examples/invalid/`, linted on its own, must fail lint with at least one error from the plugin's rules; a crash, parse error or import warning counts as a failure (negative test) |
 | `npm run lint:invalid` | raw lint run over `examples/invalid/`; exits non-zero (for debugging the negative test) |
 | `npm run roundtrip` | extension data round-trips through `bpmn-moddle` unchanged: no warning, no value moddle converts lossily on read, no difference after `toXML` and a second `fromXML` |
 | `npm run xsd` | BPMN core validates against `BPMN20.xsd` |
