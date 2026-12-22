@@ -33,8 +33,8 @@
     "!extension/**/test"
   ],
   "scripts": {
-    "lint:valid": "bpmnlint \"examples/valid/**/*.bpmn\"",
-    "lint:invalid": "bpmnlint \"examples/invalid/**/*.bpmn\"",
+    "lint:valid": "node tools/lint.mjs examples/valid",
+    "lint:invalid": "node tools/lint.mjs examples/invalid",
     "lint:invalid:expect-fail": "node tools/lint-expect-fail.mjs",
     "roundtrip": "node tools/moddle-roundtrip.mjs",
     "xsd": "bash tools/validate-xsd.sh",

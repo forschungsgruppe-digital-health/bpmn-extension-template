@@ -46,6 +46,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
+import { DiagramsError, findDiagrams } from './lib/diagrams.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const KEEP = process.argv.includes('--keep');
@@ -280,12 +281,12 @@ function configuredPluginKeys(config) {
   return keys;
 }
 
-// Run the bpmnlint CLI installed for `cwd` on `pattern`, with the .bpmnlintrc
-// in `cwd`. The absolute paths bpmnlint prints are made relative to `cwd`, so
-// two runs on copies of the same files compare equal.
-function bpmnlint(cwd, pattern) {
+// Run the bpmnlint CLI installed for `cwd` on `files` (relative to `cwd`), with
+// the .bpmnlintrc in `cwd`. The absolute paths bpmnlint prints are made
+// relative to `cwd`, so two runs on copies of the same files compare equal.
+function bpmnlint(cwd, files) {
   const bin = createRequire(join(cwd, 'package.json')).resolve('bpmnlint/bin/bpmnlint.js');
-  const res = spawnSync(process.execPath, ['--no-warnings', bin, pattern], { cwd, encoding: 'utf8' });
+  const res = spawnSync(process.execPath, ['--no-warnings', bin, ...files], { cwd, encoding: 'utf8' });
   if (res.error) fail(`could not run bpmnlint: ${res.error.message}`);
   const clean = (text) => stripVTControlCharacters(text || '')
     .split(realpathSync(cwd) + sep).join('<cwd>/')
@@ -399,9 +400,20 @@ function smokeLintPlugin({ scratch, packDir, pkg, subpaths, tarball, plugin }) {
   );
 
   for (const [kind, mustFail] of [['valid', false], ['invalid', true]]) {
-    const pattern = `examples/${kind}/**/*.bpmn`;
-    const got = bpmnlint(consumer, pattern);
-    const want = bpmnlint(ROOT, pattern);
+    // The same files the repo's own lint run checks (tools/lint.mjs), found
+    // with the shared discovery rule; the consumer has a copy of examples/.
+    const dir = `examples/${kind}`;
+    let files;
+    try {
+      files = findDiagrams(dir, { cwd: ROOT });
+    } catch (err) {
+      if (!(err instanceof DiagramsError)) throw err;
+      fail(err.message);
+    }
+    if (!files.length) fail(`no diagram under ${dir}/ to lint with the installed ${manifest.name}.`);
+    const pattern = `${dir}/`;
+    const got = bpmnlint(consumer, files);
+    const want = bpmnlint(ROOT, files);
     if (got.stderr || got.status !== (mustFail ? 1 : 0)) {
       fail(`bpmnlint with the installed ${manifest.name} exited ${got.status} on ${pattern} ` +
         `(expected ${mustFail ? 1 : 0}):\n${got.stderr || got.stdout}${ruleLoadHint(consumer, got.stderr)}`);

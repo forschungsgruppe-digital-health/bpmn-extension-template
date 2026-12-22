@@ -3,8 +3,25 @@
 // Round-trip every example diagram through bpmn-moddle with the custom
 // extension registered, and fail unless the data comes back unchanged.
 //
+// The descriptors are the ones .bpmnlintrc registers under "moddleExtensions"
+// (tools/lib/config.mjs; the run fails if an extension/model/*.json is not
+// registered there), the diagrams every one under examples/
+// (tools/lib/diagrams.mjs). Each diagram goes through these stages:
+//
+//   0. namespace  A registered prefix bound to another URI than its
+//                 descriptor's uri (xmlns:myext=".../my-extension/1.1") fails:
+//                 bpmn-moddle would read that data untyped and cannot write the
+//                 diagram back. A positive fixture (examples/valid/) also fails
+//                 on another format version of the namespace under any prefix
+//                 (xmlns:myext2=".../my-extension/2.0"); in examples/invalid/
+//                 that is a legitimate negative test for the lint plugin.
 //   1. import     fromXML. Any warning fails (unknown element or attribute,
 //                 unresolved reference, ...).
+//      fixture    A positive fixture must hold data that bpmn-moddle reads as
+//                 a type of one of this repository's descriptors (an element
+//                 such as <myext:annotation>, or an attribute of an "extends"
+//                 type). Without any, every stage below passes without having
+//                 checked extension data.
 //   2. read       Values bpmn-moddle changes while reading, without a warning,
 //                 fail. moddle converts primitive values from the XML string
 //                 silently: a Boolean is true only for exactly "true", so "1",
@@ -28,10 +45,16 @@
 // what the file says. This is the check that actually covers your
 // <extensionElements>, which the XSD does not.
 //
-// Requires Node >= 22 (uses fs.globSync) and a prior `npm install`.
-import { readFileSync, realpathSync, globSync } from 'node:fs';
+// Finally, the run fails unless every descriptor of this repository is
+// exercised: at least one positive fixture must hold data of its types.
+//
+// Requires a prior `npm install`.
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BpmnModdle } from 'bpmn-moddle';
+import { bindingProblems, ConfigError, loadDescriptors } from './lib/config.mjs';
+import { DiagramsError, findDiagrams } from './lib/diagrams.mjs';
+import { namespaceDeclarations } from './validate-xsd-ext.mjs';
 
 // moddle primitives that bpmn-moddle converts from the XML string on read
 const CONVERTED = new Set(['Boolean', 'Integer', 'Real']);
@@ -114,16 +137,18 @@ export function lossyRead(type, raw, value) {
 /**
  * Compare the model bpmn-moddle read (`typed`) with the same diagram read
  * through rawDescriptor() (`raw`), and report every extension value that the
- * real descriptor read differently from what the file says.
+ * real descriptor read differently from what the file says. `prefixes` names
+ * the extensions whose values are checked: a prefix or a Set of them.
  * @returns {string[]}
  */
-export function checkReads(typed, raw, prefix, at = label(typed)) {
+export function checkReads(typed, raw, prefixes, at = label(typed)) {
   const out = [];
   // Foreign (generic) elements keep their attributes and text as strings.
   if (typed.$descriptor.isGeneric) return out;
+  const isOurs = typeof prefixes === 'string' ? (p) => p === prefixes : (p) => prefixes.has(p);
   for (const p of typed.$descriptor.properties) {
     if (p.isVirtual) continue;
-    const ours = p.ns.prefix === prefix;
+    const ours = isOurs(p.ns.prefix);
     const typedValues = valuesOf(typed, p);
     let rawValues = valuesOf(raw, p);
     if (ours && isChildProperty(p) && !p.isMany) {
@@ -144,7 +169,7 @@ export function checkReads(typed, raw, prefix, at = label(typed)) {
     } else if (!p.isReference && !PRIMITIVES.has(p.type)) {
       typedValues.forEach((child, i) => {
         if (isElement(child) && isElement(rawValues[i])) {
-          out.push(...checkReads(child, rawValues[i], prefix, childAt(at, segmentOf(p, i), child)));
+          out.push(...checkReads(child, rawValues[i], prefixes, childAt(at, segmentOf(p, i), child)));
         }
       });
     }
@@ -221,29 +246,92 @@ export function compareModels(a, b) {
 }
 
 /**
- * Build the round-trip check for a descriptor.
- * @returns {(xml: string) => Promise<string[]>} resolves to one message per
- *   problem, each prefixed with its stage; empty if the diagram round-trips.
- *   Rejects if the XML cannot be parsed at all.
+ * The prefixes in `prefixes` (a Set) whose descriptor types hold data in the
+ * model under `root`: a typed element of the extension, or a value of one of
+ * its properties on another element (an attribute of an "extends" type, e.g.
+ * <bpmn:task myext:priority="3">). Generic elements, which bpmn-moddle made of
+ * data it has no type for, do not count.
+ * @returns {Set<string>}
  */
-export function createRoundtrip(descriptor) {
-  const { prefix } = descriptor;
-  const moddle = new BpmnModdle({ [prefix]: descriptor });
-  const rawModdle = new BpmnModdle({ [prefix]: rawDescriptor(descriptor) });
+export function typedPrefixes(root, prefixes) {
+  const found = new Set();
+  const seen = new Set();
+  const visit = (el) => {
+    if (seen.has(el) || el.$descriptor.isGeneric) return;
+    seen.add(el);
+    if (prefixes.has(el.$descriptor.ns.prefix)) found.add(el.$descriptor.ns.prefix);
+    for (const p of el.$descriptor.properties) {
+      if (p.isVirtual || !has(el, p.name)) continue;
+      if (prefixes.has(p.ns.prefix) && valuesOf(el, p).length) found.add(p.ns.prefix);
+      if (!p.isReference) valuesOf(el, p).filter(isElement).forEach(visit);
+    }
+  };
+  visit(root);
+  return found;
+}
 
-  return async function roundtrip(xml) {
+/**
+ * Build the round-trip check.
+ * @param {object|object[]} descriptors the descriptor(s) whose data is checked
+ *   (this repository's own)
+ * @param {{ extra?: object[] }} [options] `extra`: further descriptors to
+ *   register only, so their data is typed but not checked (e.g. a third-party
+ *   extension that .bpmnlintrc also lists)
+ * @returns {((xml: string, options?: { positive?: boolean }) => Promise<string[]>) &
+ *   { check: (xml: string, options?: { positive?: boolean }) => Promise<{ problems: string[], typed: Set<string> }> }}
+ *   resolves to one message per problem, each prefixed with its stage; empty
+ *   if the diagram round-trips. With `positive` (a fixture under
+ *   examples/valid/), it also fails on a diagram without data of the checked
+ *   descriptors and on another format version of their namespaces. `check`
+ *   also resolves to the prefixes whose data the diagram holds. Rejects if the
+ *   XML cannot be parsed at all.
+ */
+export function createRoundtrip(descriptors, { extra = [] } = {}) {
+  const own = [].concat(descriptors);
+  const all = [...own, ...extra];
+  const prefixes = new Set(own.map((d) => d.prefix));
+  const moddle = new BpmnModdle(Object.fromEntries(all.map((d) => [d.prefix, d])));
+  const rawModdle = new BpmnModdle(
+    Object.fromEntries([...own.map(rawDescriptor), ...extra].map((d) => [d.prefix, d]))
+  );
+  const names = [...prefixes].join(', ');
+
+  async function check(xml, { positive = false } = {}) {
     const problems = [];
+    const typed = new Set();
     const report = (stage, messages) => messages.forEach((m) => problems.push(`${stage}: ${m}`));
     const messagesOf = (warnings = []) => warnings.map((w) => w.message);
 
+    // XML the scan cannot read is left to fromXML, which reports it.
+    let declarations = [];
+    try {
+      declarations = namespaceDeclarations(xml);
+    } catch {
+      declarations = [];
+    }
+    const misbound = bindingProblems(declarations, all);
+    report('namespace', misbound);
+    // bpmn-moddle cannot write such a diagram back (toXML throws).
+    if (misbound.length) return { problems, typed };
+    if (positive) report('namespace', bindingProblems(declarations, all, { variantsOf: own }));
+
     const first = await moddle.fromXML(xml);
-    report('import', messagesOf(first.warnings));
+    const warnings = messagesOf(first.warnings);
+    report('import', warnings);
+    typedPrefixes(first.rootElement, prefixes).forEach((p) => typed.add(p));
+    if (positive && !typed.size) {
+      report('fixture', [
+        `no ${names} data that bpmn-moddle reads as a type of the descriptor (e.g. an element under ` +
+          '<bpmn:extensionElements>). A positive fixture must exercise the extension, or this round-trip, ' +
+          'the lint and the extension XSD pass without checking any of its data.'
+      ]);
+    }
     // Whatever was skipped on import is gone already; comparing what is left
     // would only repeat that.
-    if (problems.length) return problems;
+    if (warnings.length) return { problems, typed };
 
     const raw = await rawModdle.fromXML(xml);
-    report('read', checkReads(first.rootElement, raw.rootElement, prefix));
+    report('read', checkReads(first.rootElement, raw.rootElement, prefixes));
 
     const exported = await moddle.toXML(first.rootElement);
     report('export', messagesOf(exported.warnings));
@@ -251,8 +339,12 @@ export function createRoundtrip(descriptor) {
     const second = await moddle.fromXML(exported.xml);
     report('re-import', messagesOf(second.warnings));
     report('changed', compareModels(first.rootElement, second.rootElement));
-    return problems;
-  };
+    return { problems, typed };
+  }
+
+  const roundtrip = async (xml, options) => (await check(xml, options)).problems;
+  roundtrip.check = check;
+  return roundtrip;
 }
 
 // ---- CLI ---------------------------------------------------------------
@@ -268,22 +360,36 @@ const isMain = (() => {
 })();
 
 if (isMain) {
-  const descriptor = JSON.parse(
-    readFileSync(new URL('../extension/model/myExtension.json', import.meta.url), 'utf8')
+  let registered;
+  let files;
+  try {
+    registered = loadDescriptors();
+    files = findDiagrams('examples');
+  } catch (err) {
+    if (!(err instanceof ConfigError || err instanceof DiagramsError)) throw err;
+    console.error(err.message);
+    process.exit(1);
+  }
+  const own = registered.filter((d) => d.own);
+  const roundtrip = createRoundtrip(
+    own.map((d) => d.descriptor),
+    { extra: registered.filter((d) => !d.own).map((d) => d.descriptor) }
   );
-  const roundtrip = createRoundtrip(descriptor);
 
-  const files = globSync('examples/**/*.bpmn');
   if (!files.length) {
     console.error('No example diagrams found under examples/.');
     process.exit(1);
   }
 
   let failed = 0;
+  const exercised = new Set();
   for (const file of files) {
+    const positive = file.startsWith('examples/valid/');
     let problems;
     try {
-      problems = await roundtrip(readFileSync(file, 'utf8'));
+      const result = await roundtrip.check(readFileSync(file, 'utf8'), { positive });
+      problems = result.problems;
+      if (positive) result.typed.forEach((p) => exercised.add(p));
     } catch (err) {
       problems = [`parse: ${err.message}`];
     }
@@ -294,6 +400,17 @@ if (isMain) {
     } else {
       console.log(`OK   ${file}`);
     }
+  }
+
+  // Every descriptor must be exercised by a positive fixture, or the checks
+  // pass over its types without ever seeing them.
+  for (const { path, descriptor } of own) {
+    if (exercised.has(descriptor.prefix)) continue;
+    failed++;
+    console.error(
+      `FAIL ${path}: no positive fixture (a diagram under examples/valid/) holds ${descriptor.prefix} data ` +
+        'that bpmn-moddle reads as its types, so no check ever sees them. Add one.'
+    );
   }
 
   process.exit(failed ? 1 : 0);

@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateXsd } from '../moddle-to-xsd.mjs';
-import { declaredGlobals, scanXml, undeclaredNames, validateXsdExt } from '../validate-xsd-ext.mjs';
+import { declaredGlobals, namespaceDeclarations, scanXml, undeclaredNames, validateXsdExt } from '../validate-xsd-ext.mjs';
 
 const BPMN_NS = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 const XSD_NS = 'http://www.w3.org/2001/XMLSchema';
@@ -121,6 +121,15 @@ describe('declaredGlobals', () => {
     });
   });
 
+  test('namespaceDeclarations lists every declaration with its line', () => {
+    const xml = '<a xmlns="urn:a" xmlns:p="urn:p">\n  <b xmlns:q=""/>\n</a>';
+    assert.deepEqual(namespaceDeclarations(xml), [
+      { prefix: '', uri: 'urn:a', line: 1 },
+      { prefix: 'p', uri: 'urn:p', line: 1 },
+      { prefix: 'q', uri: null, line: 2 }
+    ]);
+  });
+
   test('scanXml reports elements with their parent and line', () => {
     const seen = [];
     scanXml('<a xmlns="urn:a">\n  <b x="1"/>\n</a>', (el) => seen.push([el.local, el.ns, el.parent?.local ?? null, el.line]));
@@ -173,6 +182,28 @@ describe('validateXsdExt', () => {
     assert.match(r.out, /typo\.bpmn:15: element <myext:annotationn> is not declared by the myext extension XSD/);
     assert.match(r.out, /typo\.bpmn:13: attribute myext:prio on <bpmn:task> is not declared/);
     assert.deepEqual(r.leftovers, []);
+  });
+
+  test('fails when a diagram binds the myext prefix to another URI, which the XSD does not cover (issue #34)', () => {
+    // xmllint alone passes it: the data is in a namespace nothing declares
+    const xml = edit(`xmlns:myext="${uri}"`, 'xmlns:myext="http://example.com/schema/my-extension/1.1"').replace(
+      ' category="quality"',
+      ''
+    );
+    const r = run({ diagrams: { 'other-version.bpmn': xml } });
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^FAIL .*other-version\.bpmn$/m);
+    assert.match(
+      r.out,
+      /other-version\.bpmn: line 2: xmlns:myext="http:\/\/example\.com\/schema\/my-extension\/1\.1" binds the registered prefix myext/
+    );
+    assert.deepEqual(r.leftovers, []);
+  });
+
+  test('accepts another prefix bound to another format version (the lint plugin rejects that data)', () => {
+    const xml = readFileSync(join(repoRoot, 'examples', 'invalid', 'other-namespace-version.bpmn'), 'utf8');
+    const r = run({ diagrams: { 'v2.bpmn': xml } });
+    assert.equal(r.code, 0, r.out);
   });
 
   test('still reports what xmllint rejects', () => {

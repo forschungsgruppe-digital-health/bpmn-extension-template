@@ -15,6 +15,10 @@
 //   node tools/moddle-to-xsd.mjs --strict        # exit 1 on any generator warning
 //   node tools/moddle-to-xsd.mjs --descriptor extension/model/other.json
 //
+// Without --descriptor it handles every descriptor of this repository that
+// .bpmnlintrc registers under "moddleExtensions" (tools/lib/config.mjs), and
+// fails if an extension/model/*.json is not registered there.
+//
 // CI runs `--check --strict` (npm run xsd:gen:check): the drift guard fails on
 // a stale XSD, on a schema that does not compile, and on any warning.
 //
@@ -54,6 +58,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ConfigError, loadDescriptors } from './lib/config.mjs';
 
 const XSD_NS = 'http://www.w3.org/2001/XMLSchema';
 
@@ -426,16 +431,41 @@ if (isMain) {
   const args = process.argv.slice(2);
   let check = false;
   let strict = false;
-  let descriptorPath = fileURLToPath(new URL('../extension/model/myExtension.json', import.meta.url));
+  let descriptorPaths = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--check') check = true;
     else if (args[i] === '--strict') strict = true;
-    else if (args[i] === '--descriptor' && i + 1 < args.length) descriptorPath = args[++i];
+    else if (args[i] === '--descriptor' && i + 1 < args.length) descriptorPaths = [args[++i]];
     else usageError(`unexpected argument "${args[i]}"`);
+  }
+  if (!descriptorPaths) {
+    try {
+      descriptorPaths = loadDescriptors()
+        .filter((d) => d.own)
+        .map((d) => d.file);
+    } catch (err) {
+      if (!(err instanceof ConfigError)) throw err;
+      console.error(err.message);
+      process.exit(1);
+    }
   }
   // The XSD is written next to the descriptor as <name>.xsd; anything but a
   // .json path would make that the descriptor itself.
-  if (!/\.json$/.test(descriptorPath)) usageError(`descriptor must be a .json file: ${descriptorPath}`);
+  for (const descriptorPath of descriptorPaths) {
+    if (!/\.json$/.test(descriptorPath)) usageError(`descriptor must be a .json file: ${descriptorPath}`);
+  }
+
+  // Every descriptor is handled, even after one failed; the exit code is 1 if any did.
+  let failed = false;
+  for (const descriptorPath of descriptorPaths) {
+    if (!runOne(descriptorPath, { check, strict })) failed = true;
+  }
+  process.exitCode = failed ? 1 : 0;
+}
+
+// Generate (or with `check`, verify) the XSD of one descriptor. Prints its
+// verdict and returns whether it passed.
+function runOne(descriptorPath, { check, strict }) {
   const outPath = descriptorPath.replace(/\.json$/, '.xsd');
 
   const descriptor = JSON.parse(readFileSync(descriptorPath, 'utf8'));
@@ -475,15 +505,16 @@ if (isMain) {
 
     if (problems.length) {
       problems.forEach((p) => console.error(p));
-      process.exit(1);
+      return false;
     }
     console.log(`up to date: ${outPath} (schema compiles)`);
-  } else {
-    if (strictFailure) {
-      console.error(`${strictFailure} Nothing written.`);
-      process.exit(1);
-    }
-    writeFileSync(outPath, xsd);
-    console.log(`wrote ${outPath}`);
+    return true;
   }
+  if (strictFailure) {
+    console.error(`${strictFailure} Nothing written.`);
+    return false;
+  }
+  writeFileSync(outPath, xsd);
+  console.log(`wrote ${outPath}`);
+  return true;
 }

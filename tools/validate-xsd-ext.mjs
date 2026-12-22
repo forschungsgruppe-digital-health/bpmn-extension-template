@@ -11,6 +11,12 @@
 // extension XSD; xmllint then validates core + extension together. BPMN20.xsd
 // is NOT modified.
 //
+// WHICH: every descriptor of this repository that .bpmnlintrc registers under
+// "moddleExtensions" (tools/lib/config.mjs; the run fails if an
+// extension/model/*.json is not registered), one pass per descriptor, over
+// every diagram under examples/ (tools/lib/diagrams.mjs). Finding no diagram
+// fails.
+//
 // Lax also means that an element or attribute in the extension namespace that
 // the extension XSD does NOT declare (a typo such as <myext:annotationn>, or
 // myext:prio="3" on a task) is skipped, not rejected. xmllint cannot be told
@@ -19,7 +25,10 @@
 // XSD has no global declaration for where a wildcard admits it: an element
 // whose parent is not in that namespace, and an attribute on an element that
 // is not in it. Everything inside a declared element is checked by xmllint,
-// against that element's content model.
+// against that element's content model. For the same reason it fails when a
+// diagram binds the descriptor's prefix to another URI (e.g. another format
+// version, xmlns:myext=".../my-extension/1.1"): that data is in a namespace the
+// extension XSD does not cover, so xmllint would skip all of it.
 //
 // SELF-CHECKS, run before any example; a failure prints xmllint's own output:
 //   1. The driver schema compiles and loads both imports.
@@ -38,11 +47,13 @@
 // never drift from the source of truth here.
 //
 // Requires: xmllint (libxml2-utils) and a prior `npm install`.
-import { existsSync, globSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { bindingProblems, ConfigError, loadDescriptors } from './lib/config.mjs';
+import { DiagramsError, findDiagrams } from './lib/diagrams.mjs';
 import { generateXsd } from './moddle-to-xsd.mjs';
 
 const BPMN_NS = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
@@ -92,11 +103,13 @@ const newlines = (s) => {
 /**
  * Visit the elements of an XML document in document order.
  *
- * `visit(el)` receives `{ qname, ns, local, line, parent, attrs, resolve }`:
+ * `visit(el)` receives `{ qname, ns, local, line, parent, attrs, namespaces, resolve }`:
  * `ns` is the namespace URI (null if none), `parent` the parent's `el` (null
  * for the root), `attrs` the attributes other than namespace declarations,
- * each `{ qname, ns, local, value }`, and `resolve(qname)` resolves a
- * QName-valued attribute (such as an XSD `type`) in the element's scope.
+ * each `{ qname, ns, local, value }`, `namespaces` the namespace declarations
+ * on the element, each `{ prefix, uri }` (prefix "" for `xmlns`, uri null for
+ * an empty value), and `resolve(qname)` resolves a QName-valued attribute (such
+ * as an XSD `type`) in the element's scope.
  * Throws on markup it cannot read and on an undeclared namespace prefix.
  */
 export function scanXml(xml, visit) {
@@ -112,10 +125,13 @@ export function scanXml(xml, visit) {
     if (startTag) {
       const parentScope = scope;
       const raw = [...attrText.matchAll(ATTRIBUTE)].map(([, qname, dq, sq]) => ({ qname, value: decode(dq ?? sq) }));
+      const namespaces = [];
       for (const { qname, value } of raw) {
         if (qname !== 'xmlns' && !qname.startsWith('xmlns:')) continue;
         if (scope === parentScope) scope = new Map(parentScope);
-        scope.set(qname === 'xmlns' ? '' : qname.slice('xmlns:'.length), value || null);
+        const prefix = qname === 'xmlns' ? '' : qname.slice('xmlns:'.length);
+        scope.set(prefix, value || null);
+        namespaces.push({ prefix, uri: value || null });
       }
       const elScope = scope;
       const at = line;
@@ -134,6 +150,7 @@ export function scanXml(xml, visit) {
         attrs: raw
           .filter(({ qname }) => qname !== 'xmlns' && !qname.startsWith('xmlns:'))
           .map(({ qname, value }) => ({ qname, ...split(qname, true), value })),
+        namespaces,
         resolve: (qname) => split(qname, false)
       };
       visit(el);
@@ -150,6 +167,17 @@ export function scanXml(xml, visit) {
     pos = TOKEN.lastIndex;
   }
   if (open.length) throw new Error(`<${open[open.length - 1].el.qname}> is never closed`);
+}
+
+/**
+ * Every namespace declaration in an XML document, in document order:
+ * `{ prefix, uri, line }` (prefix "" for `xmlns`, uri null for an empty value).
+ * Throws where scanXml does.
+ */
+export function namespaceDeclarations(xml) {
+  const found = [];
+  scanXml(xml, (el) => el.namespaces.forEach((n) => found.push({ ...n, line: el.line })));
+  return found;
 }
 
 /**
@@ -376,6 +404,7 @@ function run({ descriptor, files, bpmnXsd, xsd, dir, log, error }) {
     let undeclared = [];
     try {
       undeclared = undeclaredNames(xml, uri, declared);
+      for (const p of bindingProblems(namespaceDeclarations(xml), [descriptor])) problems.push(`${file}: ${p}`);
     } catch (err) {
       problems.push(`${file}: cannot scan for undeclared ${prefix} names: ${err.message}`);
     }
@@ -455,16 +484,28 @@ if (isMain) {
     process.exit(1);
   }
 
-  const descriptor = JSON.parse(
-    readFileSync(new URL('../extension/model/myExtension.json', import.meta.url), 'utf8')
-  );
-  const files = globSync('examples/**/*.bpmn');
+  let descriptors;
+  let files;
+  try {
+    descriptors = loadDescriptors().filter((d) => d.own);
+    files = findDiagrams('examples');
+  } catch (err) {
+    if (!(err instanceof ConfigError || err instanceof DiagramsError)) throw err;
+    console.error(err.message);
+    process.exit(1);
+  }
   if (!files.length) {
     console.error('No example diagrams found under examples/.');
     process.exit(1);
   }
 
   // exitCode, not exit(): validateXsdExt has already removed its temporary
-  // directory, and pending output is flushed.
-  process.exitCode = validateXsdExt({ descriptor, files });
+  // directory, and pending output is flushed. Every descriptor gets its pass,
+  // even after one failed.
+  let failed = false;
+  for (const { path, descriptor } of descriptors) {
+    if (descriptors.length > 1) console.log(`--- ${path} (${descriptor.prefix})`);
+    if (validateXsdExt({ descriptor, files }) !== 0) failed = true;
+  }
+  process.exitCode = failed ? 1 : 0;
 }
