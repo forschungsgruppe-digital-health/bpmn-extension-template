@@ -208,6 +208,11 @@ Key descriptor conventions:
    `uri` in the descriptor.
 4. **Model your data** in `extension/model/<your>.json`.
 5. **Write rules** in the lint plugin for any constraint the XSD cannot check.
+   The rules see your types only because `.bpmnlintrc` registers the descriptor
+   under `moddleExtensions`, and bpmnlint honours that key only from **11.5**
+   on. Older versions ignore it, so your rules silently report nothing. The
+   template requires `bpmnlint` `^12.2.0` (a range, not a pin); 12.0.0 and
+   12.1.0 need Node 24 and are excluded by that range.
 6. **Add fixtures:** a positive diagram in `examples/valid/` and a deliberately
    broken one in `examples/invalid/` for every rule you add.
 7. **Run the full check:** `npm run validate`.
