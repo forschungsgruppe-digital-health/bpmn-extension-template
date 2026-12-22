@@ -68,10 +68,11 @@ container is declared to accept anything from a foreign namespace, **unchecked**
 
 `tBaseElement` likewise permits `<xsd:anyAttribute namespace="##other"
 processContents="lax"/>`. `##other` means "any namespace except BPMN's own";
-`processContents="lax"` means "validate against a schema **only if** the
-processor already has one, otherwise accept without error." So a standard BPMN
-validator neither needs nor checks a schema for your extension — which is
-precisely **why no XSD is required** for a custom extension.
+`processContents="lax"` means "validate against a declaration **only if** the
+processor has one for that element or attribute, otherwise accept without
+error." So a standard BPMN validator neither needs nor checks a schema for your
+extension — which is precisely **why no XSD is required** for a custom
+extension.
 
 **Conformance treats extensions as optional and non-binding.** A conformant
 tool *may ignore* any extension — the `Extension` class's `mustUnderstand` flag
@@ -200,11 +201,19 @@ may appear in any order, as moddle reads them, so the XSD enforces neither the
 descriptor order nor how often a single-valued child occurs. `npm run xsd:ext`
 validates the examples against `BPMN20.xsd` **and** the generated XSD together,
 using a small *driver schema* that imports both — the stock `BPMN20.xsd` is
-never modified. Because `extensionElements` is `lax`,
-the extension schema is consulted only when the validator actually holds it, so
-the runner includes a self-check that deliberately feeds a malformed element and
-fails if it sneaks through. Even then the XSD covers **structure only** — the
-semantic rules stay in the lint plugin.
+never modified. Because BPMN20.xsd's wildcards are `lax`, the validator checks
+an extension element or attribute only if it holds a declaration for that very
+name. A misspelled `<myext:annotationn>`, or an undeclared `myext:prio` attribute on a
+task, is skipped rather than rejected, even with the extension schema loaded.
+So `xsd:ext` also fails on every element and attribute in the extension
+namespace that the XSD does not declare. Self-checks prove that the gate is
+engaged: the driver schema must compile, a canary with an error only the
+extension XSD can find must be rejected (else the schema is not applied), and a
+canary with an undeclared element and attribute must fail. A failing self-check
+prints xmllint's own message. If the XSD declares nothing a canary can break
+(e.g. only `extends` attributes of type `String`), nothing can prove that the
+schema is applied: that check is skipped with a loud warning. Even then the
+XSD covers **structure only** — the semantic rules stay in the lint plugin.
 
 Both checks run in `npm run validate` and in CI, so regenerate and commit the
 XSD whenever you change the descriptor.
@@ -315,7 +324,7 @@ editor and back. See [`demo/README.md`](../demo/README.md).
 | **generic element** | What bpmn-moddle makes of an element it has no descriptor type for, e.g. `myext:` data when the descriptor is not registered or the namespace URI differs: kept and written back, but untyped (`$descriptor.isGeneric`), so type checks such as `is(element, 'myext:Annotation')` miss it. `myext/no-unrecognized-extension-elements` reports it. |
 | **`extensionElements`** | The standard BPMN container under any element that holds foreign-namespace custom data. |
 | **namespace / prefix / URI** | Your data lives in its own XML namespace, identified by a stable URI you own and referenced via a short prefix (here `myext`). |
-| **`processContents="lax"`** | The XSD setting on `extensionElements` that makes a validator skip (rather than reject) content it has no schema for — why the XSD never checks your data. |
+| **`processContents="lax"`** | The XSD setting on `extensionElements` that makes a validator skip (rather than reject) content it has no declaration for — why the XSD never checks your data. |
 | **round-trip** | Parsing XML to objects and serialising back; proves your data is understood and lossless. |
 | **XSD (BPMN20.xsd)** | The official XML Schema for the BPMN core; validates `bpmn:` structure only. |
 | **DI / `bpmndi` / `dc` / `di`** | Diagram Interchange — the standard namespaces that store shape positions and waypoints (the visual layout), separate from the semantic model. |
