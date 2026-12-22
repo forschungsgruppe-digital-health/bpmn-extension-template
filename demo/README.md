@@ -46,6 +46,28 @@ the lint rules do not match them) and **`additionalModules` is the UI layer**
 > `myext/annotation-requires-category` rejects. Every edit is a single undo step
 > (Ctrl/Cmd+Z), including the one that creates `<bpmn:extensionElements>`.
 
+## Import and export status
+
+The toolbar shows how the last import went: `Imported, no warnings`, the
+number of import warnings with the first one, or the error if the import
+failed. A failed **Download** shows its error there too; a successful one
+shows the import status again. Hover the status for the full text of every
+warning (with line and column); the browser console logs the complete warning
+list and the errors.
+
+- A warning such as `unparsable content <myext:annotaton> detected` means
+  bpmn-js dropped that element and everything inside it: it is missing from the
+  properties panel and from the next Download.
+- `Export failed: no namespace uri given for prefix <ns0>` typically means the
+  diagram binds the `myext` prefix to a namespace URI other than the
+  descriptor's `uri`; nothing is downloaded.
+- No warning does not prove the data is typed: without the descriptor in
+  `moddleExtensions`, `myext:` data is kept as untyped generic elements and the
+  import reports nothing (see the two slots above).
+
+The status is a hint for trying things by hand. `npm run validate` stays the
+gate: `npm run roundtrip` fails on any import warning in `examples/`.
+
 ## Run it
 
 From the repo root (deps are installed once via the workspace):
