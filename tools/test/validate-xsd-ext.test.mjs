@@ -251,6 +251,34 @@ describe('validateXsdExt', () => {
     assert.deepEqual(r.leftovers, []);
   });
 
+  test('fails the self-check, naming the cause, when an imported schema cannot be loaded', () => {
+    // libxml2 only warns and skips the import; the driver still compiles
+    const r = run({ bpmnXsd: join(scratch, 'no such dir', 'BPMN20.xsd') });
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /Self-check FAILED: xmllint could not load a schema the driver imports\. xmllint says:/);
+    assert.match(r.out, /Failed to locate a schema at location '[^']*no%20such%20dir\/BPMN20\.xsd'/);
+    assert.doesNotMatch(r.out, /self-check OK/);
+    assert.deepEqual(r.leftovers, []);
+  });
+
+  test('fails the self-check when xmllint rejects the canary for another reason', () => {
+    // An abstract probe element is rejected as abstract, not for the canary
+    // attribute: that proves nothing about whether the XSD is applied.
+    const [probe] = declared.elements;
+    const generated = generateXsd(descriptor).xsd;
+    const xsd = generated.replace(`<xsd:element name="${probe}" `, `<xsd:element name="${probe}" abstract="true" `);
+    assert.notEqual(xsd, generated, `the generated XSD no longer contains <xsd:element name="${probe}" ...>`);
+    const r = run({ xsd });
+    assert.equal(r.code, 1, r.out);
+    assert.match(
+      r.out,
+      new RegExp(`Self-check FAILED: xmllint rejected the canary diagram, but not for an undeclared attribute on <myext:${probe}>`)
+    );
+    assert.match(r.out, /The element declaration is abstract/);
+    assert.doesNotMatch(r.out, /self-check OK/);
+    assert.deepEqual(r.leftovers, []);
+  });
+
   test('works when the schema paths contain a space', () => {
     // libxml2 drops an import whose schemaLocation is a raw path with a space
     const xsdDir = join(scratch, 'bpmn xsd');
