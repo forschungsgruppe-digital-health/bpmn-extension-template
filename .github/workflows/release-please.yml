@@ -80,7 +80,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # No step pushes with git, so do not leave the token on disk where
-          # later steps (e.g. dependency install scripts) could read it.
+          # a later step could read it.
           persist-credentials: false
 
       # This job publishes the commit `verify` checked (github.sha). Release
@@ -103,6 +103,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           registry-url: 'https://registry.npmjs.org'
+          # No npm cache in the publishing job (see "No dependency install"
+          # below). setup-node turns caching on by itself once package.json
+          # names npm in "packageManager"; this keeps it off even then.
+          package-manager-cache: false
 
       # Trusted publishing needs npm >= 11.5.1. The npm bundled with the
       # newest Node 24 is newer, but Node 22 bundles npm 10 and Node 24
@@ -118,8 +122,18 @@ jobs:
           fi
           echo "Using npm $(npm --version)"
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      # No dependency install, on purpose. Nothing this job runs needs
+      # node_modules: the conventions check imports only Node built-ins and
+      # reads `npm pack --dry-run`, the steps below read package.json with
+      # node and npm, and neither package has a prepare, prepack or
+      # prepublishOnly script, so `npm publish` packs the files as they are.
+      # An install would run the install scripts of the whole dependency tree
+      # (demo and Vite included) in the one job that can get an OIDC token
+      # for npm, where a compromised package could change extension/ or add a
+      # publish script that then runs with NODE_AUTH_TOKEN set. For the same
+      # reason this job restores no npm cache (package-manager-cache: false
+      # above). If a step here ever needs packages, install them with
+      # `npm ci --ignore-scripts` (exactly package-lock.json, no scripts).
 
       # The conventions check of the gate (both packages), plus --publish: it
       # also stops on any template placeholder left in what would be

@@ -15,9 +15,9 @@ all of them; details in the README under
 [Prerequisites](README.md#prerequisites)):
 
 - **Node.js >= 22.12** with npm. The `engines` field declares it and `.npmrc`
-  sets `engine-strict=true`, so `npm install` fails with `EBADENGINE` on an
-  older Node. CI tests Node 22 and 24; the dev container, the Pages build and
-  the npm publish use Node 24, from `.nvmrc` (see
+  sets `engine-strict=true`, so `npm ci` and `npm install` fail with
+  `EBADENGINE` on an older Node. CI tests Node 22 and 24; the dev container,
+  the Pages build and the npm publish use Node 24, from `.nvmrc` (see
   [Node.js versions](#nodejs-versions)).
 - **xmllint** for `npm run xsd` and `npm run xsd:ext` (both run by
   `npm run validate`): `libxml2-utils` on Debian/Ubuntu, preinstalled on macOS.
@@ -25,10 +25,14 @@ all of them; details in the README under
   or WSL.
 
 ```bash
-npm install        # Node 22.12+ (24 in .nvmrc); sets up the workspaces (lint plugin + demo)
+npm ci             # Node 22.12+ (24 in .nvmrc); installs package-lock.json, workspaces included (lint plugin + demo)
 npm run validate   # full gate, the same one CI runs
 npm run demo       # optional: interactive modeler playground at http://localhost:5173
 ```
+
+`package-lock.json` is committed, and `npm ci` installs exactly the tree it
+pins, the same one CI, the Pages build and the dev container install. To add,
+remove or update a dependency, see [Lockfile](#lockfile).
 
 `npm run validate` chains every check CI enforces, in this order: positive lint,
 negative lint, round-trip, XSD core, extension-XSD drift guard, XSD core +
@@ -50,7 +54,7 @@ Individual checks:
 | `npm run xsd:gen:check` | every committed extension XSD is up to date and compiles, and the generator raised no warning (drift guard, `--strict`) |
 | `npm run xsd:ext` | examples validate against BPMN core + each extension XSD, use no extension element or attribute the XSD does not declare, and bind no extension prefix to another URI |
 | `npm run conventions` | both published packages (root `package.json` and the lint plugin) follow the bpmn.io naming and packaging rules: names, `license` and LICENSE file, the `repository.url` npm provenance needs, the bpmn.io UI stack as peers only, an entry point (`exports` with a `.` entry, or `main`) whose targets are in the tarball (`npm pack --dry-run`), and a declaration for every package a shipped script imports. `npm run conventions -- --publish` (run by the `publish` job) also fails on the template's placeholders |
-| `npm run versions` | every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Read-only (see *How a release happens*) |
+| `npm run versions` | every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, the XSD line marked `x-release-please-version`, and the three version fields of `package-lock.json` (root, root package, lint-plugin workspace). Read-only (see *How a release happens*) |
 | `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus three repository guards: the skill links, that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)), and that the Node.js versions agree (see [Node.js versions](#nodejs-versions)) |
 | `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
 | `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
@@ -193,6 +197,48 @@ releases):
 
 ## Dependency updates and pinned actions
 
+### Lockfile
+
+`package-lock.json` is committed. It pins every package of the install
+(root, lint plugin and demo, transitive dependencies included) with its
+integrity hash, so the same commit installs the same tree on every machine and
+on every day. `npm audit` and GitHub's dependency graph read it too.
+
+- **Install with `npm ci`**, locally as well. It installs exactly the
+  lockfile, never changes it, and fails if it does not match `package.json`.
+  `validate.yml`, `pages.yml` and the dev container install the same way, and
+  the two workflows keep npm's download cache (setup-node's `cache: npm`,
+  keyed on the lockfile). The `publish` job of `release-please.yml` installs
+  nothing: none of its steps needs `node_modules`, so no install script of
+  the dependency tree runs in the job that can get npm credentials.
+- **Change dependencies with npm, on the Node version in `.nvmrc`** (Node 24
+  with npm 11, as in CI): `npm install <package>@<range>` (`--save-dev` for a
+  root dev dependency, `-w demo` for the demo) or `npm update <package>` for
+  a newer release inside the range. Commit `package.json` and
+  `package-lock.json` together, in the same PR. Never edit the lockfile by
+  hand. npm 10 (bundled with Node 22) rewrites a lockfile written by npm 11
+  (it drops the `libc` fields), so do not commit a lockfile it changed; on
+  Node 22, run npm 11 through `npx npm@11 install …` instead.
+- **A conflict in `package-lock.json`** (after a merge or rebase): take the
+  lockfile of the branch you merge or rebase onto
+  (`git checkout origin/dev -- package-lock.json`), run `npm install` so it
+  adds your own `package.json` changes, and commit the result.
+- **New releases arrive through pull requests.** Dependabot updates the
+  lockfile for new releases of the direct dependencies (see
+  [Dependabot](#dependabot)), and its security updates do so for vulnerable
+  transitive ones. Other transitive dependencies stay as locked until a
+  `build(deps): …` PR refreshes them with `npm update`.
+- **The lockfile carries the release version** in three fields: `version`,
+  `packages[""].version` and the lint plugin's workspace entry. npm writes
+  them from the `package.json` files; Release Please updates them in the
+  release PR, and `npm run versions` checks them (see
+  [How a release happens](#how-a-release-happens)). After a change to the
+  workspaces, such as renaming the lint plugin's folder, run `npm install`
+  and commit the lockfile with it.
+- Consumers are not affected: npm never publishes `package-lock.json`, and a
+  package's own lockfile plays no part when it is installed as a dependency.
+  What they get is decided by the `peerDependencies` ranges alone.
+
 ### Dependabot
 
 [`.github/dependabot.yml`](.github/dependabot.yml) makes Dependabot open a
@@ -206,10 +252,9 @@ PR:
   and demo must resolve one copy of each. Every other package (today only
   Vite, in the demo) gets a PR of its own. A range changes only when a new
   version falls outside it (`versioning-strategy: increase-if-necessary`), so
-  in practice for a new major. Releases inside a range need no PR while no
-  `package-lock.json` is committed: CI installs the newest version each range
-  allows. (With a committed lockfile, Dependabot updates the lockfile for them
-  instead.)
+  in practice for a new major. For a release inside a range, the PR changes
+  only `package-lock.json` (see [Lockfile](#lockfile)); nothing newer is
+  installed until such a PR is merged.
 - **GitHub Actions**: one grouped PR for all actions. It updates each pinned
   SHA together with its version comment (see [Pinned actions](#pinned-actions)).
 
@@ -249,11 +294,14 @@ day of the run, not on your change: a new advisory can turn a PR red that
 touched no dependency. Since `validate.yml` is also the `verify` job of
 `release-please.yml`, a failing audit holds back tagging and publishing too.
 
-When it fails, run `npm audit` locally (after `npm install`, which writes the
-`package-lock.json` it reads) to see the advisory and the fixed version. Then
-merge the Dependabot security update if one is open, or raise the range in a
-`build(deps): …` PR. For a vulnerable transitive dependency with a fixed
-release, an `overrides` entry in the root `package.json` can force it. If no
+When it fails, run `npm audit` locally (after `npm ci`; it reads the committed
+`package-lock.json`, so it sees the tree CI audited) to see the advisory and
+the fixed version. Then merge the Dependabot security update if one is open.
+Otherwise, in a `build(deps): …` PR: if the fixed version is inside the range,
+`npm update <package>` moves the lockfile to it (this works for a transitive
+dependency too); if not, raise the range. For a vulnerable transitive
+dependency whose parent does not allow the fixed release, an `overrides` entry
+in the root `package.json` can force it. If no
 fixed version exists yet, open an issue before you lower `--audit-level` in
 `validate.yml`.
 
@@ -404,11 +452,13 @@ says so.
    only after that.
 3. Release Please opens (and keeps updating) a **release PR** that writes
    `CHANGELOG.md` and sets the new version in every file it owns:
-   - `.release-please-manifest.json` and `version` in the root `package.json`
-     (and the root version in `package-lock.json`, if one is committed),
-     through the `node` release type;
+   - `.release-please-manifest.json`, `version` in the root `package.json`,
+     and `version` and `packages[""].version` in `package-lock.json`, through
+     the `node` release type;
    - the `extra-files` in `release-please-config.json`:
      `version` in `extension/lint/bpmnlint-plugin-myext/package.json`,
+     the lint plugin's workspace entry in `package-lock.json`
+     (`packages["extension/lint/bpmnlint-plugin-myext"].version`),
      `version` in the moddle descriptor `extension/model/myExtension.json`,
      and the line marked `x-release-please-version` in
      `extension/model/myExtension.xsd`.
@@ -455,9 +505,8 @@ release version, list it under `extra-files`, in the list above and in
 
 Two checks in the gate make sure the files agree
 ([ADR-0001](docs/adr/0001-versioning-and-release-please.md)).
-`npm run versions` compares every place in the list above except
-`package-lock.json` with `.release-please-manifest.json` and fails on any
-difference. The drift guard `npm run xsd:gen:check` only ties the XSD to the
+`npm run versions` compares every place in the list above with
+`.release-please-manifest.json` and fails on any difference. The drift guard `npm run xsd:gen:check` only ties the XSD to the
 descriptor, so it does not see a missed descriptor or lint-plugin updater.
 Release Please only logs an `extra-files` path it cannot find, so a stale entry
 is caught by `npm run versions`, at the latest on the release PR's merge

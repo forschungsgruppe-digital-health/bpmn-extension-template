@@ -169,6 +169,7 @@ Key descriptor conventions:
 ├── .npmrc                     # engine-strict=true: npm install refuses Node < 22.12
 ├── .nvmrc                     # Node.js major for the dev container, Pages build, npm publish (24)
 ├── package.json               # entry points (exports), validation scripts, conventions
+├── package-lock.json          # committed lockfile: npm ci installs exactly this tree (CI, dev container)
 ├── release-please-config.json # SemVer release automation (release-please-action v5)
 ├── .release-please-manifest.json
 ├── docs/
@@ -238,8 +239,9 @@ The [dev container](.devcontainer/devcontainer.json) (locally or in Codespaces)
 sets all of this up for you. For a local checkout you need:
 
 - **Node.js >= 22.12** (with npm). `package.json` declares it in `engines`, and
-  the tracked `.npmrc` sets `engine-strict=true`, so `npm install` stops with
-  `EBADENGINE` on an older Node instead of installing and failing later.
+  the tracked `.npmrc` sets `engine-strict=true`, so `npm ci` (and
+  `npm install`) stops with `EBADENGINE` on an older Node instead of
+  installing and failing later.
   Node 24, the version in [`.nvmrc`](.nvmrc) (`nvm use` reads it), is the one
   the dev container, the Pages build and the npm publish run on; CI runs the
   gate on Node 22 and 24. Node 22 reaches end-of-life on 2027-04-30, and the
@@ -255,7 +257,7 @@ sets all of this up for you. For a local checkout you need:
 The demo (`npm run demo`) needs only Node; xmllint and bash are for the checks.
 `npm run validate` also installs the packed package into a scratch directory
 (`npm run package:smoke`), so it needs the npm registry or a warm npm cache;
-after `npm install`, the cache holds every package it installs.
+after `npm ci`, the cache holds every package it installs.
 
 ### Steps
 
@@ -263,11 +265,14 @@ after `npm install`, the cache holds every package it installs.
    branch as well (`git push origin main:dev`): pull requests and Dependabot's
    version updates target it (see
    [Dependency updates](CONTRIBUTING.md#dependency-updates-and-pinned-actions)).
-2. **Install dependencies:** `npm install` (Node 22.12+, see
-   [Prerequisites](#prerequisites)). It also installs the bpmn-js UI stack (root
-   `devDependencies`, the same ranges the `demo/` workspace uses) and Vite — that
-   is expected, not bloat (the published package ships only `extension/`, and
-   consumers never install its `devDependencies`).
+2. **Install dependencies:** `npm ci` (Node 22.12+, see
+   [Prerequisites](#prerequisites)). It installs exactly the committed
+   `package-lock.json`, the tree CI checks; to change a dependency, see
+   [Lockfile](CONTRIBUTING.md#lockfile). It also installs the bpmn-js UI stack
+   (root `devDependencies`, the same ranges the `demo/` workspace uses) and
+   Vite — that is expected, not bloat (the published package ships only
+   `extension/`, and consumers never install its `devDependencies` or use its
+   lockfile).
 3. **Rename the placeholder** everywhere: `myext` → your prefix,
    `MyExtension` → your name, and rename
    `extension/lint/bpmnlint-plugin-myext/` accordingly, together with the
@@ -283,6 +288,9 @@ after `npm install`, the cache holds every package it installs.
    `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` (`PREFIX`,
    `NAMESPACE_URI`, and `NAMESPACE_BASE`: the `uri` without its format
    version). `npm run test:lint` fails until they match the descriptor.
+   Then run `npm install` and commit the `package-lock.json` it rewrites: the
+   lockfile records the package names and the plugin's folder, and `npm ci`
+   (CI, the dev container) fails on a lockfile that no longer matches.
 4. **Model your data** in `extension/model/<your>.json` and register it in
    `.bpmnlintrc` under `moddleExtensions`, keyed by its `prefix`
    (`"myext": "./extension/model/myExtension.json"`). That entry is the single
@@ -445,7 +453,7 @@ first message) and import or export errors, so dropped extension data is
 visible without the browser console (see [`demo/README.md`](demo/README.md#import-and-export-status)).
 
 ```bash
-npm install     # installs the demo too (it is a workspace)
+npm ci          # installs the demo too (it is a workspace)
 npm run demo    # vite dev server → http://localhost:5173
 ```
 
@@ -485,7 +493,7 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
-| Package smoke test | `npm run package:smoke` | The **published** package works for a consumer: `npm pack`, then install the tarball into a scratch project outside the repo with only the required peers, resolve every `exports` entry from there, import `./moddle` as JSON in Node, and bundle the main entry with Vite. Fails if the main entry imports an optional peer. Then installs the optional peers and bundles `./properties-panel`. Last, packs the lint plugin, installs it with the main package and bpmnlint into a second consumer (npm's linked install strategy, so a rule that requires an undeclared package fails to load) and lints the examples there with the [consumer `.bpmnlintrc`](#linting-diagrams-with-the-plugin): the reports must equal the repo's own lint run. Needs the npm registry or a warm npm cache (after `npm install`, the cache has every package it needs). Bundling only: it does not run the editor modules. |
+| Package smoke test | `npm run package:smoke` | The **published** package works for a consumer: `npm pack`, then install the tarball into a scratch project outside the repo with only the required peers, resolve every `exports` entry from there, import `./moddle` as JSON in Node, and bundle the main entry with Vite. Fails if the main entry imports an optional peer. Then installs the optional peers and bundles `./properties-panel`. Last, packs the lint plugin, installs it with the main package and bpmnlint into a second consumer (npm's linked install strategy, so a rule that requires an undeclared package fails to load) and lints the examples there with the [consumer `.bpmnlintrc`](#linting-diagrams-with-the-plugin): the reports must equal the repo's own lint run. Needs the npm registry or a warm npm cache (after `npm ci`, the cache has every package it needs). Bundling only: it does not run the editor modules. |
 
 `npm run validate` runs every stage above in this order and stops at the first
 failure. CI runs the same script, on Node 22 and 24, so a green local
@@ -584,8 +592,9 @@ green by accident:
 
 - **`validate.yml`** runs on every push to `main` or `dev` and every pull
   request (a newer push to the same PR cancels the outdated run). Its
-  `gate (Node 22)` and `gate (Node 24)` jobs each install deps and `xmllint`,
-  then run `npm run validate` — the positive lint, the negative lint (each
+  `gate (Node 22)` and `gate (Node 24)` jobs each install the locked
+  dependencies (`npm ci`, with npm's download cache) and `xmllint`, then run
+  `npm run validate` — the positive lint, the negative lint (each
   fixture rejected by exactly its rule), the round-trip, the XSD core check,
   the extension-XSD drift guard (`xsd:gen:check`) and dual conformance
   (`xsd:ext`), the conventions check, the version check (`versions`), the tool
@@ -637,7 +646,10 @@ green by accident:
   `publish-disabled` job only reports that the release was not published. It
   authenticates with npm trusted publishing (OIDC, npm >= 11.5.1), after a
   first publish of each package with an `NPM_TOKEN` secret; see
-  [Publishing to npm](CONTRIBUTING.md#publishing-to-npm).
+  [Publishing to npm](CONTRIBUTING.md#publishing-to-npm). The `publish` job
+  installs no dependencies and uses no npm cache: none of its steps needs
+  them, so no install script of the dependency tree runs in the job that can
+  get npm credentials.
 - **Release PRs and CI:** with the default `GITHUB_TOKEN`, Release Please's PR
   starts no workflow, so it never gets the `validate` check. Where `main`
   requires that check (as this repository's ruleset does), an admin merges the
@@ -705,8 +717,9 @@ rationale behind in-workflow publishing.
 One release bumps **all** of the extension's artifacts to the same version — via
 `extra-files` in `release-please-config.json` it updates the lint-plugin
 `package.json`, the moddle descriptor's `version`, and the generated XSD,
-alongside the root `package.json`. `npm run versions`, part of the gate the
-release waits for, fails if any of them differs from
+alongside the root `package.json` (and the release version in
+`package-lock.json`). `npm run versions`, part of the gate the release waits
+for, fails if any of them differs from
 `.release-please-manifest.json`, so an updater that Release Please skipped
 blocks the release instead of shipping mixed versions. The namespace `uri`
 (`…/1.0`) is **not** bumped: it is the *data-format contract* version, changed
@@ -800,10 +813,10 @@ bump a peer, and keep this table in step with `package.json`:
 | `@bpmn-io/properties-panel` | `>=3.2` | `^3.24.1` |
 | `bpmn-js-properties-panel` | `>=5` | `^5.30.0` |
 
-"Tested" means: `npm install` installs a release from that range, and
-`npm run demo:build` and `npm run package:smoke` bundle `extension/src/`
-against it. No check builds or runs the extension against the lower floors of
-the declared ranges. The `@bpmn-io/properties-panel` floor is the lowest version
+"Tested" means: `package-lock.json` pins a release from that range (Dependabot
+moves it to newer ones), `npm ci` installs it, and `npm run demo:build` and
+`npm run package:smoke` bundle `extension/src/` against it. No check builds or
+runs the extension against the lower floors of the declared ranges. The `@bpmn-io/properties-panel` floor is the lowest version
 any `bpmn-js-properties-panel` 5.x accepts (5.0.0 peer-requires `>= 3.2`).
 
 ---

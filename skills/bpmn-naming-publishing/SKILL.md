@@ -21,6 +21,10 @@ design.
 - Every peer also has a root `devDependencies` entry. Where `demo/package.json`
   lists the same package, both ranges are identical. The peer table in
   `README.md` (*Versioning & publishing*) matches both files.
+- A change to the dependencies of any `package.json` (root, lint plugin,
+  demo) comes with the `package-lock.json` that `npm install` wrote for it,
+  on the `.nvmrc` Node (`CONTRIBUTING.md`, *Lockfile*). CI installs with
+  `npm ci`, which fails on a lockfile that does not match.
 - `license` is set, each package directory has its `LICENSE` file, and `type`
   is `module` (ship ES modules).
 - `repository.url` in the root `package.json` names the repository the
@@ -109,6 +113,13 @@ design.
   `npm run validate` gate (via `validate.yml`) on the commit pushed to `main`;
   `publish` packs exactly that commit. Keep `publish` listing `verify` in its
   `needs:`.
+- The `publish` job installs no dependencies and restores no npm cache
+  (`package-manager-cache: false`): none of its steps needs `node_modules`,
+  and no install script should run in the job that can get npm credentials.
+  Keep it so. Neither package has a `prepare`, `prepack` or
+  `prepublishOnly` script, so `npm publish` packs the files as committed; a
+  package that gains one may need packages there, and then they come from
+  `npm ci --ignore-scripts`.
 
 Report violations with the exact field to change.
 Do not bump versions or publish unless asked.

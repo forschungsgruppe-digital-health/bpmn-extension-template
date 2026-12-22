@@ -4,10 +4,12 @@
 // release version must carry the SAME version.
 //
 // Release Please writes the version into these places in one release PR:
-//   - .release-please-manifest.json ["."]  and  package.json "version"
-//     (the node release type),
-//   - the lint plugin's package.json "version" and the moddle descriptor's
-//     "version" (json updaters under extra-files in release-please-config.json),
+//   - .release-please-manifest.json ["."], package.json "version", and
+//     "version" and packages[""].version in package-lock.json (the node
+//     release type),
+//   - the lint plugin's package.json "version", the moddle descriptor's
+//     "version" and the lint plugin's workspace entry in package-lock.json
+//     (json updaters under extra-files in release-please-config.json),
 //   - the line marked x-release-please-version in the generated XSD (generic
 //     updater; `npm run xsd:gen` copies the descriptor's version onto it).
 // Release Please only logs a file it cannot find and carries on, so a stale or
@@ -16,8 +18,10 @@
 // publishes it with the version in its own package.json and skips a version
 // that is already on npm, so no new plugin would be published at all. The
 // drift guard (`npm run xsd:gen:check`) catches only an XSD that no longer
-// matches the descriptor; it reads no other version. This check
-// compares all five against the manifest, the release Release Please tracks,
+// matches the descriptor; it reads no other version. Nor does npm: `npm ci`
+// installs a lockfile whose workspace entry holds an old version without a
+// word, and the next `npm install` rewrites it in some unrelated PR. This check
+// compares all eight against the manifest, the release Release Please tracks,
 // and fails on any difference. It runs in `npm run validate`, so on every PR,
 // and in release-please.yml's `verify` job, before anything is tagged or
 // published.
@@ -38,11 +42,26 @@ import { fileURLToPath } from 'node:url';
 // release version, change this list and the extra-files in
 // release-please-config.json together.
 const MANIFEST = '.release-please-manifest.json';
+const PLUGIN_DIR = 'extension/lint/bpmnlint-plugin-myext';
+const LOCKFILE = 'package-lock.json';
+// `path`: the keys that lead to the version inside the file.
 const JSON_SOURCES = [
-  { file: 'package.json', key: 'version' },
-  { file: 'extension/lint/bpmnlint-plugin-myext/package.json', key: 'version' },
-  { file: 'extension/model/myExtension.json', key: 'version' }
+  { file: 'package.json', path: ['version'] },
+  { file: `${PLUGIN_DIR}/package.json`, path: ['version'] },
+  { file: 'extension/model/myExtension.json', path: ['version'] },
+  // The committed lockfile (CONTRIBUTING.md, Lockfile): its root, the root
+  // package and the lint plugin's workspace entry.
+  { file: LOCKFILE, path: ['version'] },
+  { file: LOCKFILE, path: ['packages', '', 'version'] },
+  { file: LOCKFILE, path: ['packages', PLUGIN_DIR, 'version'] }
 ];
+// What to do about a file that is missing or lacks a version, where the
+// default advice (a renamed file, a stale list) does not fit.
+const HINTS = {
+  [LOCKFILE]:
+    'Run "npm install" (on the Node version in .nvmrc) and commit the package-lock.json it writes ' +
+    '(CONTRIBUTING.md, Lockfile).'
+};
 const MARKED_SOURCES = ['extension/model/myExtension.xsd'];
 
 const MARKER = 'x-release-please-version';
@@ -76,44 +95,62 @@ function read(file) {
     return readFileSync(join(root, file), 'utf8');
   } catch (err) {
     problems.push(
-      `cannot read ${file} (${err.code || err.message}). If you renamed or moved it, ` +
-        'update the list at the top of tools/check-versions.mjs and its extra-files entry ' +
-        'in release-please-config.json.'
+      `cannot read ${file} (${err.code || err.message}). ` +
+        (HINTS[file] ??
+          'If you renamed or moved it, update the list at the top of tools/check-versions.mjs and ' +
+            'its extra-files entry in release-please-config.json.')
     );
     return null;
   }
 }
 
+// Each file is read and parsed once, however many versions it carries, so a
+// missing or broken file is reported once.
+const parsed = new Map();
 function readJson(file) {
+  if (parsed.has(file)) return parsed.get(file);
+  let data = null;
   const text = read(file);
-  if (text === null) return null;
-  try {
-    return JSON.parse(text);
-  } catch (err) {
-    problems.push(`${file} is not valid JSON: ${err.message}`);
-    return null;
+  if (text !== null) {
+    try {
+      data = JSON.parse(text);
+    } catch (err) {
+      problems.push(`${file} is not valid JSON: ${err.message}`);
+    }
   }
+  parsed.set(file, data);
+  return data;
 }
 
-function jsonVersion(file, key, label) {
+// ['version'] -> "version"; ['packages', '', 'version'] -> packages[""].version
+function pathLabel(path) {
+  if (path.length === 1) return JSON.stringify(path[0]);
+  const inner = path.slice(1, -1).map((key) => `[${JSON.stringify(key)}]`).join('');
+  return `${path[0]}${inner}.${path.at(-1)}`;
+}
+
+function jsonVersion(file, path) {
+  const label = pathLabel(path);
   const data = readJson(file);
   if (data === null) return;
-  const value = data && typeof data === 'object' ? data[key] : undefined;
+  let value = data;
+  for (const key of path) value = value && typeof value === 'object' ? value[key] : undefined;
   if (typeof value !== 'string') {
-    problems.push(`${file}: no ${label} string (found ${JSON.stringify(value) ?? 'nothing'}).`);
+    const hint = HINTS[file] ? ` ${HINTS[file]}` : '';
+    problems.push(`${file}: no ${label} string (found ${JSON.stringify(value) ?? 'nothing'}).${hint}`);
     return;
   }
   found.push({ where: `${file} ${label}`, version: value });
 }
 
 // The reference.
-jsonVersion(MANIFEST, '.', '"."');
+jsonVersion(MANIFEST, ['.']);
 const reference = found[0];
 if (reference && !SEMVER.test(reference.version)) {
   problems.push(`${MANIFEST} "." is "${reference.version}", which is not a SemVer version.`);
 }
 
-for (const { file, key } of JSON_SOURCES) jsonVersion(file, key, `"${key}"`);
+for (const { file, path } of JSON_SOURCES) jsonVersion(file, path);
 
 for (const file of MARKED_SOURCES) {
   const text = read(file);
