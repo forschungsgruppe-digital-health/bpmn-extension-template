@@ -115,11 +115,12 @@ PR:
   `bpmn-js-properties-panel`, `@bpmn-io/*`, `diagram-js`, `bpmn-moddle`,
   `bpmnlint`) come as one grouped PR, since they must fit together and root
   and demo must resolve one copy of each. Every other package (today only
-  Vite, in the demo) gets a PR of its own. A range changes only when a new version falls outside it
-  (`versioning-strategy: increase-if-necessary`), so in practice for a new
-  major. Releases inside a range need no PR while no `package-lock.json` is
-  committed: CI installs the newest version each range allows. (With a
-  committed lockfile, Dependabot updates the lockfile for them instead.)
+  Vite, in the demo) gets a PR of its own. A range changes only when a new
+  version falls outside it (`versioning-strategy: increase-if-necessary`), so
+  in practice for a new major. Releases inside a range need no PR while no
+  `package-lock.json` is committed: CI installs the newest version each range
+  allows. (With a committed lockfile, Dependabot updates the lockfile for them
+  instead.)
 - **GitHub Actions**: one grouped PR for all actions. It updates each pinned
   SHA together with its version comment (see [Pinned actions](#pinned-actions)).
 
@@ -142,9 +143,9 @@ part of `dependabot.yml`. They ignore `target-branch` and open against the
 default branch, `main`: change such a PR's base branch to `dev` before you
 merge it. They skip the `commit-message` settings too, so make sure the PR
 title, which becomes the squash commit, is a Conventional Commit of a
-no-release type such as `build(deps): …`. A repository without a `dev` branch must create one or delete both
-`target-branch` lines from `dependabot.yml`; otherwise Dependabot reports an
-error and opens no version updates.
+no-release type such as `build(deps): …`. A repository without a `dev` branch
+must create one or delete both `target-branch` lines from `dependabot.yml`;
+otherwise Dependabot reports an error and opens no version updates.
 
 ### npm audit in CI
 

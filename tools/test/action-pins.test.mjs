@@ -11,7 +11,8 @@
 //
 // The test also fails when one action is pinned to two different SHAs or
 // versions (an update that missed a file), and when a `uses:` line cannot be
-// read, so an unusual spelling cannot slip through unchecked.
+// read (a quoted key, a flow mapping such as `- { uses: ... }`, the value on
+// the next line), so an unusual spelling cannot slip through unchecked.
 //
 // Only the form is checked, offline. That the SHA really is the commit of the
 // release in the comment is checked when the pin is written (see "Pinned
@@ -20,7 +21,8 @@
 // Run: npm run test:tools
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,6 +40,11 @@ function yamlFiles(dir) {
 
 // A `uses:` key, also as the first key of a list item.
 const USES_KEY = /^\s*(?:-\s+)?uses\s*:/;
+// `uses` as a key in any other spelling YAML allows: quoted (`"uses": ...`) or
+// inside a flow mapping (`- { uses: ... }`). Such a line is reported as
+// unreadable instead of being skipped. Full-line comments are ignored.
+const USES_ELSEWHERE = /(?:^|[\s{,])(['"]?)uses\1\s*:/;
+const COMMENT_LINE = /^\s*#/;
 // The whole line: key, optionally quoted value, optional comment.
 const USES_LINE = /^\s*(?:-\s+)?uses\s*:\s*(['"]?)([^\s'"#]+)\1\s*(?:#\s*(.*?))?\s*$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -55,7 +62,11 @@ function usesLines(files) {
     readFileSync(path, 'utf8')
       .split(/\r?\n/)
       .forEach((text, i) => {
-        if (!USES_KEY.test(text)) return;
+        if (COMMENT_LINE.test(text)) return;
+        if (!USES_KEY.test(text)) {
+          if (USES_ELSEWHERE.test(text)) found.push({ file, line: i + 1, raw: text.trim() });
+          return;
+        }
         const m = USES_LINE.exec(text);
         found.push(m ? { file, line: i + 1, ref: m[2], comment: m[3] ?? '' } : { file, line: i + 1, raw: text.trim() });
       });
@@ -100,7 +111,11 @@ test('.github/ has workflows that use actions', () => {
 
 test('every uses: line can be read', () => {
   const unreadable = uses.filter((u) => u.raw).map((u) => `${where(u)}: ${u.raw}`);
-  assert.deepEqual(unreadable, [], 'write these as `uses: <owner>/<repo>@<sha> # vX.Y.Z` on one line');
+  assert.deepEqual(
+    unreadable,
+    [],
+    'write each as `uses: <owner>/<repo>@<sha> # vX.Y.Z`: one line, block style, unquoted key'
+  );
 });
 
 test('every action and remote workflow is pinned to a full commit SHA with its version', () => {
@@ -159,4 +174,27 @@ test('the uses: pattern reads list items, keys, quotes and comments', () => {
   assert.ok(USES_KEY.test('      - uses: actions/checkout@v7 extra'));
   assert.equal(read('      - uses: actions/checkout@v7 extra'), null);
   assert.ok(!USES_KEY.test('      # uses: actions/checkout@v7'));
+});
+
+test('uses: in a flow mapping or with a quoted key is reported, not skipped', () => {
+  const lines = (text) => {
+    const dir = mkdtempSync(join(tmpdir(), 'action-pins-'));
+    try {
+      const path = join(dir, 'workflow.yml');
+      writeFileSync(path, text);
+      return usesLines([path]).map(({ file, ...rest }) => rest);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  assert.deepEqual(lines('      - { uses: actions/checkout@v7 }\n'), [
+    { line: 1, raw: '- { uses: actions/checkout@v7 }' },
+  ]);
+  assert.deepEqual(lines('      - { name: x, uses: actions/checkout@v7 }\n'), [
+    { line: 1, raw: '- { name: x, uses: actions/checkout@v7 }' },
+  ]);
+  assert.deepEqual(lines('      - "uses": actions/checkout@v7\n'), [{ line: 1, raw: '- "uses": actions/checkout@v7' }]);
+  assert.deepEqual(lines("        'uses': actions/checkout@v7\n"), [{ line: 1, raw: "'uses': actions/checkout@v7" }]);
+  // Comments and words that merely contain "uses" are no references.
+  assert.deepEqual(lines('# reuses the original event\n      # uses: actions/checkout@v7\n      run: echo reuses:x\n'), []);
 });
