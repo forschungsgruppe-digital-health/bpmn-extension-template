@@ -167,7 +167,7 @@ Key descriptor conventions:
 ├── .bpmnlintrc                # lint config: recommended + your plugin + moddle ext
 ├── .npmrc                     # engine-strict=true: npm install refuses Node < 22.12
 ├── package.json               # validation scripts + conventions
-├── release-please-config.json # SemVer release automation (Release Please v4)
+├── release-please-config.json # SemVer release automation (release-please-action v5)
 ├── .release-please-manifest.json
 ├── docs/
 │   ├── concepts.md            # primer: what an extension is + how the libs fit

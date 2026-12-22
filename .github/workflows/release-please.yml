@@ -8,6 +8,15 @@ permissions:
   contents: write
   pull-requests: write
 
+# Run one release-please workflow at a time so two quick pushes to main cannot
+# race on the release PR, tag or npm publish. Never cancel a run in progress:
+# an interrupted run could leave a tag without its publish. If a newer push
+# replaces a queued run, nothing is lost: release-please is idempotent and the
+# newer run works from a main that already contains the older push.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 jobs:
   release-please:
     runs-on: ubuntu-latest
@@ -15,7 +24,7 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@v5
         id: release
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -35,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
