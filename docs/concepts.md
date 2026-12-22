@@ -123,10 +123,10 @@ own.
   bpmn.io convention (bpmn-js-properties-panel declares `diagram-js` as a peer
   too), which the naming rules in the
   [README](../README.md#versioning--publishing) and the `bpmn-naming-publishing`
-  skill require, and lets you add such imports without changing the package
-  contract. Keep its floor in step with bpmn-js: bpmn-js 17 depends on
-  diagram-js 14 and bpmn-js 18 on diagram-js 15, so `bpmn-js >=17` pairs with
-  `diagram-js >=14`.
+  skill require (`npm run conventions` fails without the peer), and lets you
+  add such imports without changing the package contract. Keep its floor in
+  step with bpmn-js: bpmn-js 17 depends on diagram-js 14 and bpmn-js 18 on
+  diagram-js 15, so `bpmn-js >=17` pairs with `diagram-js >=14`.
 - **@bpmn-io/properties-panel** and **bpmn-js-properties-panel** — the sample
   `MyExtPropertiesProvider.js` imports both. They are **optional** peers
   (`peerDependenciesMeta`) because only the `./properties-panel` entry point
@@ -135,10 +135,11 @@ own.
   holds only while the main entry (`extension/src/index.js`) imports neither:
   npm does not install optional peers, and a bundler fails on the first import
   of a missing one. `npm run package:smoke` bundles the main entry from the
-  packed package without them. The `@bpmn-io/properties-panel`
-  floor (`>=3.2`) is the lowest version that any bpmn-js-properties-panel 5.x
-  accepts: 5.0.0 peer-requires `>= 3.2`. Later 5.x releases require more, and
-  npm checks their own peer range on install.
+  packed package without them, and `npm run conventions` fails if a shipped
+  script imports either package without a peer declaration. The
+  `@bpmn-io/properties-panel` floor (`>=3.2`) is the lowest version that any
+  bpmn-js-properties-panel 5.x accepts: 5.0.0 peer-requires `>= 3.2`. Later
+  5.x releases require more, and npm checks their own peer range on install.
 
 Every peer is also a root `devDependency` (the usual peer-plus-dev pattern),
 with the same range `demo/package.json` uses where the demo lists it, so

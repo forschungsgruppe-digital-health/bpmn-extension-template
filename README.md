@@ -205,7 +205,7 @@ Key descriptor conventions:
 │   ├── moddle-to-xsd.mjs       # generate extension XSD from the descriptor
 │   ├── validate-xsd-ext.mjs    # validate examples vs BPMN core + extension XSD
 │   ├── lint-expect-fail.mjs    # negative lint: examples/invalid/ must be rejected
-│   ├── check-package-conventions.mjs
+│   ├── check-package-conventions.mjs # bpmn.io packaging rules, both packages (--publish: no placeholders)
 │   ├── check-versions.mjs      # the release version is the same in every file that carries it
 │   ├── check-src-syntax.mjs    # node --check over every script in extension/src/
 │   ├── package-smoke.mjs       # pack + install + import + bundle the package as a consumer
@@ -324,7 +324,9 @@ after `npm install`, the cache holds every package it installs.
     [Continuous integration](#continuous-integration)).
 12. *(Optional)* **Publish to npm.** Publishing is off until you set the
     repository variable `NPM_PUBLISH` to `true`; until then releases exist on
-    GitHub only, so a fresh copy never publishes the placeholder names. The
+    GitHub only, so a fresh copy never publishes the placeholder names (and
+    the `publish` job refuses them anyway, see
+    [Versioning & publishing](#versioning--publishing)). The
     repository must be public (npm provenance accepts no other). The first
     publish of each package uses an `NPM_TOKEN` secret; after that, right
     before the next release (a new trusted publisher that has not published
@@ -468,9 +470,9 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | XSD core | `npm run xsd` | The standard BPMN structure validates against the official `BPMN20.xsd`. Fails if `examples/` is missing or holds no diagram. |
 | XSD drift guard | `npm run xsd:gen:check` | For every registered descriptor, the committed `extension/model/<name>.xsd` matches what `npm run xsd:gen` generates from it, the schema compiles (xmllint), and the generator raised no warning (`--strict`). |
 | XSD extension | `npm run xsd:ext` | Example diagrams validate against `BPMN20.xsd` **and** the extension XSD generated from each registered descriptor: the **structure** of your custom data. Also fails on any element or attribute in your namespace that the XSD does not declare (e.g. a misspelled `<myext:annotationn>`), which xmllint alone accepts, and on a diagram that binds your prefix to another URI (e.g. `…/1.1`), whose data the XSD would not cover. |
-| Conventions | `npm run conventions` | `package.json` follows bpmn.io naming/publishing rules and sets `repository.url`, which npm provenance requires. |
+| Conventions | `npm run conventions` | Both published packages follow the bpmn.io naming and packaging rules in [Versioning & publishing](#versioning--publishing), read from their `package.json` and the file list of `npm pack --dry-run`: names, `license` and a LICENSE file, `repository.url` (npm provenance requires it), the bpmn.io UI stack as peers only, `exports`/`main` targets that are in the tarball, and a declaration for every package a shipped script imports. The publish job adds `--publish`, which also rejects the template's placeholders. |
 | Version check | `npm run versions` | Every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root and lint-plugin `package.json`, the descriptor's `version`, and the XSD line marked `x-release-please-version`. Catches an updater that Release Please skipped, which the drift guard misses when the descriptor and XSD were both left behind. Read-only. |
-| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on a missing `repository.url`. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). Two repository guards run here too: the agent skill links, and every action under `.github/` must be pinned to a full commit SHA with its version in a comment. |
+| Tool smoke tests | `npm run test:tools` | The checkers themselves behave, e.g. the XSD generator CLI runs (and its `--check` reports a verdict) via relative, absolute and symlinked paths, the XSD it generates for the fixtures in `tools/test/fixtures/` compiles, accepts what bpmn-moddle writes (`extends` attributes, references, children in any order) and rejects values bpmn-moddle would change (`1`/`0` for a `Boolean`), the round-trip fails on lossy or changed extension data, `xsd:ext` rejects undeclared extension names, works with paths that contain a space, and fails its self-checks, with xmllint's message, when the schemas do not compile or cannot be loaded or the extension XSD is not applied, the version check fails on each mismatched or missing version, and the conventions check fails on each rule it enforces (both packages) and, with `--publish`, on the template's placeholders. In a scratch copy of the repository, every check finds the same diagrams (`examples/valid/sub dir/UPPER.BPMN` included) and fails instead of passing on no diagrams, on an unregistered second descriptor and on positive fixtures without checkable extension data (see [Fixtures](#fixtures)). Two repository guards run here too: the agent skill links, and every action under `.github/` must be pinned to a full commit SHA with its version in a comment. |
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id; myext data that bpmn-moddle leaves untyped (descriptor not registered, another namespace URI) is reported. The tests also fail if `lib/namespace.js` no longer matches the descriptor's `prefix` and `uri`. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
@@ -592,7 +594,8 @@ green by accident:
   Release Please maintain a release PR from your Conventional Commits and, once
   that PR is merged, tag the release; the `publish` job needs `verify` as well
   and publishes the commit the gate checked to npm with provenance, as two
-  packages: the main package and the lint plugin
+  packages, after `npm run conventions -- --publish` has found no template
+  placeholder in them: the main package and the lint plugin
   (`npm publish --workspace extension/lint/bpmnlint-plugin-myext`). A run whose
   gate fails tags and publishes nothing; for what then happens to a pending
   release, see [How a release happens](CONTRIBUTING.md#how-a-release-happens).
@@ -685,8 +688,10 @@ of its own: bpmnlint loads `plugin:myext/...` only from an installed package
 named `bpmnlint-plugin-myext`. The main package ships the rule files too, but
 a `.bpmnlintrc` cannot reference them there.
 
-Follow bpmn.io naming conventions so the ecosystem can discover your package
-(enforced by `npm run conventions`):
+Follow bpmn.io naming conventions so the ecosystem can discover your package.
+`npm run conventions` enforces them on both packages (the main package and
+every lint plugin under `extension/lint/`), from their `package.json` and the
+file list `npm pack --dry-run` reports, i.e. what `npm publish` would upload:
 
 - bpmn-js modules: name starts with **`bpmn-js-`**.
 - lint plugins: name starts with **`bpmnlint-plugin-`**.
@@ -702,28 +707,48 @@ Follow bpmn.io naming conventions so the ecosystem can discover your package
   names this repo (npm provenance checks the URL) and the plugin's
   `directory`, and `LICENSE` is a copy of the root one. Give it no `exports`
   map: bpmnlint loads each rule by its deep path
-  (`bpmnlint-plugin-myext/rules/<name>`). `npm run conventions` checks only
-  the root `package.json`; `npm run package:smoke` installs the packed plugin
-  and lints with it, so an undeclared `require` or a rule file (or a file it
-  requires) missing from `files` fails there.
+  (`bpmnlint-plugin-myext/rules/<name>`). `npm run conventions` checks the
+  name, `license` and the tarball's LICENSE, `repository.url`, that there is no
+  `exports` map, that `bpmnlint` is a peer and not a dependency, that `main` is
+  in the tarball, and that every package a shipped file `require`s is declared
+  and every relative `require` is in the tarball. It accepts a declared
+  `dependencies` entry (that works under every package manager); keeping
+  none is this template's choice. `npm run package:smoke` installs the packed
+  plugin and lints with it.
 - Declare `bpmn-js` / `diagram-js` as **`peerDependencies`**, never hard deps.
   `diagram-js` stays a peer even though the sample `extension/src/` does not
   import it; [`docs/concepts.md`](docs/concepts.md#peer-dependencies) explains
-  why.
+  why. `npm run conventions` requires both as non-optional peers of a
+  `bpmn-js-` package and rejects any of `bpmn-js`, `diagram-js` and the two
+  properties-panel packages in `dependencies` or `optionalDependencies`.
 - Put code that imports the properties panel behind its own entry point (here
   `bpmn-js-my-extension/properties-panel`, see
   [Consuming the extension](#consuming-the-extension)) and declare
   `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` as **optional**
   peers. The main entry must not import them: npm does not install optional
   peers, so a consumer's bundler fails on the first such import.
+  `npm run conventions` fails if a shipped script imports one of them that
+  `peerDependencies` does not list (as an optional or a required peer), and
+  on any other imported package that is neither a dependency nor a peer.
   `npm run package:smoke` bundles the main entry without them.
-- Declare every public import path in the `exports` map of `package.json`
-  (checked by `npm run package:smoke`, not by `conventions`).
-- Ship **ES modules** (`"type": "module"`), set a `license`.
+- Declare every public import path in the `exports` map of `package.json`.
+  `npm run conventions` fails if the package has neither `exports` nor `main`,
+  or if a target is not in the tarball; `npm run package:smoke` also resolves
+  every entry from a consumer.
+- Ship **ES modules** (`"type": "module"`), set a `license` and keep a
+  `LICENSE` file in each package directory.
 - Set `repository.url` to the repository the release runs in, plus `homepage`
   and `bugs`. npm provenance rejects a publish without a matching
-  `repository.url` (E422); `npm run conventions` fails if it is missing, and
-  the `publish` job compares it with the repository before publishing.
+  `repository.url` (E422); `npm run conventions` fails if it is missing in
+  either package, and the `publish` job compares it with the repository
+  before publishing.
+- Replace the template's placeholders before you publish. The `publish` job
+  runs `npm run conventions -- --publish`, which also fails on `<year>` or
+  `<your name>` in a `LICENSE`, a package name with `my-extension` or `myext`,
+  the descriptor's `prefix` `myext` or `name` `MyExtension`, and an
+  `example.com` (or other reserved example domain) URI in the descriptor,
+  `homepage`, `bugs` or `repository`. `npm run validate` runs without the flag,
+  since the template itself is made of these placeholders.
 
 Each peer is also a root `devDependency`, with the same range
 `demo/package.json` uses where the demo lists it. npm then installs one copy that both
