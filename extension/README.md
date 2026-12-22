@@ -19,6 +19,9 @@ Author your extension here. The parts:
   `properties-panel.multi-command-executor`, and never writes data the lint
   rule rejects. Keep both guarantees when you add entries.
   Try it live with the [`demo/`](../demo/) playground (`npm run demo`).
+  Everything here is published, so `npm run validate` syntax-checks every script
+  (`npm run src:syntax`) and bundles the module through the demo build
+  (`npm run demo:build`); the build reaches only what `index.js` imports.
   Learn the pattern from the canonical bpmn.io examples:
   [custom-meta-model](https://github.com/bpmn-io/bpmn-js-examples/tree/main/custom-meta-model)
   (the descriptor) and
