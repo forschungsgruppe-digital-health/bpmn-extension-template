@@ -69,9 +69,11 @@ explicit request. See `CONTRIBUTING.md` (*Publishing to npm*).
 
 PRs are squash-merged with the PR title as the commit title, so the **PR
 title** is the Conventional Commit Release Please reads; branch commits only
-end up in the squash body. Open fix and feature PRs against `dev`. Give every
-PR a title of the form `<type>[(scope)][!]: <description>` whose type fits the
-change (mark breaking changes with `!` in the title), and fix a failing
+end up in the squash body, where their types do not count but a
+`BREAKING CHANGE:` footer in any of them still makes the PR breaking (write
+one only for a breaking change). Open fix and feature PRs against `dev`. Give
+every PR a title of the form `<type>[(scope)][!]: <description>` whose type
+fits the change (mark breaking changes with `!` in the title), and fix a failing
 `pr-title` check (`.github/workflows/pr-title.yml`) by editing the title. The
 check proves only the format; choosing the type is up to you. See
 `CONTRIBUTING.md` (*Squash merges: the PR title is the commit*).

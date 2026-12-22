@@ -119,10 +119,13 @@ releases):
 
 - Write the title as `<type>[(scope)][!]: <description>`, for example
   `fix(lint): reject blank categories` or `feat!: rename prefix`. A title has
-  one line, so mark a breaking change with `!` in the title. A
-  `BREAKING CHANGE:` or `Release-As:` footer in a branch commit ends up in the
-  squash body, where Release Please does not reliably read it as a footer
-  (see the end of [Commit messages](#commit-messages--conventional-commits)).
+  one line, so mark a breaking change with `!` in the title. Footers in
+  branch commits end up in the squash body, and Release Please reads them
+  differently: a `BREAKING CHANGE:` paragraph counts anywhere in the
+  message, so one in any branch commit makes the whole PR breaking, whatever
+  its title says; a `Release-As:` footer counts only among the footers at
+  the very end of the message (see the end of
+  [Commit messages](#commit-messages--conventional-commits)).
 - The `pr-title` check (`.github/workflows/pr-title.yml`, using
   [`amannn/action-semantic-pull-request`](https://github.com/amannn/action-semantic-pull-request))
   runs when a PR is opened, reopened or edited and on every push to it. It
@@ -130,8 +133,9 @@ releases):
   one of the types `feat`, `fix`, `perf`, `docs`, `style`, `refactor`,
   `test`, `build`, `ci`, `chore` or `revert` (lowercase; a scope is
   optional). A title such as `Add severity attribute`, `feature: …` or
-  `Fix: …` fails. To fix it, edit the PR title; the edit runs the check
-  again.
+  `Fix: …` fails, and so does the `Revert "…"` title GitHub's *Revert*
+  button suggests (use `revert: …`). To fix it, edit the PR title; the edit
+  runs the check again.
 - The check only proves the title is well formed, not that its type is
   right. Pick the type by what the change does to the published packages: a
   `chore:` on a breaking descriptor change releases nothing, and a `fix:` on
@@ -140,14 +144,18 @@ releases):
   by the PR number, `(#<number>)`. To change it, change the PR title and let
   the check run again, so the title that lands is the one that was checked.
 - The commits on the branch need no particular format, but keep their
-  messages meaningful: they become the body of the squash commit.
+  messages meaningful: they become the body of the squash commit. Their
+  types do not count, but write a `BREAKING CHANGE:` paragraph in one only
+  if the PR really is breaking (see above).
 - A PR into `main` lands as one commit too, whatever it contains. Release
   Please takes the type from that commit's title only; the commits squashed
   into its body (GitHub lists them as bullet points) do not count as
-  commits of their own. So a PR that brings several changes into `main` needs
-  the title of its largest one: `feat!:` if any of them is breaking, else
-  `feat:` if any adds a feature, else `fix:` or `perf:` if any fixes
-  something in the packages. The changelog gets one line for that PR.
+  commits of their own, though a `BREAKING CHANGE:` footer in any of them
+  still makes the commit breaking. So a PR that brings several changes into
+  `main` needs the title of its largest one: `feat!:` if any of them is
+  breaking, else `feat:` if any adds a feature, else `fix:` or `perf:` if
+  any fixes something in the packages. The changelog gets one line for that
+  PR.
 - Bots need Conventional titles as well. For Dependabot, set a
   `commit-message` `prefix` (e.g. `build`, with `include: scope`) in
   `.github/dependabot.yml`; otherwise its PRs may be titled `Bump …` and fail
@@ -307,9 +315,11 @@ PRs are squash-merged (see
 has to end up at the end of the squash commit's message. Either open a PR that
 contains just this one commit, titled like the commit (`chore: release 1.0.0`):
 the squash commit then takes the commit's body, footer included. Or add the
-footer as the last line of the commit message in the merge dialog. The same
-goes for a `BREAKING CHANGE:` footer; in a PR title, mark a breaking change
-with `!` instead.
+footer as the last line of the commit message in the merge dialog. A
+`Release-As:` footer anywhere else in the squash body is ignored. A
+`BREAKING CHANGE:` footer, by contrast, counts anywhere in the squash body;
+still mark a breaking change with `!` in the PR title, so the checked title
+says so.
 
 ## How a release happens
 
