@@ -13,7 +13,7 @@ checks. Node 22.12+, ES modules.
 - `tools/` — deterministic checkers; their exit code is the source of truth for pass/fail.
 - `skills/` — agent skills that orchestrate the checkers (canonical copy; see *Skills*).
 - `.claude/skills/`, `.agents/skills/` — relative symlinks to `skills/<name>`, where Claude Code and Codex discover project skills.
-- `demo/` — private (non-published) bpmn-js modeler playground for trying the extension by hand; an npm workspace. Using it is NOT a pass/fail gate, but its production build (`npm run demo:build`) is part of `npm run validate`: it is the only check that bundles `extension/src/` against bpmn-js.
+- `demo/` — private (non-published) bpmn-js modeler playground for trying the extension by hand; an npm workspace. Using it is NOT a pass/fail gate, but its production build (`npm run demo:build`) is part of `npm run validate`: it bundles `extension/src/` from source against bpmn-js (`npm run package:smoke` bundles the packed package's entry points).
 - `.devcontainer/` + `.github/workflows/pages.yml` — reproducible dev/Codespaces env and the GitHub Pages deploy for `demo/`.
 
 ## Skills
@@ -35,6 +35,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 - After changing the moddle descriptor, run `npm run xsd:gen` and commit the regenerated `extension/model/*.xsd` with it.
 - Keep custom data in its own namespace; never reuse the `bpmn:` prefix for extension data.
 - Treat `tools/` output as the decision. Do not declare conformance from your own reading of a diagram.
+- Keep `extension/src/index.js` (the package's main entry) free of imports of the optional properties-panel peers; that code goes behind `extension/src/properties-panel.js` (`./properties-panel`).
 - When bumping a peer (`bpmn-js`, `diagram-js`, the properties panels), change its root `devDependencies` range and, where the demo lists it, `demo/package.json` together (it does not list `diagram-js`, which it gets through `bpmn-js`), and update the peer table in `README.md` (*Versioning & publishing*), so root and demo resolve one copy.
 - In `.github/workflows/`, keep `permissions: contents: read` at workflow level, grant any extra scope on the one job that needs it, and set `persist-credentials: false` on every `actions/checkout` step (see *Continuous integration* in `README.md`).
 
@@ -42,6 +43,7 @@ elsewhere, or if a frontmatter `name` differs from its directory.
 - Adding a runtime dependency (extensions should rely on `peerDependencies`).
 - Changing the extension's `uri` or `prefix` (this breaks diagrams already in the wild).
 - Editing files under `examples/invalid/` (they must keep failing lint).
+- Removing or renaming an entry of the `exports` map in `package.json` (consumers import those paths).
 
 ## Never do
 - Never report "XSD passed" as "extension valid" — the XSD does not cover `<extensionElements>`.
@@ -66,3 +68,4 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - Tool smoke tests: `npm run test:tools`
 - Lint rule tests (bpmnlint RuleTester, one file per rule under `extension/lint/bpmnlint-plugin-myext/test/rules/`): `npm run test:lint`
 - Editor module (`extension/src/`): syntax `npm run src:syntax`, bundle via the demo `npm run demo:build`
+- Package smoke test (pack, install as a consumer, resolve `exports`, bundle the entry points; needs the npm registry or a warm cache): `npm run package:smoke`

@@ -30,7 +30,7 @@ strictly required; the rest are added as your use case needs them.
 |------|-----------|----------|--------------|
 | **Moddle model descriptor** | Yes | `extension/model/*.json` | Declares the data your extension stores in the BPMN XML (a namespace, prefix, and typed properties). This is what makes your custom data readable and writable. |
 | **Lint plugin** | Recommended | `extension/lint/bpmnlint-plugin-myext/` | Custom [bpmnlint](https://github.com/bpmn-io/bpmnlint) rules that enforce the *semantics* of your data — constraints the XSD cannot express. |
-| **bpmn-js modules** | Optional | `extension/src/` | Editor/viewer behaviour: custom renderer, palette entries, context-pad actions, modeling rules, properties-panel groups. Injected via `additionalModules`. Ships a sample properties-panel provider you can run in the [demo](#modeling-playground-demo). |
+| **bpmn-js modules** | Optional | `extension/src/` | Editor/viewer behaviour: custom renderer, palette entries, context-pad actions, modeling rules, properties-panel groups. Injected via `additionalModules`. Published as two entry points: the core module and a separate properties-panel module (see [Consuming the extension](#consuming-the-extension)). Ships a sample properties-panel provider you can run in the [demo](#modeling-playground-demo). |
 | **Examples** | Recommended | `examples/` | Abstract diagrams that exercise the extension, used as test fixtures. |
 
 ### How the pieces fit together
@@ -166,7 +166,7 @@ Key descriptor conventions:
 ├── LICENSE                    # MIT
 ├── .bpmnlintrc                # lint config: recommended + your plugin + moddle ext
 ├── .npmrc                     # engine-strict=true: npm install refuses Node < 22.12
-├── package.json               # validation scripts + conventions
+├── package.json               # entry points (exports), validation scripts, conventions
 ├── release-please-config.json # SemVer release automation (release-please-action v5)
 ├── .release-please-manifest.json
 ├── docs/
@@ -182,7 +182,8 @@ Key descriptor conventions:
 │   │       ├── rules/annotation-requires-category.js
 │   │       └── test/rules/     # RuleTester tests (npm run test:lint)
 │   └── src/                    # optional bpmn-js modules
-│       ├── index.js            # the additionalModules entry
+│       ├── index.js            # core module, the package's main entry (".")
+│       ├── properties-panel.js # properties-panel module ("./properties-panel")
 │       └── MyExtPropertiesProvider.js  # sample properties-panel group
 ├── demo/                       # interactive modeler playground (private, not published)
 │   ├── index.html
@@ -199,6 +200,7 @@ Key descriptor conventions:
 │   ├── lint-expect-fail.mjs    # negative lint: examples/invalid/ must be rejected
 │   ├── check-package-conventions.mjs
 │   ├── check-src-syntax.mjs    # node --check over every script in extension/src/
+│   ├── package-smoke.mjs       # pack + install + import + bundle the package as a consumer
 │   └── test/                   # tests + fixtures for the tools (npm run test:tools)
 ├── skills/                     # agent skills (vendor-neutral, canonical copy)
 │   ├── bpmn-conformance/
@@ -234,6 +236,9 @@ sets all of this up for you. For a local checkout you need:
   `xmllint` on `PATH`) or in WSL (install Node and `libxml2-utils` there).
 
 The demo (`npm run demo`) needs only Node; xmllint and bash are for the checks.
+`npm run validate` also installs the packed package into a scratch directory
+(`npm run package:smoke`), so it needs the npm registry or a warm npm cache;
+after `npm install`, the cache holds every package it installs.
 
 ### Steps
 
@@ -275,8 +280,9 @@ The demo (`npm run demo`) needs only Node; xmllint and bash are for the checks.
 open a diagram, select the task, edit the `Annotation (myext)` group in the
 properties panel, and download the XML to see your custom data. It wires the
 **real** descriptor (`moddleExtensions` — the *data* layer) and the sample
-`extension/src/` module (`additionalModules` — the *UI* layer), so it exercises
-your actual artifacts, not copies. See [`docs/concepts.md`](docs/concepts.md) for
+properties-panel module `extension/src/properties-panel.js`, which includes the
+core module `extension/src/index.js` (`additionalModules` — the *UI* layer), so
+it exercises your actual artifacts, not copies. See [`docs/concepts.md`](docs/concepts.md) for
 what each slot does.
 
 ```bash
@@ -296,8 +302,9 @@ The playground is a **private, non-published** workspace (excluded from the npm
 package). Trying it by hand is **not** a pass/fail gate — the deterministic
 checks remain the source of truth. Its production build, however, is part of
 the gate: `npm run validate` runs `npm run demo:build`, because bundling the
-demo is the only check that compiles the published `extension/src/` module
-against the real bpmn-js stack.
+demo compiles `extension/src/` from source against the real bpmn-js stack, with
+the properties panel. `npm run package:smoke` then bundles the packed package's
+entry points the way a consumer does.
 Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 `examples/`.
 
@@ -318,6 +325,7 @@ Its bundle is public when deployed, so keep only abstract/synthetic diagrams in
 | Lint rule tests | `npm run test:lint` | Each plugin rule reports exactly what it should, case by case, via bpmnlint's RuleTester: e.g. a missing, empty or whitespace-only `category` is rejected, every bad annotation gets its own report with a path, and an id-less parent is reported on its closest ancestor with an id. |
 | Editor module syntax | `npm run src:syntax` | Every `.js`/`.mjs`/`.cjs` file under `extension/src/` parses (`node --check`), including files nothing imports yet; they ship in the package too. Syntax only: imports are not resolved. |
 | Editor module build | `npm run demo:build` | `extension/src/` bundles with the demo against the real `bpmn-js` and properties-panel packages: every import resolves and every named import exists. Catches a broken editor module, e.g. an export dropped by a bpmn-js or properties-panel upgrade, before it is published. It does not run the module, so a removed service method or a runtime error still passes. |
+| Package smoke test | `npm run package:smoke` | The **published** package works for a consumer: `npm pack`, then install the tarball into a scratch project outside the repo with only the required peers, resolve every `exports` entry from there, import `./moddle` as JSON in Node, and bundle the main entry with Vite. Fails if the main entry imports an optional peer. Then installs the optional peers and bundles `./properties-panel`. Needs the npm registry or a warm npm cache (after `npm install`, the cache has every package it needs). Bundling only: it does not run the modules. |
 
 `npm run validate` runs every stage above in this order and stops at the first
 failure. CI runs the same script, so a green local `validate` predicts a green
@@ -356,8 +364,8 @@ reliable and independent of any particular agent or model.
   the negative lint (asserting failure), the round-trip, the XSD core check, the
   extension-XSD drift guard (`xsd:gen:check`) and dual conformance (`xsd:ext`),
   the conventions check, the tool smoke tests (`test:tools`), the lint rule
-  tests (`test:lint`), the `extension/src/` syntax check (`src:syntax`) and the
-  demo build (`demo:build`).
+  tests (`test:lint`), the `extension/src/` syntax check (`src:syntax`), the
+  demo build (`demo:build`), and the package smoke test (`package:smoke`).
 - **`pages.yml`** builds the `demo/` playground (`vite build`) and deploys it to
   GitHub Pages on every push to `main`. Enable it once under
   **Settings → Pages → Source: GitHub Actions**; it is independent of the
@@ -412,9 +420,15 @@ Follow bpmn.io naming conventions so the ecosystem can discover your package
   `diagram-js` stays a peer even though the sample `extension/src/` does not
   import it; [`docs/concepts.md`](docs/concepts.md#peer-dependencies) explains
   why.
-- If `extension/src/` uses the properties panel, also declare
+- Put code that imports the properties panel behind its own entry point (here
+  `bpmn-js-my-extension/properties-panel`, see
+  [Consuming the extension](#consuming-the-extension)) and declare
   `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` as **optional**
-  peers (this template's `package.json` shows the pattern).
+  peers. The main entry must not import them: npm does not install optional
+  peers, so a consumer's bundler fails on the first such import.
+  `npm run package:smoke` bundles the main entry without them.
+- Declare every public import path in the `exports` map of `package.json`
+  (checked by `npm run package:smoke`, not by `conventions`).
 - Ship **ES modules** (`"type": "module"`), set a `license`.
 
 Each peer is also a root `devDependency`, with the same range
@@ -432,10 +446,88 @@ bump a peer, and keep this table in step with `package.json`:
 | `bpmn-js-properties-panel` | `>=5` | `^5.30.0` |
 
 "Tested" means: `npm install` installs a release from that range, and
-`npm run demo:build` bundles `extension/src/` against it. No check builds or
-runs the extension against the lower floors of the declared ranges. The
-`@bpmn-io/properties-panel` floor is the lowest version any
-`bpmn-js-properties-panel` 5.x accepts (5.0.0 peer-requires `>= 3.2`).
+`npm run demo:build` and `npm run package:smoke` bundle `extension/src/`
+against it. No check builds or runs the extension against the lower floors of
+the declared ranges. The `@bpmn-io/properties-panel` floor is the lowest version
+any `bpmn-js-properties-panel` 5.x accepts (5.0.0 peer-requires `>= 3.2`).
+
+---
+
+## Consuming the extension
+
+An application installs the package and imports it only through the paths in
+the `exports` map of `package.json`:
+
+| Import | File | Use it for |
+|--------|------|------------|
+| `bpmn-js-my-extension` | `extension/src/index.js` | The core bpmn-js module, for `additionalModules`. Needs only the required peers `bpmn-js` and `diagram-js`. |
+| `bpmn-js-my-extension/properties-panel` | `extension/src/properties-panel.js` | The properties-panel module, for `additionalModules`. Includes the core module. Needs the optional peers `@bpmn-io/properties-panel` and `bpmn-js-properties-panel`. |
+| `bpmn-js-my-extension/moddle` | `extension/model/myExtension.json` | The moddle descriptor, for `moddleExtensions` (bpmn-js) or the `BpmnModdle` constructor. |
+| `bpmn-js-my-extension/xsd` | `extension/model/myExtension.xsd` | The generated extension XSD, for XML-Schema tooling. It is not a JS module; resolve its path instead of importing it. |
+| `bpmn-js-my-extension/package.json` | `package.json` | Package metadata, e.g. the installed version. |
+
+Install it next to bpmn-js. npm (7+) installs a missing required peer itself,
+and `diagram-js` comes with bpmn-js anyway. The optional peers are installed
+only if you add them:
+
+```bash
+npm install bpmn-js-my-extension bpmn-js
+# only for bpmn-js-my-extension/properties-panel:
+npm install @bpmn-io/properties-panel bpmn-js-properties-panel
+```
+
+A modeler with the properties-panel group:
+
+```js
+import BpmnModeler from 'bpmn-js/lib/Modeler';
+import {
+  BpmnPropertiesPanelModule,
+  BpmnPropertiesProviderModule
+} from 'bpmn-js-properties-panel';
+import MyExtPropertiesPanelModule from 'bpmn-js-my-extension/properties-panel';
+import myExtModdle from 'bpmn-js-my-extension/moddle';
+
+const modeler = new BpmnModeler({
+  container: '#canvas',
+  propertiesPanel: { parent: '#properties' },
+  additionalModules: [
+    BpmnPropertiesPanelModule,
+    BpmnPropertiesProviderModule,
+    MyExtPropertiesPanelModule
+  ],
+  moddleExtensions: { myext: myExtModdle }
+});
+```
+
+Without a properties panel, use the core module instead:
+`additionalModules: [MyExtModule]` with
+`import MyExtModule from 'bpmn-js-my-extension'`. A viewer needs only the
+descriptor in `moddleExtensions`, and bpmn-moddle on its own takes it as
+`new BpmnModdle({ myext: myExtModdle })`. The descriptor is what keeps the
+`myext:` data from being dropped on save.
+
+The editor modules are meant for a bundler (Vite, webpack, Rollup, esbuild),
+like bpmn-js itself: they import extensionless bpmn-js paths such as
+`bpmn-js/lib/util/ModelUtil`, which Node's ES module loader does not resolve.
+The descriptor and the XSD also work in plain Node:
+
+```js
+import myExtModdle from 'bpmn-js-my-extension/moddle' with { type: 'json' };
+import { fileURLToPath } from 'node:url';
+
+const xsdPath = fileURLToPath(import.meta.resolve('bpmn-js-my-extension/xsd'));
+```
+
+Any other path, e.g. `bpmn-js-my-extension/extension/src/index.js`, fails with
+`ERR_PACKAGE_PATH_NOT_EXPORTED`. That leaves the files free to move: when you
+rename or move a file behind an entry point, update its `exports` target. A
+new entry point is a `feat:`; removing or renaming one breaks consumers
+(`feat!:`). `npm run package:smoke` installs the packed package and fails on an
+entry that does not resolve or is missing from the tarball.
+
+The lint plugin is not exported here: bpmnlint resolves `plugin:myext/...`
+from a package named `bpmnlint-plugin-myext`, not from a path inside this
+package.
 
 ---
 

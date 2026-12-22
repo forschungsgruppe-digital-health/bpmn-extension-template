@@ -10,11 +10,17 @@ import {
   BpmnPropertiesProviderModule
 } from 'bpmn-js-properties-panel';
 
-// The extension under test — wired exactly as a real consumer would:
+// The extension under test, wired the way a consumer wires the package:
 //   - moddleExtensions: the descriptor (read/write the custom data)
-//   - additionalModules: the optional editor module (the properties-panel group)
-// Both come straight from the repo, so the demo exercises the real artifacts.
-import myExtModule from '../../extension/src/index.js';
+//   - additionalModules: the optional properties-panel module, which pulls in
+//     the extension's core module (extension/src/index.js) itself
+// The demo imports the sources by relative path so edits reload instantly. A
+// consumer imports the same files through the package's "exports" map:
+//   '../../extension/src/properties-panel.js'   -> 'bpmn-js-my-extension/properties-panel'
+//   '../../extension/model/myExtension.json'    -> 'bpmn-js-my-extension/moddle'
+// (see "Consuming the extension" in the root README; `npm run package:smoke`
+// installs the packed package and bundles those imports).
+import myExtPropertiesPanelModule from '../../extension/src/properties-panel.js';
 import myExtModdle from '../../extension/model/myExtension.json';
 import diagramXML from '../../examples/valid/minimal-valid.bpmn?raw';
 
@@ -24,7 +30,7 @@ const modeler = new BpmnModeler({
   additionalModules: [
     BpmnPropertiesPanelModule,
     BpmnPropertiesProviderModule,
-    myExtModule
+    myExtPropertiesPanelModule
   ],
   moddleExtensions: {
     myext: myExtModdle

@@ -17,10 +17,15 @@ fails the gate.
 It instantiates a bpmn-js `Modeler` with the **real** repo artifacts — no copies:
 
 - `moddleExtensions: { myext: <descriptor> }` — `../extension/model/myExtension.json`
-- `additionalModules: [ …, myExtModule ]` — `../extension/src/index.js` (the sample properties-panel provider)
+- `additionalModules: [ …, myExtPropertiesPanelModule ]` — `../extension/src/properties-panel.js` (the sample properties-panel group; it pulls in the core module `../extension/src/index.js`)
 - seed diagram — `../examples/valid/minimal-valid.bpmn` (imported via `?raw`)
 
 So whatever you change in `extension/` is reflected here on the next reload.
+The demo imports these files by relative path. An application imports the same
+files through the package's entry points (`bpmn-js-my-extension/properties-panel`,
+`bpmn-js-my-extension/moddle`; see "Consuming the extension" in the root
+[`README.md`](../README.md#consuming-the-extension)), which
+`npm run package:smoke` checks.
 
 The two slots are the whole mental model: **`moddleExtensions` is the data layer**
 (parse/serialise — required, or your `myext:` data is dropped on save) and

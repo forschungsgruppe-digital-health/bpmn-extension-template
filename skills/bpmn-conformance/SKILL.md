@@ -8,7 +8,7 @@ description: Validate a .bpmn file or a custom BPMN extension for BPMN 2.0 confo
 Run the deterministic checks in order and report results per stage. The
 pass/fail decision comes from the tools, never from your own reading.
 
-`npm run validate` runs all eleven stages below in this order and stops at the
+`npm run validate` runs all twelve stages below in this order and stops at the
 first failure; it is the same gate CI runs. Run a single stage on its own to
 narrow down or report a failure.
 
@@ -23,9 +23,10 @@ narrow down or report a failure.
 9. `npm run test:lint` — RuleTester tests for the lint plugin's rules (`extension/lint/bpmnlint-plugin-myext/test/rules/`). Each case asserts the exact reports for one small diagram, so this is where individual rules and their edge cases are verified; step 2 only proves that the fixture set is rejected.
 10. `npm run src:syntax` — `node --check` over every script in `extension/src/`, the published bpmn-js editor module, including files nothing imports. Syntax only.
 11. `npm run demo:build` — bundles `extension/src/` with the demo against the real bpmn-js and properties-panel packages, so a wrong import or a removed export fails. It does not run the module, so a removed service method or a runtime error still passes.
+12. `npm run package:smoke` — the published package works for a consumer: packs it, installs the tarball outside the repo with only the required peers, resolves every `exports` entry, and bundles the main entry with Vite (then `./properties-panel` with the optional peers). It checks resolution and bundling, not runtime behaviour, and needs the npm registry or a warm npm cache.
 
-Steps 10 and 11 cover the editor module only. They say nothing about whether a
-diagram or the extension data conforms.
+Steps 10 to 12 cover the editor modules and the package's entry points only.
+They say nothing about whether a diagram or the extension data conforms.
 
 ## Scope boundary — state this in every report
 The plain XSD step (4) checks the BPMN core only. Data under
