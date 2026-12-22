@@ -72,7 +72,10 @@ function isMyextNamespace({ prefix, uri }) {
  * once the descriptor is registered) to a different URI, the XML parser renames
  * the prefix to `ns0`, `ns1`, ... and records no URI. Then the data was written
  * with the myext prefix if the nearest `xmlns:myext` declaration in scope binds
- * a URI other than NAMESPACE_URI, and that declaration names the URI.
+ * a URI other than NAMESPACE_URI, and that declaration names the URI. The
+ * renamed element does not say which prefix it was written with, so if the
+ * same scope also rebinds another registered prefix (e.g. `bpmndi`), that
+ * prefix's generic elements are taken for myext data as well.
  */
 function namespaceOf(node) {
   const ns = node.$descriptor.ns || {};
