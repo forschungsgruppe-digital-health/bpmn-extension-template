@@ -120,7 +120,9 @@ const all = (version) => ({
 });
 
 function run(args) {
-  const r = spawnSync(process.execPath, [cli, ...args], { cwd: scratch, encoding: 'utf8' });
+  // Node 22.12 warns about fs.globSync, with a process id that differs each time.
+  const env = { ...process.env, NODE_NO_WARNINGS: '1' };
+  const r = spawnSync(process.execPath, [cli, ...args], { cwd: scratch, env, encoding: 'utf8' });
   if (r.error) throw r.error;
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 }

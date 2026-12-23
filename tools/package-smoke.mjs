@@ -29,8 +29,8 @@
 //      there with the repo's .bpmnlintrc, its "moddleExtensions" paths turned
 //      into the package's exports ("bpmn-js-my-extension/moddle"): the reports
 //      must equal the repo's own lint run, and examples/invalid/ must fail with
-//      an error from the plugin. This is the consumer .bpmnlintrc the README
-//      documents.
+//      an error from the plugin. This is the consumer .bpmnlintrc
+//      docs/usage.md documents.
 //
 // Exit 0 = every step passed; exit 1 = a step failed (the message says which).
 // Needs a prior `npm ci` (for the pinned peer versions and Vite, which

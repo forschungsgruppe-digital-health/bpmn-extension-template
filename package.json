@@ -30,6 +30,7 @@
   },
   "files": [
     "extension",
+    "!extension/README.md",
     "!extension/**/test"
   ],
   "scripts": {
@@ -43,6 +44,7 @@
     "xsd:ext": "node tools/validate-xsd-ext.mjs",
     "conventions": "node tools/check-package-conventions.mjs",
     "versions": "node tools/check-versions.mjs",
+    "version:reset": "node tools/reset-version.mjs",
     "test:tools": "node --test \"tools/test/**/*.test.mjs\"",
     "test:lint": "node --test \"extension/lint/**/test/**/*.test.mjs\"",
     "src:syntax": "node tools/check-src-syntax.mjs",

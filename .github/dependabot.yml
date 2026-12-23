@@ -23,8 +23,8 @@ updates:
     # Change a range only when a new version falls outside it, e.g. a new
     # major. For a release inside a range, the pull request updates only
     # package-lock.json, which CI installs with npm ci (CONTRIBUTING.md,
-    # Lockfile). This also keeps deliberate floors (bpmnlint ^12.2.0, see the
-    # README) as they are.
+    # Lockfile). This also keeps deliberate floors (bpmnlint ^12.2.0, see
+    # extension/README.md) as they are.
     # The peerDependencies ranges are a promise to consumers: when an update
     # raises a major, check them by hand (CONTRIBUTING.md, Dependabot).
     versioning-strategy: increase-if-necessary

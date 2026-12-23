@@ -68,7 +68,7 @@ const SCRIPT = /\.(?:js|mjs|cjs)$/;
 const LICENSE_FILE = /^licen[cs]e(?:\.[^/]*)?$/i;
 
 // The bpmn.io UI stack. An extension plugs into the application's copy of
-// these, so they are peers, never dependencies (README, Versioning & publishing).
+// these, so they are peers, never dependencies (docs/packaging.md).
 const UI_STACK = ['bpmn-js', 'diagram-js', '@bpmn-io/properties-panel', 'bpmn-js-properties-panel'];
 // Every bpmn-js module needs these; the others may be optional peers.
 const REQUIRED_PEERS = ['bpmn-js', 'diagram-js'];
@@ -572,7 +572,7 @@ function checkLintPlugin({ dir, label, manifest }, files) {
   const scripts = [...files].filter((f) => SCRIPT.test(f)).sort();
   checkImports({
     dir, label, manifest, files, scripts, uiStackAsPeers: false,
-    hint: ' (inline small helpers such as is() from bpmnlint-utils, see README, Versioning & publishing)'
+    hint: ' (inline small helpers such as is() from bpmnlint-utils, see docs/packaging.md)'
   });
   if (PUBLISH) checkPlaceholders(dir, label, manifest, files);
 }
@@ -589,7 +589,7 @@ if (errors.length) {
   console.error('package convention violations:');
   errors.forEach((e) => console.error(' - ' + e));
   if (PUBLISH && errors.some((e) => /placeholder/.test(e))) {
-    console.error('Rename the template\'s placeholders before publishing: README, Using the template, step 3.');
+    console.error('Rename the template\'s placeholders before publishing: docs/using-the-template.md, "Make it yours".');
   }
   process.exit(1);
 }

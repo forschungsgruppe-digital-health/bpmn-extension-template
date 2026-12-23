@@ -18,7 +18,7 @@ import {
 // consumer imports the same files through the package's "exports" map:
 //   '../../extension/src/properties-panel.js' -> '<package>/properties-panel'
 //   the descriptor (see below)                -> '<package>/moddle'
-// (see "Consuming the extension" in the root README; `npm run package:smoke`
+// (see "Import paths" in docs/usage.md; `npm run package:smoke`
 // installs the packed package and bundles those imports).
 //
 // `virtual:moddle-extensions` (vite.config.js) is the { prefix: descriptor }
