@@ -1,54 +1,20 @@
 #!/usr/bin/env node
 //
-// Enforce the bpmn.io packaging and publishing conventions on every package
-// this repository publishes: the main package (package.json in the working
-// directory) and each lint plugin (every extension/lint/*/package.json, and
-// every workspace named bpmnlint-plugin-*). It reads the manifests and the
-// file list `npm pack --dry-run` reports, i.e. exactly what `npm publish`
-// would upload, and reports every violation of these rules:
+// Checks the packages of this repository, the main package and each lint plugin,
+// against the packaging rules of bpmn.io: docs/packaging.md lists them. It reads the
+// manifests and the files that `npm pack --dry-run` reports, which are exactly those
+// that `npm publish` would upload.
 //
-// Main package
-//   - name starts with "bpmn-js-" or "bpmnlint-plugin-" (scope allowed),
-//     "license" is set and the tarball has a LICENSE file, "repository.url"
-//     is set (npm provenance rejects a publish without it), "type": "module";
-//   - bpmn-js, diagram-js, @bpmn-io/properties-panel and
-//     bpmn-js-properties-panel are never "dependencies" or
-//     "optionalDependencies": the extension plugs into the application's copy;
-//   - a bpmn-js-* module declares bpmn-js and diagram-js as required (not
-//     optional) peers;
-//   - it has an entry point: "exports" with a "." entry (once "exports" is
-//     set, "main" does not count), or else "main"; every "exports" target and
-//     "main" is a file in the tarball;
-//   - every package a shipped script imports is declared: the bpmn.io UI stack
-//     as a peer (the properties-panel packages may be optional peers), any
-//     other package as a dependency or peer. Relative imports must resolve to
-//     a file in the tarball.
-// Lint plugins
-//   - name is "bpmnlint-plugin-<key>" (scope allowed), "license" and a LICENSE
-//     file, "repository.url", no "exports" map (bpmnlint loads rules by deep
-//     path), "bpmnlint" a peer and not a dependency;
-//   - "main" (default index.js) is in the tarball;
-//   - every package a shipped rule or helper requires is declared, and every
-//     relative require resolves to a file in the tarball.
-// With --publish (run by `npm run publish:check`, in the gate once publishing
-// is on and in the release workflow's pack job), also
-//   - no template placeholder is left: "<year>"/"<your name>" in a LICENSE,
-//     a "my-extension"/"myext" package name, the descriptor prefix "myext" or
-//     name "MyExtension", or an example.com (RFC 2606) URI in a descriptor or
-//     in "homepage", "bugs" or "repository". The template itself is made of
-//     such placeholders on purpose, so `npm run validate` runs without the
-//     flag;
-//   - nothing else still describes the template or names its holder
-//     (tools/lib/template-leftovers.mjs): description, author, copyright,
-//     "homepage", "bugs", and what README.md, SECURITY.md, CITATION.cff and a
-//     plugin's README.md say. Without the flag, a repository created from the
-//     template gets these as a note, long before its first release.
+// With --publish, it also fails on what is left of the template: placeholder names
+// and example.com addresses, and texts that describe the template or name its holder
+// (tools/lib/template-leftovers.mjs). The template itself has them on purpose, so
+// `npm run validate` runs without the flag. A repository made from the template then
+// gets the texts as a note, but not the names and addresses.
 //
-// Imports are found by a static scan with comments blanked out (an example
-// import in a JSDoc block does not count); a specifier built at run time is
-// not seen. Whether the packages resolve, bundle and lint for a consumer is
-// `npm run package:smoke`'s job; whether repository.url names the repository
-// the release runs in is checked by `npm run publish:check`.
+// Imports are found by reading the source without its comments. An import whose name
+// is built at run time is not seen. Whether the packages load, bundle and lint is
+// checked by `npm run package:smoke`, and whether repository.url names the right
+// repository by `npm run publish:check`.
 //
 // Usage: node tools/check-package-conventions.mjs [--publish]
 // Run from the repository root. Exit 0 = conforms, 1 = violations, 2 = usage.
@@ -598,7 +564,7 @@ if (errors.length) {
   console.error('package convention violations:');
   errors.forEach((e) => console.error(' - ' + e));
   if (PUBLISH && (leftovers.length || errors.some((e) => /placeholder/.test(e)))) {
-    console.error('Replace what is left of the template before publishing: docs/using-the-template.md, "Make it yours".');
+    console.error('Replace what is left of the template before publishing: docs/using-the-template.md#3-make-it-yours.');
   }
   process.exit(1);
 }
@@ -610,6 +576,6 @@ console.log(PUBLISH
   : 'template placeholders not checked (npm run publish:check runs this check with --publish)');
 if (!PUBLISH && leftovers.length && repositoryOf(pkg) !== TEMPLATE_REPOSITORY) {
   console.log('note: this still describes the template; publishing fails until it is yours ' +
-    '(docs/using-the-template.md, "Make it yours"):');
+    '(docs/using-the-template.md#3-make-it-yours):');
   for (const [file, message] of leftovers) console.log(` - ${file}: ${message}`);
 }

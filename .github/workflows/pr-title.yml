@@ -1,61 +1,43 @@
 name: pr-title
 
-# Checks that the pull request title is a Conventional Commit.
+# Checks that the title of a pull request is a Conventional Commit. The title
+# becomes the commit on dev or main, and Release Please reads it there
+# (CONTRIBUTING.md#pull-requests). A title it cannot read would be skipped
+# silently.
 #
-# The repository allows only squash merges, and the squash commit takes the PR
-# title as its subject (see CONTRIBUTING.md, Pull requests). So the PR title is
-# the commit message Release Please reads: its type decides whether a release
-# happens and which part of the version it bumps, and it becomes the changelog
-# line. Release Please skips a subject that is not a Conventional Commit
-# without a word; this check fails the PR instead, before the merge.
-#
-# Trigger is `pull_request`, not `pull_request_target`: the action only reads
-# the PR, so the read-only token that PRs from forks get is enough, and no
-# write-scoped token is exposed to PR code. The workflow file comes from the PR
-# branch, though, so a PR could change it to skip its own check. Whoever
-# merges checks that `pr-title` ran and passed.
+# The trigger is `pull_request`, not `pull_request_target`: pull requests from
+# forks then get no token that can write. But a pull request can change this
+# file, so whoever merges checks that `pr-title` ran and passed.
 
 on:
   pull_request:
-    # opened/reopened: check a new PR. edited: check again when the title
-    # changes. synchronize: report the check on every new head commit, so it
-    # can be a required status check (a required check must report on the
-    # PR's latest commit).
+    # `edited`: a new title. `synchronize`: a required check must report on the
+    # newest commit.
     types: [opened, edited, synchronize, reopened]
 
-# Least privilege: read-only by default, as in every workflow here. The job
-# below replaces this with the one scope it needs.
 permissions:
   contents: read
 
-# A newer event on the same PR (e.g. a second title edit) cancels the older,
-# now outdated run.
 concurrency:
   group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
-  # The check run is named `pr-title`. Never name it `validate`: the ruleset
-  # on main requires a check of that name, and this job would satisfy it.
+  # Never name this job `validate`: the ruleset on main requires a check of that
+  # name.
   pr-title:
     name: pr-title
     runs-on: ubuntu-latest
-    # Job-level permissions replace the workflow-level block for this job.
     permissions:
       pull-requests: read   # read the current PR title through the API
     steps:
-      # No checkout: the action reads only the pull request, never the code.
+      # No checkout: the action reads only the pull request.
       - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          # `<type>[(scope)][!]: <description>`; the scope is optional, and a
-          # `!` marks a breaking change (a title has no room for a
-          # `BREAKING CHANGE:` footer). Which type releases what is listed in
-          # CONTRIBUTING.md (Commit messages). The list equals the action's
-          # default (the Conventional Commits types); it is spelled out so a
-          # change to it shows up in review. A type that is not listed, e.g.
-          # `feature:` or `Fix:`, fails the check.
+          # The types of Conventional Commits. Which one releases what:
+          # CONTRIBUTING.md#pull-requests.
           types: |
             feat
             fix

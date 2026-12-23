@@ -1,33 +1,13 @@
-// Guard for the JSON files Release Please rewrites.
+// Release Please writes each JSON file it changes back as a whole, with
+// JSON.stringify and the file's own indent. A file in another layout, for example
+// with an array on one line, would change in many more lines than the version, and
+// all of them would have to be merged back into `dev`. So these files must already
+// have that layout: package.json, package-lock.json, the manifest and every JSON
+// file in "extra-files".
 //
-// On every release, Release Please parses each JSON file it updates, sets the
-// version and writes the whole file back with JSON.stringify, indented with the
-// file's own indent (its jsonStringify keeps only the text before the first "{"
-// and after the last "}"). A file in any other layout, such as an array or an
-// object kept on one line, therefore comes back reformatted as a whole: the
-// release PR changes far more than the version, and every one of those lines
-// has to be merged back into `dev` afterwards (see "How a release happens" and
-// "Bringing dev into main" in CONTRIBUTING.md). This test fails while one of
-// these files is not already in the layout Release Please writes:
-//
-// - package.json, package-lock.json, npm-shrinkwrap.json and
-//   samples/package.json of each package with the node release type (the
-//   default; here only the root has one of them), and the manifest,
-//   .release-please-manifest.json;
-// - every JSON "extra-files" entry in release-please-config.json (read like
-//   tools/check-versions.mjs reads them: the package's list, else the
-//   top-level one): an object of type "json", or a plain path ending in
-//   .json, which Release Please updates at "$.version" and also writes back
-//   as a whole. Here: the lint plugin's package.json and the moddle
-//   descriptor.
-//
-// A plain path to another kind of file (the XSD) is updated in place at its
-// x-release-please-version marker and keeps its layout, so it is not checked.
-// A listed file that does not exist is left to `npm run versions`.
-//
-// Line endings do not count: Release Please reads the committed file, which
-// `* text=auto` (.gitattributes) keeps LF even where Git checks it out with
-// CRLF (core.autocrlf on Windows), so the test compares with LF.
+// The XSD is not checked: Release Please changes only its marked line. A file that
+// does not exist is reported by `npm run versions`. Line endings do not count,
+// because Git may check the files out with CRLF on Windows.
 //
 // Run: npm run test:tools
 import { test } from 'node:test';
@@ -135,8 +115,8 @@ for (const file of rewrittenFiles()) {
       text,
       releasePleaseLayout(text),
       `${file} is not in the layout Release Please writes it in, so the next release PR would reformat ` +
-        'the whole file instead of changing only its version (see "How a release happens" in ' +
-        `CONTRIBUTING.md). Rewrite it in that layout, which keeps the data:\n  ${FIX} ${file}`
+        'the whole file instead of changing only its version. ' +
+        `Rewrite it in that layout, which keeps the data:\n  ${FIX} ${file}`
     );
   });
 }

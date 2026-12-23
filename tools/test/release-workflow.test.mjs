@@ -1,49 +1,13 @@
-// Guard for the publish jobs of the release workflow.
+// Tests the release workflow without a release. A mistake in it shows only after
+// Release Please has made the tag, when it is too late.
 //
-// release-please.yml publishes in four jobs (see its comments and
-// CONTRIBUTING.md, Publishing to npm and GitHub Packages): `pack` runs the
-// publish check and packs each package once, `attest` signs the tarballs,
-// `publish-npm` and `publish-github-packages` hand those tarballs to npm. A
-// mistake there shows only in a release run, after Release Please has tagged
-// the release, so this test checks offline what the layout promises:
-//   - Release Please tags in `release-please` and opens the next release PR
-//     in `release-pr`, the same action with the same inputs, and nothing
-//     waits for `release-pr`: in the job graph, evaluated from each job's
-//     needs: and if: as GitHub does, a created release reaches `pack` and
-//     the publish jobs even when `release-pr` fails, and nothing is
-//     published after a failed gate, release, pack or attest;
-//   - when Release Please fails after creating the release, only `recover`
-//     decides: its script, run with a stand-in gh, hands on only a release
-//     with all the evidence that this attempt made it for github.sha (with
-//     the release PR the step `pending` noted), swaps only its labels, and
-//     fails the job on everything else;
-//   - no job that can publish (id-token: write or packages: write) checks out
-//     more than .nvmrc, installs dependencies or runs a script of the
-//     repository or from elsewhere, and each publishes only the files of the
-//     `packages` artifact, never a workspace;
-//   - `pack` runs the publish check with --pack, from the variables, holds
-//     no write scope, and passes the sha256 of the plan on as a job output;
-//   - the npmjs.com job runs in the environment `npm`, which its trusted
-//     publisher names, and only it has id-token besides `attest`; the GitHub
-//     Packages job runs in `github-packages`;
-//   - every step of a publish job runs in `shell: bash` (pipefail), and the
-//     plan reader the jobs after `pack` share fails on a plan or tarball pack
-//     did not write and on a plan it cannot use, instead of signing or
-//     publishing it: it is run here, on good and broken plans;
-//   - the run steps of `attest` and of the publish jobs, run here as the
-//     runner would (each with its own env: and if:) with a stand-in for npm:
-//     a stable version gets no --tag (npm guards `latest`), a prerelease its
-//     tag, npm is upgraded only when too old, a version already there is
-//     skipped, a failing package does not stop the other but fails the job,
-//     the npmjs.com job stops before publishing when a first publish has no
-//     token or the registry does not answer, and the summaries say what
-//     happened;
-//   - every job is gated on a created release and on the variables the
-//     publish check accepts, the publish jobs wait for `attest`, and the gate
-//     in validate.yml runs the check whenever one of them is set.
-//
-// The workflows are read line by line, without a YAML parser: jobs are the
-// keys indented by two spaces under `jobs:`, their fields by four.
+// release-please.yml is read line by line, without a YAML parser: jobs are the keys
+// indented by two spaces under `jobs:`, their fields by four. The tests then
+//   - work out which jobs run after a success or a failure, from `needs` and `if`;
+//   - check the rights of each job, and that no job that can publish runs code of
+//     the repository;
+//   - run the scripts of `pending`, `recover`, `attest` and the publish jobs as the
+//     runner would, with stand-ins for gh and npm.
 //
 // Run: npm run test:tools
 import { test } from 'node:test';
@@ -244,7 +208,7 @@ test('only Release Please may fail in release-please, and only recover decides w
   // pending, then Release Please, then recover right after it and last (a
   // failing step in between would skip recover). Any other step comes
   // before Release Please and uses an action, such as one that mints a
-  // GitHub App token (CONTRIBUTING.md, CI on release PRs).
+  // GitHub App token (docs/releasing.md#checks-that-start-by-themselves).
   const all = steps(release['release-please']);
   const ids = all.map((s) => /^ {8}id: (\S+)$/m.exec(s)?.[1]);
   const at = (id) => ids.indexOf(id);
@@ -271,9 +235,8 @@ test('only Release Please may fail in release-please, and only recover decides w
     assert.doesNotMatch(step, /RELEASE_PLEASE_TOKEN|uses:/, id);
     assert.doesNotMatch(rawScript(id).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n'), /RELEASE_PLEASE_TOKEN/, id);
   }
-  // The error of recover names the section of CONTRIBUTING.md that says what to do.
-  assert.match(rawScript('recover'), /see CONTRIBUTING\.md, A release that was not published\./);
-  assert.match(readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf8'), /^#### A release that was not published$/m);
+  // The error of recover names the section that says what to do; doc-links.test.mjs checks that it exists.
+  assert.match(rawScript('recover'), /see docs\/releasing\.md#a-release-that-was-not-published\./);
   // Nothing else may fail without failing its job.
   for (const [name, job] of Object.entries(release)) {
     const others = job.text.split('\n').filter((l) => /continue-on-error:/.test(l));
@@ -869,7 +832,7 @@ test('the GitHub Packages job publishes each tarball once, with the right tag, a
   assert.deepEqual(publishCalls(r), ['npm publish main.tgz --tag beta', 'npm publish plugin.tgz --tag beta']);
   assert.equal(r.summary, '- `@acme-org/bpmnlint-plugin-acme@1.2.3` (dist-tag `beta`): ' +
     'https://github.com/acme-org/bpmn-js-acme/pkgs/npm/bpmnlint-plugin-acme\n' +
-    'A new package on GitHub Packages may start private. Check its visibility (CONTRIBUTING.md, Setting up GitHub Packages).\n');
+    'A new package on GitHub Packages may start private. Check its visibility (docs/publishing.md#4-set-up-github-packages).\n');
   r = simulate('publish-github-packages', { plan: releasePlan('latest') });
   assert.ok(r.ok, r.out);
   assert.deepEqual(publishCalls(r), ['npm publish main.tgz', 'npm publish plugin.tgz']);

@@ -1,7 +1,7 @@
 // What a repository lacks of the protection the template sets up: in its files
 // (fileGaps) and in its GitHub settings (settingGaps, which reads them with
 // `gh`). A copy inherits the files of the day it was made, and none of the
-// settings (docs/using-the-template.md, Set up the repository).
+// settings (docs/using-the-template.md#2-set-up-the-repository).
 //
 // The files are checked for what is missing, not for how it is written: in the
 // template and in a copy that has its tests, tools/test/action-pins.test.mjs

@@ -1,7 +1,7 @@
 // Where a release goes, and whether it can get there.
 //
 // A release can go to two registries, each turned on by a repository variable
-// (CONTRIBUTING.md, Publishing to npm and GitHub Packages):
+// (docs/publishing.md):
 //   - npmjs.com: NPM_PUBLISH is "true" (publish) or "stage" (stage the
 //     version; a maintainer approves it on npmjs.com with 2FA);
 //   - GitHub Packages: GITHUB_PACKAGES_PUBLISH is "true".
@@ -140,7 +140,7 @@ export function publishPlan({ packages, settings, repository, isPrivate = false,
   if (settings.npm === 'stage' && settings.githubPackages) {
     notices.push('NPM_PUBLISH is "stage", but GitHub Packages does not wait for the approval on npmjs.com: the ' +
       'release goes there at once (public, if the package is). Give the environment github-packages required ' +
-      'reviewers to review it there too (CONTRIBUTING.md, Setting up GitHub Packages)');
+      'reviewers to review it there too (docs/publishing.md#4-set-up-github-packages)');
   }
   if (settings.npm !== 'off' && isPrivate) {
     errors.push(`${repository ?? 'the repository'} is private, and npm provenance accepts only a public source ` +
@@ -197,7 +197,7 @@ export function publishPlan({ packages, settings, repository, isPrivate = false,
       } else if (label === main.label) {
         errors.push(`${label}: GitHub Packages accepts only packages in the scope of the repository owner, ` +
           `but the name is "${name}"; name it ${scope ?? '@<owner>/'}${name.replace(/^@[^/]+\//, '')} ` +
-          '(docs/using-the-template.md, Renaming the placeholder)');
+          '(docs/publishing.md#1-choose-the-names)');
       } else if (settings.npm !== 'off') {
         notices.push(`${label}: "${name}" is not in the scope ${scope ?? '@<owner>/'}, so it goes to npmjs.com ` +
           'only; GitHub Packages accepts only scoped packages');

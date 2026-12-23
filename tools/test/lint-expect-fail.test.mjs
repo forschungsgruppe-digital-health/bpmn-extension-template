@@ -112,6 +112,8 @@ describe('the negative lint', () => {
 
   test('issue example: a switched-off rule fails its fixture while another fixture still fails lint', () => {
     const dir = copy();
+    rmSync(join(dir, 'examples', 'invalid', CATEGORY_RULE), { recursive: true });
+    write(dir, MISSING_CATEGORY, missingCategory);
     lintConfig(dir, (rc) => {
       rc.rules = { [CATEGORY_RULE]: 'off' };
     });
@@ -120,7 +122,7 @@ describe('the negative lint', () => {
     // the raw run over all fixtures still exits 1: it cannot tell
     assert.equal(node(dir, 'lint.mjs', 'examples/invalid').code, 1);
     const r = negativeLint(dir);
-    fails(r, 'lint:invalid:expect-fail', /1 of 3 fixture\(s\) not rejected by exactly the rule their directory names/);
+    fails(r, 'lint:invalid:expect-fail', /\b1 of \d+ fixture\(s\) not rejected by exactly the rule their directory names/);
     assert.match(failure(r.out, MISSING_CATEGORY), new RegExp(`${esc(CATEGORY_RULE)} is switched off in \\.bpmnlintrc`));
     assert.match(r.out, ok(extra, 'label-required'));
     assert.match(r.out, ok(OTHER_VERSION, NAMESPACE_RULE));
@@ -159,7 +161,7 @@ describe('the negative lint', () => {
     write(dir, 'examples/invalid/top-level.bpmn', missingCategory);
     write(dir, `examples/invalid/${PLUGIN_KEY}/no-such-rule/x.bpmn`, missingCategory);
     const r = negativeLint(dir);
-    fails(r, 'lint:invalid:expect-fail', /2 of 4 fixture\(s\)/);
+    fails(r, 'lint:invalid:expect-fail', /\b2 of \d+ fixture\(s\)/);
     const top = failure(r.out, 'examples/invalid/top-level.bpmn');
     assert.match(top, /it is not in a rule directory\. Move it to examples\/invalid\/<rule id>\/top-level\.bpmn/);
     assert.match(top, new RegExp(`belongs in examples/invalid/${esc(CATEGORY_RULE)}/`));
@@ -184,7 +186,7 @@ describe('the negative lint', () => {
       rc.moddleExtensions.myext = './extension/model/missing.json';
     });
     const r = negativeLint(dir);
-    fails(r, 'lint:invalid:expect-fail', /2 of 2 fixture\(s\)/);
+    fails(r, 'lint:invalid:expect-fail', /\b(\d+) of \1 fixture\(s\)/);
     assert.match(failure(r.out, MISSING_CATEGORY), /bpmnlint crashed[\s\S]*Could not load moddle extension <myext>/);
   });
 

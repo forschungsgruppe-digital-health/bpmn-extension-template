@@ -110,8 +110,10 @@ describe('undeclaredNames', () => {
 
 describe('declaredGlobals', () => {
   test('lists the top-level elements of the generated XSD', () => {
-    assert.deepEqual([...declared.elements], ['annotation', 'note']);
-    assert.equal(declared.attributes.size, 0);
+    const fx = JSON.parse(readFileSync(new URL('./fixtures/moddle-to-xsd/children.json', import.meta.url), 'utf8'));
+    const { elements, attributes } = declaredGlobals(generateXsd(fx).xsd);
+    assert.deepEqual([...elements], ['annotation', 'note', 'tag']);
+    assert.equal(attributes.size, 0);
   });
 
   test('lists top-level attributes with their resolved types', () => {
@@ -169,7 +171,7 @@ describe('validateXsdExt', () => {
   test('passes the valid fixture after both self-checks', () => {
     const r = run();
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /self-check OK: xmllint applies the myext extension XSD \(it rejects an undeclared attribute on <myext:annotation>\)/);
+    assert.match(r.out, /self-check OK: xmllint applies the myext extension XSD \(it rejects an undeclared attribute on <myext:[^>]+>\)/);
     assert.match(r.out, /self-check OK: myext elements and attributes the extension XSD does not declare are rejected/);
     assert.match(r.out, /^OK {3}.*diagram\.bpmn/m);
     assert.deepEqual(r.leftovers, []);
@@ -262,7 +264,7 @@ describe('validateXsdExt', () => {
     const xsd = generateXsd(descriptor).xsd.split(uri).join('urn:other');
     const r = run({ xsd });
     assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /Self-check FAILED: xmllint accepted an undeclared attribute on <myext:annotation>, so it does not apply the myext extension XSD/);
+    assert.match(r.out, /Self-check FAILED: xmllint accepted an undeclared attribute on <myext:[^>]+>, so it does not apply the myext extension XSD/);
     assert.doesNotMatch(r.out, /^OK /m);
     assert.deepEqual(r.leftovers, []);
   });

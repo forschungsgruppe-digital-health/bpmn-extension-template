@@ -1,136 +1,83 @@
 # Packages and packaging rules
 
-What a release contains, which rules `npm run conventions` enforces on both
-packages, and which bpmn.io versions they support. Which commit releases which
-version, and how a release is made and published, is in
-[`CONTRIBUTING.md`](../CONTRIBUTING.md#how-a-release-happens).
+For the author who edits a `package.json` or moves to a new bpmn.io version.
 
-## One version for everything
+A release has two packages with the same version:
 
-One release bumps **all** of the extension's artifacts to the same version — via
-`extra-files` in `release-please-config.json` it updates the lint-plugin
-`package.json`, the moddle descriptor's `version`, and the generated XSD,
-alongside the root `package.json` (and the release version in
-`package-lock.json`). `npm run versions`, part of the gate the release waits
-for, fails if any of them differs from
-`.release-please-manifest.json`, so an updater that Release Please skipped
-blocks the release instead of shipping mixed versions. It also fails on every
-PR whose `extra-files` names a file that does not exist or leaves out the
-registered descriptor, its XSD or the lint plugin, e.g. after a rename. The namespace `uri`
-(`…/1.0`) is **not** bumped: it is the *data-format contract* version, changed
-by hand only when you intentionally break the format. See
-[ADR-0001](adr/0001-versioning-and-release-please.md). If you do change it,
-change `NAMESPACE_URI` in the lint plugin's `lib/namespace.js` with it. Diagrams
-still written in the old namespace are then not recognised by the new
-descriptor, and `myext/no-unrecognized-extension-elements` reports them.
+- the **main package** `bpmn-js-my-extension`, from the root `package.json`;
+- the **lint plugin** `bpmnlint-plugin-myext`, from
+  `extension/lint/bpmnlint-plugin-myext/`. It is separate, because bpmnlint loads
+  `plugin:myext/…` only from an installed package with that name.
 
-## Two packages
-
-With publishing turned on, the release publishes **two** packages with that
-version: the main package (`bpmn-js-my-extension`) and the lint plugin
-(`bpmnlint-plugin-myext`, from its workspace). The plugin has to be a package
-of its own: bpmnlint loads `plugin:myext/...` only from an installed package
-named `bpmnlint-plugin-myext`. The main package ships the rule files too, but
-a `.bpmnlintrc` cannot reference them there. Both go to npmjs.com
-(`NPM_PUBLISH`); GitHub Packages (`GITHUB_PACKAGES_PUBLISH`) takes only
-packages in the scope of the repository owner, `@<owner>/bpmn-js-<name>`, so
-an unscoped lint plugin goes to npmjs.com only. A stable version gets the
-dist-tag `latest`, a prerelease the first word of its prerelease
-(`1.0.0-rc.1` gets `rc`), never `latest`. See
-[Publishing to npm and GitHub Packages](../CONTRIBUTING.md#publishing-to-npm-and-github-packages).
+Never edit `version`: Release Please writes it, in
+[all files that carry it](validation.md#version-check). Where the packages go is
+under [Publishing](publishing.md).
 
 ## Naming and packaging rules
 
-Follow bpmn.io naming conventions so the ecosystem can discover your package.
-`npm run conventions` enforces them on both packages (the main package and
-every lint plugin under `extension/lint/`), from their `package.json` and the
-file list `npm pack --dry-run` reports, i.e. what `npm publish` would upload:
+`npm run conventions` reads both packages as npm would upload them, and
+`npm run package:smoke` installs and uses them like an application. Both are part
+of `npm run validate`.
+[`npm run publish:check`](publishing.md#2-run-the-publish-check) finds what would
+stop a release.
 
-- bpmn-js modules: name starts with **`bpmn-js-`**.
-- lint plugins: name starts with **`bpmnlint-plugin-`**.
-- The lint plugin (`extension/lint/bpmnlint-plugin-myext/package.json`)
-  declares **no `dependencies`**, only a `bpmnlint` peer
-  (`^11.5.0 || ^12.0.0`; 11.5 is the first release that honours
-  `moddleExtensions`). Its rules may `require` only Node built-ins and the
-  plugin's own files (`lib/`, `rules/`), so small helpers such as `is()` from
-  `bpmnlint-utils` are inlined: a package that only bpmnlint depends on is
-  found only where npm hoists it next to the plugin, not under pnpm, Yarn PnP
-  or npm's linked install strategy. `files` ships `index.js`, `lib/` and
-  `rules/` (add any new top-level folder of the plugin there), `repository`
-  names this repo (npm provenance checks the URL) and the plugin's
-  `directory`, and `LICENSE` is a copy of the root one. Give it no `exports`
-  map: bpmnlint loads each rule by its deep path
-  (`bpmnlint-plugin-myext/rules/<name>`). `npm run conventions` checks the
-  name, `license` and the tarball's LICENSE, `repository.url`, that there is no
-  `exports` map, that `bpmnlint` is a peer and not a dependency, that `main` is
-  in the tarball, and that every package a shipped file `require`s is declared
-  and every relative `require` is in the tarball. It accepts a declared
-  `dependencies` entry (that works under every package manager); keeping
-  none is this template's choice. `npm run package:smoke` installs the packed
-  plugin and lints with it.
-- Declare `bpmn-js` / `diagram-js` as **`peerDependencies`**, never hard deps.
-  `diagram-js` stays a peer even though the sample `extension/src/` does not
-  import it; [`docs/concepts.md`](concepts.md#peer-dependencies) explains
-  why. `npm run conventions` requires both as non-optional peers of a
-  `bpmn-js-` package and rejects any of `bpmn-js`, `diagram-js` and the two
-  properties-panel packages in `dependencies` or `optionalDependencies`.
-- Put code that imports the properties panel behind its own entry point (here
-  `bpmn-js-my-extension/properties-panel`, see
-  [Using the extension](usage.md#import-paths)) and declare
-  `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` as **optional**
-  peers. The main entry must not import them: npm does not install optional
-  peers, so a consumer's bundler fails on the first such import.
-  `npm run conventions` fails if a shipped script imports one of them that
-  `peerDependencies` does not list (as an optional or a required peer), and
-  on any other imported package that is neither a dependency nor a peer.
-  `npm run package:smoke` bundles the main entry without them.
-- Declare every public import path in the `exports` map of `package.json`.
-  `npm run conventions` fails if the package has neither `exports` nor `main`,
-  if `exports` has no `.` entry (once `exports` is set, `main` does not
-  count), or if a target is not in the tarball; `npm run package:smoke` also
-  resolves every entry from a consumer.
-- Ship **ES modules** (`"type": "module"`), set a `license` and keep a
-  `LICENSE` file in each package directory.
-- Set `repository.url` to the repository the release runs in, plus `homepage`
-  and `bugs`. npm provenance rejects a publish without a matching
-  `repository.url` (E422), and GitHub Packages links the package to the
-  repository it names; `npm run conventions` fails if it is missing in
-  either package, and `npm run publish:check` compares it with the
-  repository.
-- Replace the template's placeholders before you publish.
-  `npm run publish:check` (in the gate once publishing is on, and in the
-  release workflow) runs `npm run conventions -- --publish`, which also fails on `<year>` or
-  `<your name>` in a `LICENSE`, a package name, descriptor `prefix` or
-  descriptor `name` that is still the template's (see
-  [Renaming the placeholder](using-the-template.md#renaming-the-placeholder)),
-  and an `example.com` (or other reserved example domain) URI in the descriptor,
-  `homepage`, `bugs` or `repository`. It fails as well while something else
-  still describes the template: its `description` or `repository`, its author or
-  copyright holder (outside the template's own organization, and unless your own
-  copyright line stands next to it), a link to one of its pages in `homepage`,
-  `bugs`, `README.md`, `SECURITY.md` or the plugin's `README.md`, its `README.md`, or a `{{…}}` or `template:` note left in `README.md` or
-  `CITATION.cff` (see [Your README](using-the-template.md#your-readme)).
-  `npm run validate` runs without the flag, since the template itself is made of
-  all this; in a repository created from it, it prints what is left as a note.
+**Both packages**
+
+| Rule | Why | Checked by |
+|------|-----|------------|
+| The name starts with `bpmn-js-` or, for the lint plugin, `bpmnlint-plugin-`. A [scope](publishing.md#1-choose-the-names) may stand in front. | People find extensions by this name, and bpmnlint finds the plugin only by it. | `conventions` |
+| `license` is set, and each package directory has a `LICENSE`. The one of the plugin is a copy of the root file. | npm does not take the root file into the plugin. | `conventions`, `package:smoke` |
+| `repository.url` names the repository that makes the release. `homepage` and `bugs` point there too. In the plugin, `repository.directory` names its directory. | npm rejects a release from another repository. GitHub Packages links the package by it. | `publish:check`, only for `repository.url` |
+| Nothing is left of the template: names, texts, `example.com`. | Your users would see it. | `publish:check`, or alone: `npm run conventions -- --publish` |
+
+**Main package**
+
+| Rule | Why | Checked by |
+|------|-----|------------|
+| `"type": "module"` | The scripts are ES modules. | `conventions` |
+| `bpmn-js` and `diagram-js` are required `peerDependencies`, never `dependencies`. | The extension must use the copy of the application, [even if you do not import `diagram-js`](concepts.md#peer-dependencies). | `conventions` |
+| `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` are optional peers. Only `./properties-panel` imports them, never the main entry. | An application without a properties panel does not have them, and its build would fail. | `conventions`, `package:smoke`. Neither notices if `peerDependenciesMeta` no longer marks them as optional. |
+| Every other package you import is declared too. | npm installs only what is declared. | `conventions` |
+| Every public import path is in `exports`, the main entry as `"."`. | An application can import nothing else. To remove or rename a path is a breaking change. | `conventions`, `package:smoke` |
+
+**Lint plugin**
+
+| Rule | Why | Checked by |
+|------|-----|------------|
+| `bpmnlint` is a peer, and there are no `dependencies`. A rule loads only Node built-ins and files of the plugin, so copy small helpers into it. | A package that only bpmnlint declares is missing under pnpm or Yarn PnP. | `conventions`, but it accepts a declared dependency |
+| `files` lists `index.js`, `lib` and `rules`. Add each new folder. | npm leaves out other folders. | `conventions`, `package:smoke` |
+| No `exports`. | bpmnlint loads each rule by its file path. | `conventions` |
 
 ## Supported bpmn.io versions
 
-Each peer is also a root `devDependency`, with the same range
-`demo/package.json` uses where the demo lists it. npm then installs one copy that both
-`extension/src/` and `demo/` resolve. If the two ranges diverge, npm can nest a
-second copy under `demo/node_modules/`, and the demo runs a different version
-than the one the extension code resolves. Change both files together when you
-bump a peer, and keep this table in step with `package.json`:
-
-| Peer | Declared (`peerDependencies`) | Tested (root `devDependencies`, `demo/`) |
-|------|-------------------------------|------------------------------------------|
+| Peer | Promised to applications (`peerDependencies`) | Tested here (`devDependencies`) |
+|------|-----------------------------------------------|---------------------------------|
 | `bpmn-js` | `>=17` | `^18.0.0` |
-| `diagram-js` | `>=14` | `^15.1.0`, the line bpmn-js 18 depends on (`demo/` gets it through bpmn-js) |
+| `diagram-js` | `>=14` | `^15.1.0` |
 | `@bpmn-io/properties-panel` | `>=3.2` | `^3.24.1` |
 | `bpmn-js-properties-panel` | `>=5` | `^5.30.0` |
+| `bpmnlint`, for the lint plugin | `^11.5.0 \|\| ^12.0.0` | `^12.2.0` |
 
-"Tested" means: `package-lock.json` pins a release from that range (Dependabot
-moves it to newer ones), `npm ci` installs it, and `npm run demo:build` and
-`npm run package:smoke` bundle `extension/src/` against it. No check builds or
-runs the extension against the lower floors of the declared ranges. The `@bpmn-io/properties-panel` floor is the lowest version
-any `bpmn-js-properties-panel` 5.x accepts (5.0.0 peer-requires `>= 3.2`).
+bpmn-js 17 belongs to diagram-js 14, bpmn-js 18 to diagram-js 15.
+`@bpmn-io/properties-panel` 3.2 is the oldest version that
+`bpmn-js-properties-panel` 5 accepts. bpmnlint before 11.5
+[does not read the descriptor](../extension/README.md#lint-rules).
+
+No check runs the extension with the lowest versions that are promised.
+`package-lock.json` holds the exact versions that are tested.
+
+**To raise a peer:**
+
+1. Change its range in `devDependencies` of the root `package.json`. If
+   `demo/package.json` lists the peer, write the same range there. Otherwise the
+   demo can use another version than your code. Raise `bpmn-js` and `diagram-js`
+   together, in the pairs above: otherwise npm installs two copies of
+   `diagram-js`, and no check fails.
+2. Run `npm install`, and commit the lockfile
+   ([Dependencies](../CONTRIBUTING.md#dependencies)).
+3. Run `npm run demo:build` and `npm run package:smoke`. They open no editor, so
+   try the extension with `npm run demo` too.
+4. Decide by hand about `peerDependencies`. The range is a promise to
+   applications, and `>=` includes every later major version. A higher minimum is
+   a breaking change.
+5. Correct the table above.

@@ -17,7 +17,7 @@
 // - the dev container image is javascript-node:<the .nvmrc major>.
 //
 // The workflows are read line by line, offline, without a YAML parser.
-// See "Node.js versions" in CONTRIBUTING.md.
+// See docs/continuous-integration.md#nodejs-versions.
 //
 // Run: npm run test:tools
 import { test } from 'node:test';

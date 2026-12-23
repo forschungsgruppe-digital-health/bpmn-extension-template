@@ -15,8 +15,8 @@
 // the next line), so an unusual spelling cannot slip through unchecked.
 //
 // Only the form is checked, offline. That the SHA really is the commit of the
-// release in the comment is checked when the pin is written (see "Pinned
-// actions" in CONTRIBUTING.md) and by Dependabot's updates.
+// release in the comment is checked when the pin is written (docs/continuous-integration.md#pinned-actions)
+// and by Dependabot's updates.
 //
 // Run: npm run test:tools
 import { test } from 'node:test';
@@ -124,7 +124,7 @@ test('every action and remote workflow is pinned to a full commit SHA with its v
     .map((u) => ({ u, problem: pinProblem(u) }))
     .filter((x) => x.problem)
     .map(({ u, problem }) => `${where(u)}: ${u.ref}: ${problem}`);
-  assert.deepEqual(unpinned, [], 'see "Pinned actions" in CONTRIBUTING.md for how to look up the SHA of a release');
+  assert.deepEqual(unpinned, [], 'docs/continuous-integration.md#pinned-actions says how to look up the SHA of a release');
 });
 
 test('each action is pinned to the same SHA and version everywhere', () => {

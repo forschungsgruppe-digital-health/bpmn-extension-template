@@ -1,69 +1,37 @@
 #!/usr/bin/env node
 //
-// Round-trip every example diagram, or the diagrams given as arguments,
-// through bpmn-moddle with the custom extension registered, and fail unless
-// the data comes back unchanged.
+// Round-trip: read each diagram with bpmn-moddle and the extension, write it, read
+// it again, and fail unless the data comes back unchanged. This is the check that
+// covers the data in <extensionElements>.
 //
-// The descriptors are the ones .bpmnlintrc registers under "moddleExtensions"
-// (tools/lib/config.mjs; the run fails if an extension/model/*.json is not
-// registered there). The diagrams are every one under examples/
-// (tools/lib/diagrams.mjs), or, with arguments, the files and the diagrams
-// under the directories they name (resolveDiagrams; a path that does not
-// exist or a directory without a diagram fails):
-//
-//   node tools/moddle-roundtrip.mjs                       # examples/, the gate
+//   node tools/moddle-roundtrip.mjs                       # all of examples/
 //   node tools/moddle-roundtrip.mjs diagrams/order.bpmn   # npm run roundtrip -- <path>...
 //
-// Each diagram goes through these stages:
+// The stages:
 //
-//   0. namespace  A registered prefix bound to another URI than its
-//                 descriptor's uri (xmlns:myext=".../my-extension/1.1") fails:
-//                 bpmn-moddle would read that data untyped and cannot write the
-//                 diagram back. A positive fixture (examples/valid/) also fails
-//                 on another format version of the namespace under any prefix
-//                 (xmlns:myext2=".../my-extension/2.0"); in examples/invalid/
-//                 that is a legitimate negative test for the lint plugin.
-//   1. import     fromXML. Any warning fails (unknown element or attribute,
-//                 unresolved reference, ...).
-//      fixture    A positive fixture must hold data that bpmn-moddle reads as
-//                 a type of one of this repository's descriptors (an element
-//                 such as <myext:annotation>, or an attribute of an "extends"
-//                 type). Without any, every stage below passes without having
-//                 checked extension data.
-//   2. read       Values bpmn-moddle changes while reading, without a warning,
-//                 fail. moddle converts primitive values from the XML string
-//                 silently: a Boolean is true only for exactly "true", so "1",
-//                 "TRUE" and " true" all become false; an Integer goes through
-//                 parseInt ("high" -> NaN, "3.7" -> 3), a Real through
-//                 parseFloat ("INF" -> NaN). A single-valued child element that
-//                 occurs more than once keeps only its last occurrence. To see
-//                 what the file says, the diagram is read a second time with a
-//                 copy of the descriptor in which these properties are Strings
-//                 and repeatable. This covers the extension's own properties;
-//                 BPMN core attributes are converted the same way but are not
-//                 checked here.
-//   3. export     toXML of the model from step 1. Any warning fails.
-//   4. re-import  fromXML of the exported XML. Any warning fails, and the model
-//                 must equal the one from step 1, property by property, BPMN
-//                 core included (an unset property equals its default,
-//                 references compare by id, namespace declarations are ignored).
+//   0. namespace  Fails if a registered prefix is bound to another URI: the data
+//                 would be read without a type. A valid example also fails on
+//                 another format version of the namespace, under any prefix.
+//   1. import     Any warning fails.
+//      fixture    A valid example must hold data of one of the descriptors.
+//                 Otherwise the stages below would check nothing.
+//   2. read       Fails on a value that moddle changes silently. A Boolean is true
+//                 only for exactly "true", so "1" and "TRUE" become false. An
+//                 Integer goes through parseInt ("high" -> NaN, "3.7" -> 3), a
+//                 Real through parseFloat. Of a repeated child element that may
+//                 occur once, only the last is kept. To see what the file says, it
+//                 is read a second time, with these properties as repeatable
+//                 Strings. BPMN's own attributes are not checked here.
+//   3. export     Any warning fails.
+//   4. re-import  Any warning fails, and the model must equal the first one. An
+//                 unset property equals its default, references compare by id.
 //
-// So the diagram passes only if bpmn-moddle reads every extension value as
-// written and writes back what it read: what a bpmn-js consumer would save is
-// what the file says. This is the check that actually covers your
-// <extensionElements>, which the XSD does not.
+// Without arguments, every descriptor must also be used in a valid example. With
+// arguments, this is skipped, and a file outside examples/valid/ needs no
+// extension data. How paths are read: tools/lib/diagrams.mjs. Which descriptors
+// are used: tools/lib/config.mjs.
 //
-// Finally, a run without arguments fails unless every descriptor of this
-// repository is exercised: at least one positive fixture must hold data of its
-// types. With arguments it checks the diagrams named and skips this coverage
-// check, which only a run over all of examples/valid/ can decide. A file
-// under examples/valid/ is a positive fixture however its path is spelled
-// (./examples/valid/a.bpmn, an absolute path); any other file needs no
-// extension data, and data in another format version of the namespace is left
-// to the lint (myext/no-unrecognized-extension-elements), as for the negative
-// fixtures.
-//
-// Requires a prior `npm ci`.
+// Needs `npm ci`.
 import { readFileSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
