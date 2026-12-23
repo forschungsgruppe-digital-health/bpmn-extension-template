@@ -16,8 +16,9 @@ description: Review a moddle extension descriptor (the JSON model file) for corr
   of the diagrams in `examples/`. Only one mismatch gives a warning: without
   `tagAlias`, a lowercase element is unknown and its data is dropped. With it, an
   element in PascalCase is read silently and written back in lowercase.
-- **Namespace.** `name`, `prefix` and `uri` are all set. The `prefix` is never `bpmn`, `bpmndi`, `dc` or `di`. The `uri` is
-  stable and belongs to the owner of the extension.
+- **Namespace.** `name`, `prefix` and `uri` are all set. The `prefix` is never `bpmn`,
+  `bpmndi`, `dc` or `di`. The `uri` is stable and belongs to the owner of the
+  extension.
 - **Lint plugin.** `PREFIX` and `NAMESPACE_URI` in
   `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` equal `prefix` and `uri`;
   `NAMESPACE_BASE` is the `uri` without the format version at its end.

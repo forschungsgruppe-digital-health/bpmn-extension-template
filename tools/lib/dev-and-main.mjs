@@ -15,11 +15,22 @@ export class ReleaseError extends Error {}
 /** git in the repository `dir`, with `origin` fetched. */
 export function fetched(dir) {
   const git = gitIn(repositoryRoot(dir));
+  if (git(['rev-parse', '--is-shallow-repository']) === 'true') {
+    throw new ReleaseError('this clone has no full history. Run "git fetch --unshallow" first.');
+  }
   git(['fetch', '-q', 'origin']);
   for (const branch of [MAIN, DEV]) {
     if (git(['rev-parse', '-q', '--verify', `origin/${branch}^{commit}`], { status: true }).status !== 0) {
-      throw new ReleaseError(`the remote "origin" has no branch ${branch}.`);
+      throw new ReleaseError(
+        `there is no origin/${branch} here. If GitHub has the branch, this is a clone of a single one: run "git remote set-branches origin '*'" first.`
+      );
     }
+  }
+  if (git(['merge-base', `origin/${MAIN}`, `origin/${DEV}`], { status: true }).status !== 0) {
+    throw new ReleaseError(
+      `origin/${MAIN} and origin/${DEV} have no common history, so ${DEV} cannot be merged into ${MAIN}. This way of ` +
+        'releasing does not fit this repository; do not force a merge with --allow-unrelated-histories.'
+    );
   }
   return git;
 }
@@ -29,7 +40,8 @@ export const contains = (git, of, commit) => git(['merge-base', '--is-ancestor',
 
 /**
  * The pull request from `dev` into `main` that was merged last:
- * { number, head, squash }, or null before the first one.
+ * { number, head, squash, merged }, or null before the first one. `merged` is
+ * true if it was no squash merge but a merge commit, which keeps `dev`'s commits.
  */
 export function lastPullRequest(git) {
   const url = git(['remote', 'get-url', 'origin']);
@@ -44,5 +56,8 @@ export function lastPullRequest(git) {
   // A fork can have a branch `dev` too. gh sorts by creation, not by merge.
   const own = JSON.parse(r.stdout).filter((pr) => !pr.isCrossRepository && pr.mergeCommit);
   const last = own.sort((a, b) => a.mergedAt.localeCompare(b.mergedAt)).at(-1);
-  return last ? { number: last.number, head: last.headRefOid, squash: last.mergeCommit.oid } : null;
+  if (!last) return null;
+  const squash = last.mergeCommit.oid;
+  const merged = git(['rev-parse', '-q', '--verify', `${squash}^2`], { status: true }).status === 0;
+  return { number: last.number, head: last.headRefOid, squash, merged };
 }

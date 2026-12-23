@@ -161,6 +161,63 @@ describe('dev and main', { skip: process.platform === 'win32' && 'the stand-in f
     assert.match(err, /holds a marker of the commit override/);
   });
 
+  test('after a merge commit, release:changes says when to leave the list out, and release:sync merges normally', () => {
+    const r = repository('merge-commit');
+    r.commit('dev', 'feat: one (#1)', { 'a.txt': 'two\n' });
+    const head = git(r.dir, 'rev-parse', 'dev');
+    git(r.dir, 'switch', '-q', 'main');
+    git(r.dir, 'merge', '-q', '--no-ff', '-m', 'Merge pull request #2 from dev', 'dev');
+    git(r.dir, 'push', '-q', 'origin', 'main');
+    r.pulls.push({
+      number: 2, headRefOid: head, isCrossRepository: false, mergedAt: '2026-01-02T00:00:00Z',
+      mergeCommit: { oid: git(r.dir, 'rev-parse', 'main') }
+    });
+    r.commit('dev', 'fix: two (#3)', { 'b.txt': 'b\n' });
+    const sync = r.run('release-sync.mjs');
+    assert.equal(sync.out.split('\n')[0], 'Merged origin/main into dev.', sync.err);
+    git(r.dir, 'push', '-q', 'origin', 'dev');
+    const { status, out, err } = r.run('release-changes.mjs');
+    assert.equal(status, 0, err);
+    assert.equal(out, 'BEGIN_COMMIT_OVERRIDE\nfix: two (#3)\nEND_COMMIT_OVERRIDE\n');
+    assert.match(err, /^note: #2 was merged with a merge commit\. If you merge the next one like that too, leave this list out/);
+  });
+
+  test('release:changes needs no merge commit that is still on main', () => {
+    const r = repository('rewritten');
+    r.commit('dev', 'feat: one (#1)', { 'a.txt': 'two\n' });
+    r.merge(2);
+    assert.equal(r.run('release-sync.mjs').status, 0);
+    git(r.dir, 'push', '-q', 'origin', 'dev');
+    r.pulls[0].mergeCommit.oid = 'f'.repeat(40);
+    r.commit('dev', 'fix: two (#3)', { 'b.txt': 'b\n' });
+    const { out, err } = r.run('release-changes.mjs');
+    assert.equal(out, 'BEGIN_COMMIT_OVERRIDE\nfix: two (#3)\nEND_COMMIT_OVERRIDE\n', err);
+  });
+
+  test('both name what is missing in a clone without the full history or without main', () => {
+    const r = repository('partial');
+    r.commit('dev', 'feat: one (#1)', { 'a.txt': 'two\n' });
+    const clone = (name, ...args) => {
+      git(scratch, 'clone', '-q', ...args, '-b', 'dev', `file://${join(scratch, 'partial.git')}`, name);
+      return ['release-changes.mjs', 'release-sync.mjs'].map((tool) => spawnSync(process.execPath,
+        [join(TOOLS, tool), '--root', join(scratch, name)], { env: { ...env, PULL_REQUESTS: '[]' }, encoding: 'utf8' }).stderr);
+    };
+    for (const err of clone('shallow', '--depth', '1', '--no-single-branch')) assert.match(err, /has no full history\. Run "git fetch --unshallow" first/);
+    for (const err of clone('single', '--single-branch')) assert.match(err, /there is no origin\/main here\. .*git remote set-branches origin '\*'/);
+  });
+
+  test('both stop without a common history of dev and main', () => {
+    const r = repository('unrelated');
+    git(r.dir, 'switch', '-q', '--orphan', 'other');
+    r.commit('other', 'feat: start again', { 'z.txt': 'z\n' });
+    git(r.dir, 'push', '-q', '-f', 'origin', 'other:dev');
+    for (const tool of ['release-changes.mjs', 'release-sync.mjs']) {
+      const { status, out, err } = r.run(tool);
+      assert.deepEqual([status, out], [1, ''], tool);
+      assert.match(err, /origin\/main and origin\/dev have no common history/, tool);
+    }
+  });
+
   test('release:sync records the squash commit, then merges a release, and dev into main stays free of conflicts', () => {
     const r = repository('sync');
     r.commit('dev', 'feat: one (#1)', { 'a.txt': 'two\n' });

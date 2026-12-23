@@ -4,7 +4,10 @@ For maintainers. A release has three steps: bring `dev` into `main`, check the
 release pull request, merge it. [Publishing](publishing.md) is a setup you do
 once; until then a release exists on GitHub only.
 
-The commands below need the GitHub CLI, `gh`.
+This page is for the setup of the template: Release Please runs on `main`, and
+`dev` reaches `main` by squash merge. If your repository works in another way, do
+not use it, nor `release:changes` and `release:sync`. The commands below need the
+GitHub CLI, `gh`.
 
 ## Bringing `dev` into `main`
 
