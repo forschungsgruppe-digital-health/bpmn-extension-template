@@ -4,7 +4,7 @@ name: template-status
 # take over: once a week it compares the two (tools/template-status.mjs) and
 # keeps one issue about it (tools/template-issue.mjs). It changes no files. To
 # take the changes over, run `npm run template:update` locally
-# (docs/using-the-template.md, Getting later template changes). A workflow could
+# (docs/using-the-template.md#getting-later-template-changes). A workflow could
 # not do that with GITHUB_TOKEN: it must not change files in .github/workflows/.
 #
 # Not for you? Delete this file, or turn the workflow off under Actions.
@@ -44,7 +44,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The Node version in .nvmrc (CONTRIBUTING.md, Node.js versions).
+      # The Node version in .nvmrc (docs/continuous-integration.md#nodejs-versions).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc

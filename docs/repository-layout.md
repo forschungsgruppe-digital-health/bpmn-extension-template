@@ -5,7 +5,7 @@
 ├── AGENTS.md                  # canonical agent context (read by 30+ tools)
 ├── CLAUDE.md                  # imports AGENTS.md
 ├── README.md                  # front page: in your copy, replace it with docs/templates/README.md
-├── CONTRIBUTING.md            # dev workflow + Conventional Commits + releases
+├── CONTRIBUTING.md            # set up, change something, open a pull request
 ├── LICENSE                    # MIT
 ├── SECURITY.md                # how to report vulnerabilities, supported versions
 ├── .bpmnlintrc                # lint config: recommended + your plugin + moddle ext
@@ -21,7 +21,9 @@
 │   ├── usage.md               # use the finished extension in a bpmn-js application
 │   ├── validation.md          # every check, your own diagrams, fixtures
 │   ├── packaging.md           # the two packages, naming rules, supported bpmn.io versions
-│   ├── continuous-integration.md # workflows and their permissions
+│   ├── continuous-integration.md # workflows, their rules, and updates
+│   ├── releasing.md           # bring dev into main, make a release, repair a failed one
+│   ├── publishing.md          # turn on npmjs.com or GitHub Packages
 │   ├── repository-layout.md   # this page
 │   ├── templates/             # README.md and CITATION.cff for your repository, to copy to the root
 │   └── adr/                   # architecture decision records (TEMPLATE.md)

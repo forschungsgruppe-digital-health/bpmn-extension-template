@@ -38,7 +38,7 @@
 // It cannot see what only the registries know: whether a trusted publisher is
 // set up on npmjs.com, whether the scope exists there, or whether the
 // organization lets workflows create packages on GitHub. The publish jobs
-// report those (CONTRIBUTING.md, Publishing to npm and GitHub Packages).
+// report those (docs/publishing.md).
 //
 // Usage:
 //   node tools/check-publish.mjs [--npm true|stage|false] [--github-packages true|false]

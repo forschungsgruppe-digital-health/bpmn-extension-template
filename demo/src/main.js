@@ -18,8 +18,8 @@ import {
 // consumer imports the same files through the package's "exports" map:
 //   '../../extension/src/properties-panel.js' -> '<package>/properties-panel'
 //   the descriptor (see below)                -> '<package>/moddle'
-// (see "Import paths" in docs/usage.md; `npm run package:smoke`
-// installs the packed package and bundles those imports).
+// (docs/usage.md#import-paths; `npm run package:smoke` installs the packed
+// package and bundles those imports).
 //
 // `virtual:moddle-extensions` (vite.config.js) is the { prefix: descriptor }
 // map that .bpmnlintrc registers under "moddleExtensions", the single list

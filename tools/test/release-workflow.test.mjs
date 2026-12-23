@@ -1,8 +1,7 @@
 // Guard for the publish jobs of the release workflow.
 //
 // release-please.yml publishes in four jobs (see its comments and
-// CONTRIBUTING.md, Publishing to npm and GitHub Packages): `pack` runs the
-// publish check and packs each package once, `attest` signs the tarballs,
+// docs/publishing.md): `pack` runs the publish check and packs each package once, `attest` signs the tarballs,
 // `publish-npm` and `publish-github-packages` hand those tarballs to npm. A
 // mistake there shows only in a release run, after Release Please has tagged
 // the release, so this test checks offline what the layout promises:
@@ -244,7 +243,7 @@ test('only Release Please may fail in release-please, and only recover decides w
   // pending, then Release Please, then recover right after it and last (a
   // failing step in between would skip recover). Any other step comes
   // before Release Please and uses an action, such as one that mints a
-  // GitHub App token (CONTRIBUTING.md, CI on release PRs).
+  // GitHub App token (docs/releasing.md#checks-that-start-by-themselves).
   const all = steps(release['release-please']);
   const ids = all.map((s) => /^ {8}id: (\S+)$/m.exec(s)?.[1]);
   const at = (id) => ids.indexOf(id);
@@ -271,9 +270,8 @@ test('only Release Please may fail in release-please, and only recover decides w
     assert.doesNotMatch(step, /RELEASE_PLEASE_TOKEN|uses:/, id);
     assert.doesNotMatch(rawScript(id).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n'), /RELEASE_PLEASE_TOKEN/, id);
   }
-  // The error of recover names the section of CONTRIBUTING.md that says what to do.
-  assert.match(rawScript('recover'), /see CONTRIBUTING\.md, A release that was not published\./);
-  assert.match(readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf8'), /^#### A release that was not published$/m);
+  // The error of recover names the section that says what to do; doc-links.test.mjs checks that it exists.
+  assert.match(rawScript('recover'), /see docs\/releasing\.md#a-release-that-was-not-published\./);
   // Nothing else may fail without failing its job.
   for (const [name, job] of Object.entries(release)) {
     const others = job.text.split('\n').filter((l) => /continue-on-error:/.test(l));
@@ -869,7 +867,7 @@ test('the GitHub Packages job publishes each tarball once, with the right tag, a
   assert.deepEqual(publishCalls(r), ['npm publish main.tgz --tag beta', 'npm publish plugin.tgz --tag beta']);
   assert.equal(r.summary, '- `@acme-org/bpmnlint-plugin-acme@1.2.3` (dist-tag `beta`): ' +
     'https://github.com/acme-org/bpmn-js-acme/pkgs/npm/bpmnlint-plugin-acme\n' +
-    'A new package on GitHub Packages may start private. Check its visibility (CONTRIBUTING.md, Setting up GitHub Packages).\n');
+    'A new package on GitHub Packages may start private. Check its visibility (docs/publishing.md#4-set-up-github-packages).\n');
   r = simulate('publish-github-packages', { plan: releasePlan('latest') });
   assert.ok(r.ok, r.out);
   assert.deepEqual(publishCalls(r), ['npm publish main.tgz', 'npm publish plugin.tgz']);

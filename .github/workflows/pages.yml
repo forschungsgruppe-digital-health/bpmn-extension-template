@@ -52,7 +52,7 @@ jobs:
           # later steps (e.g. dependency install scripts) could read it.
           persist-credentials: false
 
-      # The Node version in .nvmrc (CONTRIBUTING.md, Node.js versions).
+      # The Node version in .nvmrc (docs/continuous-integration.md#nodejs-versions).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -62,7 +62,7 @@ jobs:
           cache: npm
 
       # Exactly the committed package-lock.json, the tree the gate checked
-      # (CONTRIBUTING.md, Lockfile).
+      # (CONTRIBUTING.md#lockfile).
       - name: Install dependencies (workspaces incl. demo)
         run: npm ci --no-audit --no-fund
 

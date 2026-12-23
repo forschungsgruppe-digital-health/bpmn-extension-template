@@ -89,10 +89,11 @@ the XSD, applied automatically by Release Please — and we leave the namespace
   through the bypass, a missed updater shows up only when the gate runs on the
   merge commit on `main`, where it blocks the release until fixed (an optional
   `RELEASE_PLEASE_TOKEN` runs the checks without approval; see
-  `CONTRIBUTING.md`). The tag is not covered either: a release PR whose merge
+  [Checks that start by themselves](../releasing.md#checks-that-start-by-themselves)).
+  The tag is not covered either: a release PR whose merge
   commit failed stays pending, and the next passing run tags that merge
   commit, whose files still differ, while `pack` packs the fixed commit
-  the gate checked (`CONTRIBUTING.md`, *How a release happens*; the `pack`
+  the gate checked ([When a release run fails](../releasing.md#when-a-release-run-fails); the `pack`
   job warns about it). Only the manifest, `package.json`, the two root
   versions in `package-lock.json` and the `extra-files` entries are compared
   (in the template, the eight places above): a file other than a descriptor,

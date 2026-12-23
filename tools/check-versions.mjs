@@ -56,7 +56,7 @@
 // history there. `npm run version:reset` starts a history of its own.
 //
 // It only reads. It never repairs a value: Release Please owns all of them
-// (see CONTRIBUTING.md, How a release happens). The places are read by
+// (docs/validation.md#version-check). The places are read by
 // tools/lib/versions.mjs.
 //
 // Not covered, on purpose: the namespace `uri` (the data-format version,
@@ -95,7 +95,7 @@ if (changelog === 'template') {
     `${CHANGELOG} holds the releases of ${TEMPLATE_REPOSITORY}, the template this repository was created from, ` +
       'and none of its own. Release Please would continue that history: a first release above the template\'s ' +
       'version, with a link to a tag this repository does not have. Run "npm run version:reset" once, before ' +
-      'the first release (docs/using-the-template.md, Start your own version history).'
+      'the first release (docs/using-the-template.md#start-your-own-version-history).'
   );
 }
 
@@ -116,7 +116,7 @@ if (problems.length || mismatched.length) {
     console.error(
       '     Release Please sets all of these in one release PR. A place that differs was missed by an\n' +
         '     updater (check its extra-files entry in release-please-config.json) or edited by hand.\n' +
-        '     Do not edit a version just to make this check pass; see CONTRIBUTING.md, How a release happens.'
+        '     Do not edit a version just to make this check pass; see docs/releasing.md#when-a-release-run-fails.'
     );
   }
   process.exit(1);
@@ -136,6 +136,6 @@ if (changelog === 'none' && repository && repository !== TEMPLATE_REPOSITORY && 
   console.log(
     `     note: there is no ${CHANGELOG}, but Release Please takes ${reference.version} for your last release. ` +
       'If you have not released anything yet, run "npm run version:reset" ' +
-      '(docs/using-the-template.md, Start your own version history).'
+      '(docs/using-the-template.md#start-your-own-version-history).'
   );
 }

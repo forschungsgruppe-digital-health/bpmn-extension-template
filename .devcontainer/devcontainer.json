@@ -2,7 +2,7 @@
   "name": "bpmn-extension-template",
   // Node major = the one in .nvmrc (24), which CI also runs on. The image tag
   // cannot read .nvmrc; `npm run test:tools` fails if the two differ. See
-  // CONTRIBUTING.md, Node.js versions.
+  // docs/continuous-integration.md#nodejs-versions.
   "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
 
   // Install xmllint (for the xsd / xsd:ext checks) and all workspace deps,

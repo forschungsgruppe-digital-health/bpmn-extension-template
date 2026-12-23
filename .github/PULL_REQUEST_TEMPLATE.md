@@ -1,7 +1,7 @@
 <!--
 Base branch: dev. The title becomes the commit Release Please reads:
 <type>[(scope)][!]: <description>, for example "fix: keep empty notes".
-See CONTRIBUTING.md, Pull requests.
+See CONTRIBUTING.md#pull-requests.
 -->
 
 ## What and why

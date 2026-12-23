@@ -62,7 +62,7 @@ if (!repository) {
 if (repository === TEMPLATE_REPOSITORY) {
   refuse(
     `package.json's "repository" names the template, ${TEMPLATE_REPOSITORY}. In a repository created from it, ` +
-      'set your own repository first (docs/using-the-template.md, Values only you know).'
+      'set your own repository first (docs/using-the-template.md#values-only-you-know).'
   );
 }
 
@@ -74,7 +74,7 @@ const releases = git.stdout.split('\n').filter((tag) => /(?:^|[^\d.])\d+\.\d+\.\
 if (releases.length) {
   refuse(
     `there is a release already (tag ${releases.join(', ')}). From the first release on, Release Please owns the ` +
-      'version (CONTRIBUTING.md, How a release happens). If the tags are the template\'s, fetched by mistake, delete ' +
+      'version (docs/releasing.md). If the tags are the template\'s, fetched by mistake, delete ' +
       'them locally with "git tag -d".'
   );
 }

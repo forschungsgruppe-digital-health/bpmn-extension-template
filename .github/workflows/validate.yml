@@ -32,7 +32,7 @@ jobs:
   # the `engines` floor (>=22.12), and 24, the version in .nvmrc that the dev
   # container, pages.yml and the release's pack and publish jobs run on. setup-node installs the
   # newest release of each. Node 22 reaches end-of-life on 2027-04-30; then
-  # drop it here and raise `engines` (CONTRIBUTING.md, Node.js versions). The
+  # drop it here and raise `engines` (docs/continuous-integration.md#nodejs-versions). The
   # list cannot read .nvmrc, so `npm run test:tools` checks that it holds the
   # .nvmrc version and the `engines` floor.
   #
@@ -63,8 +63,9 @@ jobs:
           # is never cached.
           cache: npm
 
-      # Installs exactly the committed package-lock.json (CONTRIBUTING.md,
-      # Lockfile): the tree every run and every contributor gets. npm ci fails
+      # Installs exactly the committed package-lock.json
+      # (CONTRIBUTING.md#lockfile): the tree every run and every contributor
+      # gets. npm ci fails
       # if package.json and the lockfile disagree, and never rewrites the
       # lockfile. npm audit (last step) reads that same lockfile, so it audits
       # exactly the tree the gate runs against.
@@ -96,8 +97,8 @@ jobs:
         run: npm run validate
 
       # The publish check, once a repository variable turns publishing on
-      # (CONTRIBUTING.md, Publishing to npm and GitHub Packages, What is
-      # checked, and when). It fails on an unknown value of either variable,
+      # (docs/publishing.md#2-run-the-publish-check). It fails on an unknown
+      # value of either variable,
       # a template placeholder, a repository.url other than this repository,
       # a private repository with npmjs.com on, a main package outside the
       # owner's scope with GitHub Packages on, a lint plugin that would reach
