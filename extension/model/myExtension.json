@@ -2,7 +2,7 @@
   "name": "MyExtension",
   "uri": "http://example.com/schema/my-extension/1.0",
   "prefix": "myext",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "xml": {
     "tagAlias": "lowerCase"
   },
