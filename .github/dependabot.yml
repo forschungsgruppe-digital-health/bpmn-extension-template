@@ -1,10 +1,10 @@
 # Dependabot version updates: one weekly round of pull requests for the npm
 # dependencies and one for the GitHub Actions in .github/workflows/. A
 # repository generated from this template inherits this file. See
-# "Dependency updates and pinned actions" in CONTRIBUTING.md.
+# docs/continuous-integration.md#dependabot.
 #
 # Both open their pull requests against `dev`, where fix and feature PRs go
-# (CONTRIBUTING.md, Pull requests). In a repository without a `dev` branch,
+# (CONTRIBUTING.md#pull-requests). In a repository without a `dev` branch,
 # create one or delete both `target-branch` lines, otherwise Dependabot
 # reports an error and opens nothing.
 #
@@ -22,11 +22,11 @@ updates:
       interval: weekly
     # Change a range only when a new version falls outside it, e.g. a new
     # major. For a release inside a range, the pull request updates only
-    # package-lock.json, which CI installs with npm ci (CONTRIBUTING.md,
-    # Lockfile). This also keeps deliberate floors (bpmnlint ^12.2.0, see
-    # extension/README.md) as they are.
+    # package-lock.json, which CI installs with npm ci. This also keeps
+    # deliberate floors (bpmnlint ^12.2.0, see extension/README.md#lint-rules)
+    # as they are.
     # The peerDependencies ranges are a promise to consumers: when an update
-    # raises a major, check them by hand (CONTRIBUTING.md, Dependabot).
+    # raises a major, check them by hand (docs/continuous-integration.md#dependabot).
     versioning-strategy: increase-if-necessary
     # Conventional Commits for Release Please. The package has no runtime
     # dependencies (only peers), so a dependency update is `build:` and never

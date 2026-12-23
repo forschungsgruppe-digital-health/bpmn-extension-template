@@ -18,8 +18,8 @@ permissions:
 # its own, older commit and can replace a queued run too, and a run in
 # progress reaches Release Please first, so re-run only while no other run
 # is queued or in progress, and re-run Release Please of an older run only
-# while no release PR merged since is still to be tagged (CONTRIBUTING.md,
-# Re-running a run).
+# while no release PR merged since is still to be tagged
+# (docs/releasing.md#when-a-release-run-fails).
 concurrency:
   group: release-please
   cancel-in-progress: false
@@ -52,7 +52,7 @@ jobs:
   # hands the release on in the action's place and swaps the labels itself,
   # but only when it can prove the release is this commit's (see there).
   # Otherwise, and after any other failure of Release Please, this job fails
-  # as before (CONTRIBUTING.md, A release that was not published).
+  # as before (docs/releasing.md#a-release-that-was-not-published).
   release-please:
     needs: verify
     runs-on: ubuntu-latest
@@ -152,7 +152,7 @@ jobs:
           PENDING_PR: ${{ steps.pending.outputs.pr }}
         run: |
           fail() {
-            echo "::error title=Release Please failed::$1 If this run created a GitHub Release, it is not published: see CONTRIBUTING.md, A release that was not published."
+            echo "::error title=Release Please failed::$1 If this run created a GitHub Release, it is not published: see docs/releasing.md#a-release-that-was-not-published."
             exit 1
           }
           # Three tries, each to a fresh file: on an HTTP error gh writes the
@@ -233,8 +233,8 @@ jobs:
           # approves them on the release PR.
           # The job permissions above apply to GITHUB_TOKEN only, so scope the
           # PAT itself. For a GitHub App instead, mint its token in a step
-          # before this one, in both jobs, and pass that here (see
-          # CONTRIBUTING.md).
+          # before this one, in both jobs, and pass that here
+          # (docs/releasing.md#checks-that-start-by-themselves).
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
@@ -256,7 +256,7 @@ jobs:
   # `npm run publish:check` whenever one of the variables is set, so a
   # placeholder, a wrong repository.url, a missing scope or a version without
   # a usable dist-tag stops the release before Release Please tags it. See
-  # CONTRIBUTING.md, Publishing to npm and GitHub Packages.
+  # docs/publishing.md.
   #
   # The jobs split the work so that no job both runs repository code and can
   # publish:
@@ -302,9 +302,9 @@ jobs:
         run: >-
           echo "::warning title=Tag and package differ::$TAG_NAME points at
           $TAG_SHA, but this run publishes $GITHUB_SHA, the commit the verify
-          job checked. See CONTRIBUTING.md, How a release happens."
+          job checked. See docs/releasing.md#when-a-release-run-fails."
 
-      # The Node version in .nvmrc (CONTRIBUTING.md, Node.js versions). No
+      # The Node version in .nvmrc (docs/continuous-integration.md#nodejs-versions). No
       # npm cache: nothing is installed here.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -427,8 +427,8 @@ jobs:
   # no other job of this workflow (`attest` gets an OIDC token too) can
   # publish. Give the environment a deployment rule for `main` only and keep
   # the NPM_TOKEN secret, which the first publish of a package needs, as a
-  # secret of that environment (CONTRIBUTING.md); delete it once the trusted
-  # publishers are set up. Until then npm falls back to it.
+  # secret of that environment; delete it once the trusted publishers are set
+  # up (docs/publishing.md#3-set-up-npmjscom). Until then npm falls back to it.
   #
   # NPM_PUBLISH "stage" uses staged publishing (npm >= 11.15.0): the version
   # waits on npmjs.com, not public, until a maintainer approves it there with
@@ -548,11 +548,11 @@ jobs:
             if url=$(npm view "$name" repository.url 2> "$RUNNER_TEMP/npm-view.log"); then
               url=${url#git+}; url=${url%/}; url=${url%.git}
               if [ -n "$url" ] && [ "$url" != "$REPO_URL" ]; then
-                echo "::warning::$name is on npmjs.com already, and its latest version names the repository $url, not $REPO_URL. After a rename or transfer of this repository that is expected. Otherwise the name belongs to another package, and npm will refuse to publish it (E403): rename yours (docs/using-the-template.md, Renaming the placeholder)."
+                echo "::warning::$name is on npmjs.com already, and its latest version names the repository $url, not $REPO_URL. After a rename or transfer of this repository that is expected. Otherwise the name belongs to another package, and npm will refuse to publish it (E403): rename yours (docs/publishing.md#1-choose-the-names)."
               fi
             elif grep -q E404 "$RUNNER_TEMP/npm-view.log"; then
               if [ "$HAS_NPM_TOKEN" != true ]; then
-                echo "::error::$name is not on npmjs.com yet, and trusted publishing can only be set up for a package that is. Add the NPM_TOKEN secret to the environment npm for its first publish (CONTRIBUTING.md, Publishing to npm and GitHub Packages)."
+                echo "::error::$name is not on npmjs.com yet, and trusted publishing can only be set up for a package that is. Add the NPM_TOKEN secret to the environment npm for its first publish (docs/publishing.md#3-set-up-npmjscom)."
                 failed=1
               fi
             else
@@ -590,11 +590,11 @@ jobs:
             elif [ "$MODE" = stage ]; then
               if ! npm stage publish "$DIR/$file" "${tag[@]}" --access public --provenance --json |
                 tee -a "$RUNNER_TEMP/npm-stage.json"; then
-                echo "::error::npm could not stage $name@$version. The trusted publisher of $name must name this repository, release-please.yml and the environment npm and allow npm stage publish; npm does not stage a version twice, so approve one staged before, or release the fix as the next version after a rejection (CONTRIBUTING.md, Setting up npmjs.com)."
+                echo "::error::npm could not stage $name@$version. The trusted publisher of $name must name this repository, release-please.yml and the environment npm and allow npm stage publish; npm does not stage a version twice, so approve one staged before, or release the fix as the next version after a rejection (docs/publishing.md#3-set-up-npmjscom)."
                 failed=1
               fi
             elif ! npm publish "$DIR/$file" "${tag[@]}" --access public --provenance; then
-              echo "::error::npm could not publish $name@$version. The trusted publisher of $name must name this repository, release-please.yml and the environment npm and allow npm publish; for a first publish, NPM_TOKEN must be allowed to publish new packages and, if your account requires 2FA, to bypass it (CONTRIBUTING.md, Setting up npmjs.com)."
+              echo "::error::npm could not publish $name@$version. The trusted publisher of $name must name this repository, release-please.yml and the environment npm and allow npm publish; the first publish of a package needs NPM_PUBLISH set to stage and the secret NPM_TOKEN (docs/publishing.md#3-set-up-npmjscom)."
               failed=1
             fi
           done 3< "$LIST"
@@ -615,7 +615,7 @@ jobs:
             echo 'Each version below waits for a maintainer, who reviews it and approves or rejects it with 2FA:'
             echo 'on npmjs.com under *Staged Packages* in the avatar menu, or with `npm stage list <package>`,'
             echo '`npm stage approve <stage-id>` and `npm stage reject <stage-id>`'
-            echo '(CONTRIBUTING.md, Publishing to npm and GitHub Packages). What npm reported, one JSON per package:'
+            echo '(docs/publishing.md#approve-a-staged-version). What npm reported, one JSON per package:'
             echo
             echo '```'
             cat "$RUNNER_TEMP/npm-stage.json"
@@ -626,7 +626,7 @@ jobs:
   # only packages in the scope of the repository owner (@<owner>/...); the
   # plan of `pack` names them. A new package is linked to this repository
   # through repository.url; check its visibility after the first publish
-  # (CONTRIBUTING.md, Publishing to npm and GitHub Packages).
+  # (docs/publishing.md).
   #
   # It runs in the environment `github-packages`, which holds no secret: give
   # it required reviewers to have a release reviewed before it goes there.
@@ -726,12 +726,12 @@ jobs:
               echo "- \`$name@$version\` (dist-tag \`$TAG\`): $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pkgs/npm/${name#*/}" >> "$GITHUB_STEP_SUMMARY"
               published=1
             else
-              echo "::error::npm could not publish $name@$version to GitHub Packages. A package that exists already must give this repository the role Write under Package settings, Manage Actions access (CONTRIBUTING.md, Setting up GitHub Packages)."
+              echo "::error::npm could not publish $name@$version to GitHub Packages. A package that exists already must give this repository the role Write under Package settings, Manage Actions access (docs/publishing.md#4-set-up-github-packages)."
               failed=1
             fi
           done 3< "$LIST"
           if [ "$published" = 1 ]; then
-            echo "A new package on GitHub Packages may start private. Check its visibility (CONTRIBUTING.md, Setting up GitHub Packages)." >> "$GITHUB_STEP_SUMMARY"
+            echo "A new package on GitHub Packages may start private. Check its visibility (docs/publishing.md#4-set-up-github-packages)." >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$failed"
 
@@ -748,5 +748,4 @@ jobs:
         run: >-
           echo "::notice title=Not published::$TAG_NAME was released on
           GitHub only, because neither NPM_PUBLISH ('true' or 'stage') nor
-          GITHUB_PACKAGES_PUBLISH ('true') is set. See CONTRIBUTING.md,
-          Publishing to npm and GitHub Packages."
+          GITHUB_PACKAGES_PUBLISH ('true') is set. See docs/publishing.md."

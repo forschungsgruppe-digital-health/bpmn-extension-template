@@ -18,7 +18,9 @@ a bpmn-js modeler with the example extension.
 | write the data model, lint rules or editor modules | [`extension/`](extension/README.md) |
 | know what is checked, or check my own diagrams | [Validation pipeline](docs/validation.md) |
 | add a finished extension to a bpmn-js application | [Using the extension](docs/usage.md) |
-| contribute, or make a release | [Contributing](CONTRIBUTING.md) |
+| contribute | [Contributing](CONTRIBUTING.md) |
+| make a release | [Releasing](docs/releasing.md) |
+| publish to npmjs.com or GitHub Packages | [Publishing](docs/publishing.md) |
 | take over later changes of the template | [Getting later template changes](docs/using-the-template.md#getting-later-template-changes) |
 
 ## What an extension consists of
@@ -95,7 +97,7 @@ npm run validate
 | `tools/` | The checks; their exit code decides |
 | [`skills/`](skills/README.md) | Skills for coding agents (Claude Code, Codex and others); [`AGENTS.md`](AGENTS.md) holds their project rules |
 | `.github/` | [CI, release and publishing workflows](docs/continuous-integration.md) |
-| `docs/` | [Concepts](docs/concepts.md), [using the template](docs/using-the-template.md), [validation](docs/validation.md), [using the extension](docs/usage.md), [packages and packaging rules](docs/packaging.md), [continuous integration](docs/continuous-integration.md), [every file explained](docs/repository-layout.md), [decision records](docs/adr/) |
+| `docs/` | [Concepts](docs/concepts.md), [using the template](docs/using-the-template.md), [validation](docs/validation.md), [using the extension](docs/usage.md), [packages and packaging rules](docs/packaging.md), [continuous integration](docs/continuous-integration.md), [releasing](docs/releasing.md), [publishing](docs/publishing.md), [every file explained](docs/repository-layout.md), [decision records](docs/adr/) |
 
 ## Maintainer, security and license
 

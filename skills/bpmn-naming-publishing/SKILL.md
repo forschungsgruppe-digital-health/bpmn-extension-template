@@ -25,8 +25,7 @@ fails on the template itself by design.
   npmjs.com only; a scoped one (`@<owner>/bpmnlint-plugin-<key>`) changes its
   rule ids to `@<owner>/<key>/<rule>`, its config to
   `plugin:@<owner>/<key>/recommended` and its fixture directory to
-  `examples/invalid/@<owner>/<key>/` (`CONTRIBUTING.md`, *Package names and
-  the scope*). Decide before the first release: renaming a published
+  `examples/invalid/@<owner>/<key>/` (`docs/publishing.md`, *Choose the names*). Decide before the first release: renaming a published
   package or its rule ids is breaking.
 - `bpmn-js` / `diagram-js` are declared as (non-optional) `peerDependencies`,
   not `dependencies`. `npm run conventions` enforces this and also rejects
@@ -117,8 +116,7 @@ fails on the template itself by design.
   check that the titles of the commits merged into `main` since the last
   release carry the types that fit them: a breaking change needs a `!`, or it
   releases the wrong bump. For a `dev` → `main` PR, Release Please reads the
-  commit override in its description instead (`CONTRIBUTING.md`, *Bringing
-  `dev` into `main`*): check that it lists every change since the previous
+  commit override in its description instead (`docs/releasing.md`, *Bringing `dev` into `main`*): check that it lists every change since the previous
   one, with the type that fits, and that the release PR's changelog shows
   them.
 - Publishing runs inside `.github/workflows/release-please.yml` when the Release
@@ -168,8 +166,7 @@ fails on the template itself by design.
   private; its visibility is set on the package page, and a public package
   can never become private again. Consumers always need a token with
   `read:packages` and an `.npmrc` that sends the scope there.
-- The steps for both registries are in `CONTRIBUTING.md`, *Publishing to npm
-  and GitHub Packages*.
+- The steps for both registries are in `docs/publishing.md`.
 - Both the tag and the publish wait for the `verify` job, which runs the full
   `npm run validate` gate (via `validate.yml`), plus `npm run publish:check`
   once a publish variable is set, on the commit pushed to `main`; `pack`

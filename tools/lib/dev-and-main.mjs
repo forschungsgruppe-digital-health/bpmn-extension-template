@@ -1,6 +1,6 @@
 // What tools/release-changes.mjs and tools/release-sync.mjs share: `dev`
 // reaches `main` through one squash-merged pull request
-// (CONTRIBUTING.md#bringing-dev-into-main). git keeps no link between that
+// (docs/releasing.md#bringing-dev-into-main). git keeps no link between that
 // squash commit and `dev`, so GitHub is asked which pull request it was.
 import { spawnSync } from 'node:child_process';
 import { gitIn, repositoryRoot } from './template-changes.mjs';

@@ -40,8 +40,12 @@ consumer's `.npmrc` and a personal access token (classic) with
 
 Write `<owner>` in lowercase, as in the package name: npm matches the scope
 case-sensitively. The import paths stay the same, with the scoped name in front
-(`@<owner>/bpmn-js-<name>/properties-panel`). See
-[Installing from GitHub Packages](../CONTRIBUTING.md#installing-from-github-packages).
+(`@<owner>/bpmn-js-<name>/properties-panel`).
+
+The first line sends **every** package of that scope to GitHub Packages, not
+only this one. Never commit the token itself. A GitHub Actions workflow can use
+its own `GITHUB_TOKEN` with `packages: read` instead, once the package allows its
+repository under *Package settings → Manage Actions access*.
 
 ## Add it to a modeler
 

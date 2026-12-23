@@ -3,7 +3,7 @@ name: pr-title
 # Checks that the pull request title is a Conventional Commit.
 #
 # The repository allows only squash merges, and the squash commit takes the PR
-# title as its subject (see CONTRIBUTING.md, Pull requests). So the PR title is
+# title as its subject (see CONTRIBUTING.md#pull-requests). So the PR title is
 # the commit message Release Please reads: its type decides whether a release
 # happens and which part of the version it bumps, and it becomes the changelog
 # line. Release Please skips a subject that is not a Conventional Commit
@@ -52,7 +52,7 @@ jobs:
           # `<type>[(scope)][!]: <description>`; the scope is optional, and a
           # `!` marks a breaking change (a title has no room for a
           # `BREAKING CHANGE:` footer). Which type releases what is listed in
-          # CONTRIBUTING.md (Commit messages). The list equals the action's
+          # CONTRIBUTING.md#pull-requests. The list equals the action's
           # default (the Conventional Commits types); it is spelled out so a
           # change to it shows up in review. A type that is not listed, e.g.
           # `feature:` or `Fix:`, fails the check.

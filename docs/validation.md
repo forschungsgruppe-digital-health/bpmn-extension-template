@@ -206,7 +206,7 @@ XSD were both left behind. It also fails on
   was created from (see [Start your own version history](using-the-template.md#start-your-own-version-history)).
 
 It only reads. Never edit a version to make it pass
-([How a release happens](../CONTRIBUTING.md#how-a-release-happens)).
+([When a release run fails](releasing.md#when-a-release-run-fails)).
 
 ### Tool tests
 
@@ -230,13 +230,13 @@ Repository guards run with them:
 
 - the agent skill links ([`skills/README.md`](../skills/README.md));
 - every action under `.github/` is pinned to a full commit SHA with its version
-  in a comment ([Pinned actions](../CONTRIBUTING.md#pinned-actions));
+  in a comment ([Pinned actions](continuous-integration.md#pinned-actions));
 - the Node.js versions agree: `.nvmrc`, the `validate.yml` matrix, the `engines`
   floor and the dev container image
-  ([Node.js versions](../CONTRIBUTING.md#nodejs-versions));
+  ([Node.js versions](continuous-integration.md#nodejs-versions));
 - the publish jobs of `release-please.yml` keep their layout and behave as
   documented, run with a stand-in for npm
-  ([Publishing](../CONTRIBUTING.md#publishing-to-npm-and-github-packages));
+  ([Publishing](publishing.md));
 - the JSON files Release Please rewrites are already in the layout it writes, so
   a release PR changes only their versions;
 - every relative link in the documentation points at a file and a heading that

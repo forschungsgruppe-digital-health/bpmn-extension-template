@@ -92,8 +92,9 @@ npm run validate
 
 `npm run demo` serves a modeler with the extension at <http://localhost:5173>;
 `npm run validate` runs every check, the same gate CI runs.
-[Contributing](CONTRIBUTING.md) describes the workflow and how a release
-happens, [Validation pipeline](docs/validation.md) the checks. Report
+[Contributing](CONTRIBUTING.md) describes the workflow,
+[Validation pipeline](docs/validation.md) the checks and
+[Releasing](docs/releasing.md) how a release is made. Report
 vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 <!-- template: Research block. Keep it if the work is publicly funded or meant

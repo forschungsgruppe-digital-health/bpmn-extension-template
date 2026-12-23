@@ -3,7 +3,7 @@
 What a release contains, which rules `npm run conventions` enforces on both
 packages, and which bpmn.io versions they support. Which commit releases which
 version, and how a release is made and published, is in
-[`CONTRIBUTING.md`](../CONTRIBUTING.md#how-a-release-happens).
+[Releasing](releasing.md).
 
 ## One version for everything
 
@@ -37,7 +37,7 @@ packages in the scope of the repository owner, `@<owner>/bpmn-js-<name>`, so
 an unscoped lint plugin goes to npmjs.com only. A stable version gets the
 dist-tag `latest`, a prerelease the first word of its prerelease
 (`1.0.0-rc.1` gets `rc`), never `latest`. See
-[Publishing to npm and GitHub Packages](../CONTRIBUTING.md#publishing-to-npm-and-github-packages).
+[Publishing to npm and GitHub Packages](publishing.md).
 
 ## Naming and packaging rules
 

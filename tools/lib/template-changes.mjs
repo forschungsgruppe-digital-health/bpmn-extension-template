@@ -45,7 +45,7 @@ const LISTS = 'tools/lib/template-files.json';
 /**
  * `maintained`: the files and directories the template maintains.
  * `notRenamed`: these keep the template's names after the rename
- * (docs/using-the-template.md, Renaming the placeholder).
+ * (docs/using-the-template.md#renaming-the-placeholder).
  */
 export const FILES = JSON.parse(readFileSync(new URL('./template-files.json', import.meta.url), 'utf8'));
 /** The fields of package.json that are merged entry by entry. */
@@ -219,7 +219,7 @@ const small = (s) => s && s[0].toLowerCase() + s.slice(1);
 
 /**
  * The names the sample extension goes by, in every form the rename replaces
- * (docs/using-the-template.md, Renaming the placeholder), read from the files
+ * (docs/using-the-template.md#renaming-the-placeholder), read from the files
  * that set them. A name that is not found is undefined.
  */
 export function namesOf({ files, json }) {

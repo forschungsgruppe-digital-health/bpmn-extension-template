@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 //
 // Bring `main` back into `dev`: after a pull request from `dev` into `main`,
-// and after a release pull request (CONTRIBUTING.md#bringing-dev-into-main).
+// and after a release pull request (docs/releasing.md#bringing-dev-into-main).
 //
 // - The squash commit of the last pull request from `dev` is recorded with
 //   `git merge -s ours`, which changes no file: its changes are on `dev`

@@ -32,7 +32,7 @@ const LOCKFILE = 'package-lock.json';
 const HINTS = {
   [LOCKFILE]:
     'Run "npm install" (on the Node version in .nvmrc) and commit the package-lock.json it writes ' +
-    '(CONTRIBUTING.md, Lockfile).'
+    '(CONTRIBUTING.md#lockfile).'
 };
 // The one Release Please package (component) of this repository: the root.
 export const PACKAGE = '.';
@@ -293,7 +293,7 @@ export function releaseVersions({ root }) {
   }
 
   // The node release type's own files: package.json and the committed lockfile
-  // (CONTRIBUTING.md, Lockfile), its root and the root package.
+  // (CONTRIBUTING.md#lockfile), its root and the root package.
   jsonVersion('package.json', ['version']);
   jsonVersion(LOCKFILE, ['version']);
   jsonVersion(LOCKFILE, ['packages', '', 'version']);
@@ -304,7 +304,7 @@ export function releaseVersions({ root }) {
   const RENAMED =
     'Release Please only logs an extra-files path it cannot find and carries on, so nothing would bump ' +
     'that file\'s version any more. If you renamed or moved the file, point the entry at its new path ' +
-    '(docs/using-the-template.md, Where the names are).';
+    '(docs/using-the-template.md#renaming-the-placeholder).';
   for (const entry of listed) {
     if (!existsSync(join(root, entry.path))) {
       // A file already read above (the lockfile) was reported there, with its own advice.

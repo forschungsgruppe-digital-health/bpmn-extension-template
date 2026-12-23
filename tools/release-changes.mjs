@@ -2,7 +2,7 @@
 //
 // Print the changes on `dev` that `main` lacks, as the commit override for the
 // description of the pull request from `dev` into `main`
-// (CONTRIBUTING.md#bringing-dev-into-main).
+// (docs/releasing.md#bringing-dev-into-main).
 //
 // That pull request becomes one squash commit. Release Please would read its
 // title only, and every `BREAKING CHANGE:` paragraph `dev` ever had. With a

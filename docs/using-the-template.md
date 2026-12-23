@@ -33,7 +33,7 @@ sets all of this up for you. For a local checkout you need:
   the dev container, the Pages build and the release's pack and publish jobs run on; CI runs the
   gate on Node 22 and 24. Node 22 reaches end-of-life on 2027-04-30, and the
   floor then moves to 24 (see
-  [Node.js versions](../CONTRIBUTING.md#nodejs-versions)).
+  [Node.js versions](continuous-integration.md#nodejs-versions)).
 - **xmllint**, for `npm run xsd` and `npm run xsd:ext` (both part of
   `npm run validate`). Debian/Ubuntu: `sudo apt-get install libxml2-utils`.
   macOS: preinstalled as `/usr/bin/xmllint`. Check with `xmllint --version`.
@@ -53,7 +53,7 @@ after `npm ci`, the cache holds every package it installs.
    `dev` could never be merged into `main`. Clone it.
 2. Create a `dev` branch: `git push origin main:dev`. Pull requests and
    Dependabot's version updates target it (see
-   [Dependency updates](../CONTRIBUTING.md#dependency-updates-and-pinned-actions)).
+   [Dependency updates](continuous-integration.md#updates)).
 3. Install the dependencies: `npm ci`. It installs exactly the committed
    `package-lock.json`, the tree CI checks; to change a dependency, see
    [Lockfile](../CONTRIBUTING.md#lockfile). It also installs the bpmn-js UI
@@ -126,7 +126,7 @@ GitHub Secret Protection / Code Security for secret scanning and CodeQL.
 Release Please reads the commits on `main`. With squash merges, each commit
 there is titled with its PR title, and the `pr-title` workflow checks that the
 title is a Conventional Commit (see
-[Squash merges](../CONTRIBUTING.md#squash-merges-the-pr-title-is-the-commit) in
+[Squash merges](../CONTRIBUTING.md#pull-requests) in
 `CONTRIBUTING.md`). A repo created from this template does not inherit merge
 settings either, so set them under **Settings → General → Pull Requests**:
 
@@ -177,13 +177,13 @@ branch (a private repository needs a paid plan for this):
   The checks of a release pull request wait until someone with write access
   presses *Approve workflows to run* on it; the bypass is for the case that they
   cannot run (see
-  [CI on release PRs](../CONTRIBUTING.md#ci-on-release-prs-optional-release_please_token)).
+  [CI on release PRs](releasing.md#checks-that-start-by-themselves)).
 
 ## 3. Make it yours
 
 Do all of this in one pull request into `dev`, titled for example
 `chore: make the template our own`, and bring `dev` into `main` right after it
-(see [Bringing `dev` into `main`](../CONTRIBUTING.md#bringing-dev-into-main)):
+(see [Bringing `dev` into `main`](releasing.md#bringing-dev-into-main)):
 until then, visitors of your repository see the template's README. The title
 type `chore:` releases nothing.
 
@@ -212,7 +212,7 @@ unscoped name and then goes to npmjs.com only, or take the scope as well; that
 changes its rule ids to `@<owner>/<prefix>/<rule>`, its config to
 `plugin:@<owner>/<prefix>/recommended` and its fixture directory to
 `examples/invalid/@<owner>/<prefix>/` (see
-[Package names and the scope](../CONTRIBUTING.md#package-names-and-the-scope)).
+[Package names and the scope](publishing.md#1-choose-the-names)).
 
 1. **Replace the text** in every tracked file, case-sensitively and in the
    order of the table (longest first), except in this page and in
@@ -330,7 +330,7 @@ template's `CHANGELOG.md`. For Release Please, `0.0.0` means *never released*:
 whatever you commit, the first release pull request then proposes the
 `initial-version` from `release-please-config.json`, `0.1.0`. To start with
 another version, change that entry before the first release. From the second
-release on, the [commit types](../CONTRIBUTING.md#commit-messages--conventional-commits)
+release on, the [commit types](../CONTRIBUTING.md#pull-requests)
 decide.
 
 From then on, Release Please owns these versions. The command
@@ -365,9 +365,9 @@ releases, once `repository` in `package.json` names your repository.
 ## 5. Release it
 
 1. **Bring `dev` into `main`** with one pull request that lists the changes
-   ([how](../CONTRIBUTING.md#bringing-dev-into-main)). Release Please then opens
+   ([how](releasing.md#bringing-dev-into-main)). Release Please then opens
    the release pull request; merging it creates the tag and the GitHub Release
-   ([How a release happens](../CONTRIBUTING.md#how-a-release-happens)).
+   ([Releasing](releasing.md)).
 2. *(Optional)* **Publish the demo** on GitHub Pages: set **Settings → Pages →
    Source: GitHub Actions**, then run **Actions → deploy-demo → Run workflow**
    once. Until Pages is on, `pages.yml` skips the deploy on every push to `main`
@@ -384,7 +384,7 @@ releases, once `repository` in `package.json` names your repository.
 
    Accounts, tokens and environments the registries need are described step by
    step in
-   [Publishing to npm and GitHub Packages](../CONTRIBUTING.md#publishing-to-npm-and-github-packages).
+   [Publishing to npm and GitHub Packages](publishing.md).
 
 ## Getting later template changes
 

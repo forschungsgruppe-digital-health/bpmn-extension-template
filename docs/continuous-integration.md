@@ -1,128 +1,97 @@
 # Continuous integration
 
-What each workflow under `.github/workflows/` does and which permissions it has.
-The repository settings they need are in
-[Using the template](using-the-template.md#2-set-up-the-repository).
+What runs on GitHub, the rules for changing it, and what to do when a dependency,
+an action or Node.js needs an update. The comments in each workflow file explain
+its details.
 
-- **`validate.yml`** runs on every push to `main` or `dev` and every pull
-  request (a newer push to the same PR cancels the outdated run). Its
-  `gate (Node 22)` and `gate (Node 24)` jobs each install the locked
-  dependencies (`npm ci`, with npm's download cache) and `xmllint`, then run
-  `npm run validate` (every stage of the
-  [validation pipeline](validation.md)). After the gate they run
-  `npm audit --audit-level=high`, which fails on any high or critical advisory
-  in the installed tree; it is kept out of `npm run validate` because its
-  result depends on the advisory database, not on the change (see
-  [npm audit in CI](../CONTRIBUTING.md#npm-audit-in-ci)). Once `NPM_PUBLISH` or
-  `GITHUB_PACKAGES_PUBLISH` is set, they also run `npm run publish:check`
-  (see `release-please.yml` below). The `validate` job
-  passes only if both gate jobs passed; it is the status check to require in
-  a ruleset on `main`, not the per-version jobs (see
-  [Node.js versions](../CONTRIBUTING.md#nodejs-versions)).
-- **`pr-title.yml`** runs on every pull request when it is opened, reopened
-  or edited and on every push to it. Its `pr-title` job fails unless the PR
-  title is a Conventional Commit with one of the types `feat`, `fix`, `perf`,
-  `docs`, `style`, `refactor`, `test`, `build`, `ci`, `chore` or `revert`
-  ([`amannn/action-semantic-pull-request`](https://github.com/amannn/action-semantic-pull-request),
-  pinned to a commit SHA). PRs are squash-merged with the PR title as the
-  commit title, so this is the message Release Please reads; see
-  [Squash merges](../CONTRIBUTING.md#squash-merges-the-pr-title-is-the-commit).
-  It checks only the format, not whether the type fits the change.
-- **`pages.yml`** builds the `demo/` playground (`vite build`) and deploys it to
-  GitHub Pages on every push to `main`. Enable it once under
-  **Settings → Pages → Source: GitHub Actions**; it is independent of the
-  validation and release workflows. Until Pages is enabled, a push skips
-  both jobs instead of failing, so a repository generated from this template
-  does not start with a failed run (the guard is the `has_pages` flag of the
-  pushed repository). After enabling Pages, deploy once by hand (**Actions →
-  deploy-demo → Run workflow**) or push to `main`. Re-running a skipped run
-  does not help: a re-run reuses the original event, which still says Pages
-  was off. A manual run is never skipped, so where Pages is still off it
-  fails with a message saying so. The build takes the site's base path from
-  `actions/configure-pages` (`/<repo>/` for a project site, `/` for a
-  `<owner>.github.io` repository or a custom domain) and passes it to Vite as
-  `BASE_PATH`.
-- **`template-status.yml`** runs every Monday, and by hand, in a repository
-  created from the template; in the template itself it is skipped. It compares
-  `dev` (or the default branch) with the template and keeps one issue about the
-  changes to take over (see
-  [Getting later template changes](using-the-template.md#getting-later-template-changes)).
-  It does not take them over itself: `GITHUB_TOKEN` must not change workflow
-  files, so every repository would need a token with more rights. GitHub turns
-  off the schedule in a public repository without activity for 60 days.
-- **`release-please.yml`** runs on every push to `main`. Its `verify` job calls
-  `validate.yml` as a reusable workflow (`workflow_call`), so the pushed
-  commit must pass the full `npm run validate` gate first. Only then does
-  Release Please maintain a release PR from your Conventional Commits and, once
-  that PR is merged, tag the release, in two jobs: `release-please` tags and
-  creates the GitHub Release, `release-pr` then opens or updates the next
-  release PR. Publishing waits only for the first, so a failure while opening
-  the release PR cannot keep a created release from the registries. If one
-  of Release Please's last calls fails after it created the release, the
-  first job hands that release on itself once it has proved that it is the
-  one GitHub Release of the commit the gate checked, of the release PR
-  merged there and still to be tagged when the attempt began, with the
-  manifest's version; otherwise the job fails and the release stays on
-  GitHub only (*A release that was not published* in `CONTRIBUTING.md`).
-  Publishing is opt-in, per registry
-  (repository variables `NPM_PUBLISH` and `GITHUB_PACKAGES_PUBLISH`); without
-  them the `publish-disabled` job only reports that the release was not
-  published. With them, the gate also runs `npm run publish:check`, so a run
-  in which the check fails tags nothing (what only a registry knows, such as
-  a missing trusted publisher, still shows after the tag), and four jobs
-  publish
-  the commit the gate checked: `pack` runs the check again and packs each
-  package once (the main package and the lint plugin), `attest` signs a
-  build provenance attestation of the tarballs, `publish-npm` publishes or
-  stages them on npmjs.com with npm provenance (npm trusted publishing, OIDC,
-  in the environment `npm`, after a first publish of each package with an
-  `NPM_TOKEN` secret of that environment), and `publish-github-packages`
-  publishes the scoped ones to GitHub Packages with the job's `GITHUB_TOKEN`,
-  in the environment `github-packages`. Both wait for `attest`, check the
-  plan and each tarball against what `pack` reported, and fail on a plan
-  they cannot use. The publish jobs check out
-  only `.nvmrc`, install no dependencies, use no npm cache and run no script
-  of the repository: they hand npm the tarballs of `pack`, so no install
-  script of the dependency tree runs where registry credentials exist, and
-  both registries get the same bytes. A run whose gate fails tags and
-  publishes nothing; for what then happens to a pending release, see
-  [How a release happens](../CONTRIBUTING.md#how-a-release-happens). See
-  [Publishing to npm and GitHub Packages](../CONTRIBUTING.md#publishing-to-npm-and-github-packages).
-- **Release PRs and CI:** with the default `GITHUB_TOKEN`, the checks of Release
-  Please's PR wait for approval: someone with write access presses *Approve
-  workflows to run* on the PR, again after each update. To run them without that
-  click, add a fine-grained PAT as the `RELEASE_PLEASE_TOKEN` secret, or use a
-  GitHub App token. See [CI on release PRs](../CONTRIBUTING.md#ci-on-release-prs-optional-release_please_token).
+| Workflow | Runs on | Does |
+|----------|---------|------|
+| `validate.yml` | every pull request, every push to `main` or `dev` | `npm run validate` and `npm audit` on Node 22 and 24, and the [publish check](publishing.md#2-run-the-publish-check) once publishing is on. Its job `validate` passes only if all of it passed: this is the check to require in a ruleset. |
+| `pr-title.yml` | every pull request | Checks the [form of the title](../CONTRIBUTING.md#pull-requests). |
+| `release-please.yml` | every push to `main` | Runs the same checks, then updates the release pull request or, after its merge, makes the [release](releasing.md). |
+| `pages.yml` | every push to `main`, or by hand | Publishes the demo, once [GitHub Pages is on](using-the-template.md#5-release-it). |
+| `template-status.yml` | every Monday, or by hand; not in the template | Keeps one issue about [later template changes](using-the-template.md#getting-later-template-changes). |
 
-Token scopes follow least privilege, so repos generated from this template stay
-locked down even when their default workflow permissions are read/write. Every
-workflow sets `permissions: contents: read` at the top, and only the jobs that
-need other scopes declare them: `pr-title` in `pr-title.yml`
-(`pull-requests: read` only, to read the PR's current title; it checks out
-nothing), `build` in `pages.yml` (`pages: read`, so
-`actions/configure-pages` can read the site's URL), `deploy` in `pages.yml`
-(`pages: write`, `id-token: write`), `template-status` in
-`template-status.yml` (`issues: write`, for its one issue; it installs no
-dependencies), `release-please` and `release-pr`
-(`contents: write`, `pull-requests: write`), `attest` (`id-token: write`,
-`attestations: write`, to sign the attestation), `publish-npm`
-(`id-token: write`, for trusted publishing and provenance, in the
-environment `npm`) and `publish-github-packages` (`packages: write`, in the
-environment `github-packages`); `pack` keeps `contents: read`. The `validate` job in `validate.yml` drops even
-`contents: read` (`permissions: {}`): it only reads its gate jobs' result.
-Every `actions/checkout` step sets `persist-credentials: false`, since no job
-pushes with git. Keep both rules when you add jobs or steps. Secrets stay
-where they are used: the `verify` call passes none to `validate.yml`, the
-optional `RELEASE_PLEASE_TOKEN` reaches only the `release-please` and
-`release-pr` jobs, and the
-optional `NPM_TOKEN`, a secret of the environment `npm`, only the two steps
-of `publish-npm` that use it.
+## How a release is published
 
-Every action is pinned to a full commit SHA, with its release in a comment
-(`actions/checkout@<sha> # v7.0.1`): a tag can be moved to other code, which
-the next run would execute with the job's token. `npm run test:tools` fails on
-a `uses:` that is not pinned this way. Dependabot
-([`.github/dependabot.yml`](../.github/dependabot.yml)) opens weekly update PRs
-against `dev` for the actions (one grouped PR that updates SHA and comment
-together) and for the npm dependencies (the bpmn-io packages grouped). See
-[Dependency updates and pinned actions](../CONTRIBUTING.md#dependency-updates-and-pinned-actions).
+`release-please.yml` keeps the code of the repository away from the right to
+publish:
+
+1. `verify` runs all checks on the commit.
+2. `release-please` creates the tag and the GitHub Release. `release-pr` updates
+   the next release pull request.
+3. `pack` packs each package once. It cannot write anything.
+4. `attest` signs these files.
+5. `publish-npm` and `publish-github-packages` check that they have the files of
+   `pack`, and upload them. They run no code of the repository.
+
+## Rules for workflows
+
+- **Permissions:** `contents: read` at the top of each file. Give more only to the
+  job that needs it, and say why in a comment.
+- **Checkout:** always with `persist-credentials: false`.
+- **Actions:** pinned to a full commit SHA, [see below](#pinned-actions).
+- **Secrets:** `RELEASE_PLEASE_TOKEN` goes only to the jobs `release-please` and
+  `release-pr`, `NPM_TOKEN` only to `publish-npm`, and none to `validate.yml`.
+- **Names:** only `validate.yml` may have a job called `validate`. Keep its
+  `if: always()`, because GitHub counts a skipped job as passed.
+
+## Updates
+
+### Dependabot
+
+Every week Dependabot opens pull requests against `dev`. Review them like any
+other. Two kinds need more:
+
+- **A new major version of a bpmn.io package:** follow
+  [Supported bpmn.io versions](packaging.md#supported-bpmnio-versions).
+- **A security update** opens against `main`. Change its base branch to `dev`. If
+  `pr-title` rejects its title, write `build(deps): …`.
+
+### npm audit
+
+CI fails on a known vulnerability rated high or critical. It can fail without any
+change here, and it also stops a release. Run `npm audit` to see what it is, then
+take the first of these that works:
+
+1. Merge the open Dependabot pull request.
+2. Run `npm update <package>`, or raise the range in `package.json`.
+3. Add an `overrides` entry to the root `package.json`, if another package holds
+   the old version.
+
+If there is no fixed version, open an issue before you lower `--audit-level` in
+`validate.yml`.
+
+### Pinned actions
+
+A tag like `v7` can be moved to other code, a commit SHA cannot. Write the
+release in a comment behind it, and change every use of an action together:
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+```
+
+To look up the SHA of a release:
+
+```bash
+gh api repos/actions/checkout/git/ref/tags/v7.0.1 --jq '.object.type + " " + .object.sha'
+```
+
+If the type is `tag`, look up its commit:
+
+```bash
+gh api repos/actions/checkout/git/tags/<sha from above> --jq '.object.sha'
+```
+
+### Node.js versions
+
+`.nvmrc` holds the version this repository runs on (24). CI also tests the oldest
+one it supports (22). For a newer one, change these together:
+
+- `.nvmrc`
+- the image in `.devcontainer/devcontainer.json`
+- the versions in `validate.yml`
+
+Support for Node 22 ends on 2027-04-30. Then remove it from `validate.yml`, set
+`engines.node` to `>=24` and correct the documentation, in one pull request with
+the title `feat!: require Node.js 24`. It is a breaking change for users.
