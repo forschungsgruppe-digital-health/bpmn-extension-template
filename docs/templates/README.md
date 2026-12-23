@@ -1,7 +1,7 @@
 <!-- template: This is the README of your own repository, and the npm page of
-the main package. Copy it to the root (docs/using-the-template.md, "Your
-README"), fill in every {{...}} and delete every comment that starts with
-"template:". `npm run conventions` lists what is left. -->
+the main package. Copy it to the root, fill in every {{...}} and delete every
+comment that starts with "template:". `npm run conventions -- --publish` lists
+what is left. See docs/using-the-template.md#your-readme. -->
 
 # {{TITLE}}
 
@@ -20,8 +20,8 @@ and what happens with the data. -->
 
 <!-- template: STATUS, for example "stable", "experimental, the data format may
 still change", or "research prototype; use it with synthetic data only, it is
-not a medical device". Say here too if parts are AI-generated and unreviewed.
-Delete the next line if you do not publish the demo on GitHub Pages. -->
+not a medical device". Say it too if parts are AI-generated and unreviewed.
+Delete the next line if the demo is not on GitHub Pages. -->
 
 **[Try the demo]({{DEMO_URL}})**: a bpmn-js modeler with this extension.
 
@@ -86,23 +86,23 @@ lists the peer dependencies.
 
 ```bash
 npm ci
-npm run demo
 npm run validate
+npm run demo
 ```
 
-`npm run demo` serves a modeler with the extension at <http://localhost:5173>;
-`npm run validate` runs every check, the same gate CI runs.
+`npm run validate` runs every check, as in CI, and `npm run demo` starts a modeler
+with the extension at <http://localhost:5173>.
+
 [Contributing](CONTRIBUTING.md) describes the workflow,
 [Validation pipeline](docs/validation.md) the checks and
 [Releasing](docs/releasing.md) how a release is made. Report
 vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
-<!-- template: Research block. Keep it if the work is publicly funded or meant
-to be cited, and copy docs/templates/CITATION.cff to the root with it.
-Otherwise delete everything down to "end of the research block". Use the exact
-wording your funder requires; the German note is the usual one for federal
-funding. FUNDER_DE is the funder in the genitive, with its article, for example
-"des Bundesministeriums für ...". -->
+<!-- template: Research block, for work that is publicly funded or meant to be
+cited; copy docs/templates/CITATION.cff to the root with it. Otherwise delete
+everything down to "end of the research block". Use the exact wording of your
+funder; the German note is the usual one for federal funding. FUNDER_DE is the
+funder in the genitive, for example "des Bundesministeriums für ...". -->
 
 ## Funding
 

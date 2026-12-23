@@ -26,6 +26,8 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const cli = join(repoRoot, 'tools', 'moddle-roundtrip.mjs');
 // This repository's descriptor, wherever .bpmnlintrc registers it.
 const { descriptor, path: descriptorPath } = loadDescriptors().find((e) => e.own);
+// Without attributes on BPMN elements: they could clash with those of `fx` below.
+const withoutExtends = { ...descriptor, types: descriptor.types.filter((type) => !type.extends) };
 const validFixture = readFileSync(join(repoRoot, 'examples', 'valid', 'minimal-valid.bpmn'), 'utf8');
 
 // The valid fixture with its reviewed="true" replaced.
@@ -346,7 +348,7 @@ describe('namespaces and positive fixtures (issue #34)', () => {
   });
 
   test('every descriptor given is checked', async () => {
-    const both = createRoundtrip([descriptor, fx]);
+    const both = createRoundtrip([withoutExtends, fx]);
     const xml = edit(validFixture, MYEXT_NS, `${MYEXT_NS} xmlns:fx="${fx.uri}"`).replace(
       '<bpmn:task id="Task_1"',
       '<bpmn:task id="Task_1" fx:urgent="1"'
@@ -358,7 +360,7 @@ describe('namespaces and positive fixtures (issue #34)', () => {
   });
 
   test('an extra descriptor is registered, but its data is not checked', async () => {
-    const withExtra = createRoundtrip(descriptor, { extra: [fx] });
+    const withExtra = createRoundtrip(withoutExtends, { extra: [fx] });
     const xml = edit(validFixture, MYEXT_NS, `${MYEXT_NS} xmlns:fx="${fx.uri}"`).replace(
       '<bpmn:task id="Task_1"',
       '<bpmn:task id="Task_1" fx:urgent="1"'
