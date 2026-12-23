@@ -50,6 +50,7 @@ it fails on. These commands are not part of it:
 | `npm run lint:invalid` | raw lint run over all of `examples/invalid/` at once; exits non-zero (for debugging the negative test) |
 | `npm run publish:check` | whether a release can reach the registries `NPM_PUBLISH` and `GITHUB_PACKAGES_PUBLISH` turn on, and where each package goes (see [What is checked, and when](#what-is-checked-and-when)). To try a setting before you set it, pass it: `npm run publish:check -- --npm stage --github-packages true --repository <owner>/<repo> --private false` |
 | `npm run version:reset` | once, in a repository created from this template: start its own version history (see [How a release happens](#how-a-release-happens)) |
+| `npm run template:status`, `npm run template:update` | in a repository created from this template: see what the template has changed since, and merge it on a new branch (see [Getting later template changes](docs/using-the-template.md#getting-later-template-changes)) |
 | `npm run demo` | the interactive modeler playground |
 
 The gate reads the diagrams under `examples/` only. To check a diagram anywhere

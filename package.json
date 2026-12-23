@@ -45,6 +45,8 @@
     "conventions": "node tools/check-package-conventions.mjs",
     "versions": "node tools/check-versions.mjs",
     "version:reset": "node tools/reset-version.mjs",
+    "template:status": "node tools/template-status.mjs",
+    "template:update": "node tools/template-update.mjs",
     "test:tools": "node --test \"tools/test/**/*.test.mjs\"",
     "test:lint": "node --test \"extension/lint/**/test/**/*.test.mjs\"",
     "src:syntax": "node tools/check-src-syntax.mjs",

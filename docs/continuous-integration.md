@@ -42,6 +42,14 @@ The repository settings they need are in
   `actions/configure-pages` (`/<repo>/` for a project site, `/` for a
   `<owner>.github.io` repository or a custom domain) and passes it to Vite as
   `BASE_PATH`.
+- **`template-status.yml`** runs every Monday, and by hand, in a repository
+  created from the template; in the template itself it is skipped. It compares
+  `dev` (or the default branch) with the template and keeps one issue about the
+  changes to take over (see
+  [Getting later template changes](using-the-template.md#getting-later-template-changes)).
+  It does not take them over itself: `GITHUB_TOKEN` must not change workflow
+  files, so every repository would need a token with more rights. GitHub turns
+  off the schedule in a public repository without activity for 60 days.
 - **`release-please.yml`** runs on every push to `main`. Its `verify` job calls
   `validate.yml` as a reusable workflow (`workflow_call`), so the pushed
   commit must pass the full `npm run validate` gate first. Only then does
@@ -93,7 +101,9 @@ need other scopes declare them: `pr-title` in `pr-title.yml`
 (`pull-requests: read` only, to read the PR's current title; it checks out
 nothing), `build` in `pages.yml` (`pages: read`, so
 `actions/configure-pages` can read the site's URL), `deploy` in `pages.yml`
-(`pages: write`, `id-token: write`), `release-please` and `release-pr`
+(`pages: write`, `id-token: write`), `template-status` in
+`template-status.yml` (`issues: write`, for its one issue; it installs no
+dependencies), `release-please` and `release-pr`
 (`contents: write`, `pull-requests: write`), `attest` (`id-token: write`,
 `attestations: write`, to sign the attestation), `publish-npm`
 (`id-token: write`, for trusted publishing and provenance, in the

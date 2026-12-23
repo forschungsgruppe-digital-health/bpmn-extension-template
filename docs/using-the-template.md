@@ -48,7 +48,9 @@ after `npm ci`, the cache holds every package it installs.
 
 ## 1. Create the repository
 
-1. On GitHub, press **Use this template** and create your repository. Clone it.
+1. On GitHub, press **Use this template** and create your repository. Leave
+   *Include all branches* off: each branch would get a history of its own, and
+   `dev` could never be merged into `main`. Clone it.
 2. Create a `dev` branch: `git push origin main:dev`. Pull requests and
    Dependabot's version updates target it (see
    [Dependency updates](../CONTRIBUTING.md#dependency-updates-and-pinned-actions)).
@@ -387,53 +389,75 @@ releases, once `repository` in `package.json` names your repository.
 ## Getting later template changes
 
 Your repository is a copy, not a fork: later fixes of the template do not reach
-it by themselves. To take them over, compare the template commit you started
-from with the current one, and apply the difference on a branch.
+it by themselves. Two commands do the work.
 
-1. **Find your starting point:** the template commit with the same files as your
-   first commit. (`--no-tags` keeps the template's release tags out of your
-   repository.)
+1. **See what is new:** `npm run template:status`. It changes nothing. It finds
+   the template commit your repository started from and lists what the template
+   has changed since, what you can take as it is, what you have changed as well,
+   and which protections your files lack (unpinned actions, no Dependabot, …).
+   `npm run template:status -- --settings` also reads your
+   [repository settings](#2-set-up-the-repository), with the GitHub CLI.
 
-   ```sh
-   git remote add template https://github.com/forschungsgruppe-digital-health/bpmn-extension-template.git
-   git fetch --no-tags template
-   first=$(git rev-list --max-parents=0 HEAD | tail -n 1)
-   start=$(git log --format='%H %T' template/main | grep "$(git rev-parse "$first^{tree}")" | head -n 1 | cut -d ' ' -f 1)
-   git log --oneline "$start..template/main"
-   ```
+   The workflow `template-status` runs the same check once a week and keeps one
+   issue about it. Close the issue if the changes are not for you: it stays
+   closed until the template changes again.
+2. **Take it over:** start from an up-to-date `dev` without uncommitted changes
+   and run `npm run template:update`. On a new branch, git merges the template's
+   changes, under your names, into the files the template maintains:
+   - `tools/`, `docs/`, `demo/`, `skills/`, `.github/`, `.devcontainer/`,
+     `extension/README.md`
+   - `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `release-please-config.json`
+     and dotfiles such as `.nvmrc` and `.gitignore`
+     ([the whole list](../tools/lib/template-files.json))
+   - of `package.json`: `engines`, `scripts` and `devDependencies`
 
-   The last command lists what has changed since. If `$start` is empty, set it to
-   the last commit on the template's `main` before the day you created your
-   repository.
-2. **Write the difference to a patch,** for the files the template maintains:
+   What you have changed in them is kept, and a file you have deleted stays
+   deleted. Everything else is yours and stays as it is: the rest of
+   `extension/`, `examples/`, `README.md`, `SECURITY.md`, `LICENSE`, the
+   changelog and every version. The command lists where the template changed or
+   added something there. To merge that too, name the file or directory:
+   `npm run template:update -- --include extension/lint` (`--include` can be
+   repeated). This also works later, once the update is committed.
+3. **Resolve the conflicts,** where you and the template changed the same lines
+   or the template removed a file you have changed, and `git add` the files. For
+   an entry of `package.json` that both changed, yours is kept and the command
+   prints both.
+4. **Install and check:** `npm install` on the Node version in `.nvmrc`, which
+   updates the lockfile, then `npm run validate`. A check that is new in the
+   template may fail on a file of yours: change the file as the message says. If
+   it misses a file, the update has listed it as new in the template but not
+   taken over: commit, then get it with `--include`.
+5. **Commit and open a pull request** into `dev`, titled for example
+   `chore: update from the template`. It includes `.template.json`, which records
+   the template commit: the next update starts there.
 
-   ```sh
-   git diff "$start" template/main -- tools demo skills docs .claude .agents .github .devcontainer \
-     .nvmrc .npmrc CONTRIBUTING.md AGENTS.md release-please-config.json \
-     ':!docs/using-the-template.md' ':!tools/check-package-conventions.mjs' \
-     ':!tools/test/check-package-conventions.test.mjs' > ../template.patch
-   ```
+To drop an update, run `git reset --hard`, switch back to `dev` and delete the
+branch.
 
-3. **Rename and apply it.** The patch uses the template's names, so run the Perl
-   command of [the rename](#renaming-the-placeholder), step 1, on it. The three
-   files left out keep the placeholders and are taken as they are.
+If you have changed most of these files, merging is not worth it. Take what you
+want by hand and run `npm run template:update -- --record`: it only records that
+you have seen everything up to now. Commit both together.
 
-   ```sh
-   perl -pi -e '<your replacements>' ../template.patch
-   git apply --reject ../template.patch
-   git checkout template/main -- docs/using-the-template.md \
-     tools/check-package-conventions.mjs tools/test/check-package-conventions.test.mjs
-   ```
+**A repository without these commands** was created before they existed. Run them
+from a checkout of the template, and name the repository:
 
-   `git apply` leaves a `.rej` file next to every file it could not change
-   completely, typically one you have edited: transfer those parts by hand.
-4. **Merge `scripts` and `devDependencies`** of the template's `package.json` by
-   hand, then run `npm install` on the `.nvmrc` Node to update the lockfile.
-   Leave everything else as it is: `CHANGELOG.md`, `.release-please-manifest.json`
-   and every version, `README.md`, `SECURITY.md`, `extension/` and `examples/` are
-   yours.
-5. **Run `npm run validate`** and open a pull request into `dev`. Note the
-   template commit in it: next time, set `start` to that commit.
+```sh
+git clone https://github.com/forschungsgruppe-digital-health/bpmn-extension-template.git
+cd bpmn-extension-template
+node tools/template-status.mjs --root ../my-repository
+node tools/template-update.mjs --root ../my-repository
+```
+
+If your repository was created before 2026-12-22, `demo/` and the tests in
+`tools/test/` need files your extension does not have yet. Add
+`--include extension --include examples --include SECURITY.md --include package.json`:
+this merges the changes of the sample extension as well, so expect conflicts
+where yours differs. It also brings the lint plugin a `LICENSE`: replace it with
+a copy of your own.
+
+If no template commit has the files of your first commit, the commands say so and
+name the template commit to start from, by date. Check it, then record it once
+with `--record --start <sha>`.
 
 ## Where the names are
 
