@@ -5,19 +5,33 @@ description: Review a moddle extension descriptor (the JSON model file) for corr
 
 # Moddle extension descriptor review
 
-Check every `extension/model/*.json` descriptor against these rules:
+1. Read *Descriptor conventions* in `extension/README.md` and compare each
+   `extension/model/*.json` with it.
+2. Run `npm run roundtrip`, `npm run xsd:gen:check`, `npm run xsd:ext`,
+   `npm run versions` and `npm run test:lint`. Their exit codes decide.
+3. Check by hand what these commands do not see or do not explain:
 
-- `name`, `uri`, and `prefix` are all present; the `uri` is a stable, owned URI.
-- The descriptor is registered in `.bpmnlintrc` under `moddleExtensions`, keyed by its `prefix` (`"myext": "./extension/model/myExtension.json"`). The tools, the tests and the demo read the descriptors only from there; `npm run roundtrip`, `npm run xsd:gen:check`, `npm run xsd:ext` and `npm run versions` fail on one that is not listed. A descriptor path hard-coded anywhere else in `tools/`, `demo/` or an npm script is a finding.
-- At least one diagram in `examples/valid/` holds data of its types, in its own `uri`; `npm run roundtrip` fails otherwise.
-- `prefix` and `uri` equal `PREFIX` and `NAMESPACE_URI` in `extension/lint/bpmnlint-plugin-myext/lib/namespace.js`, and `NAMESPACE_BASE` there is the `uri` without its trailing format version. `myext/no-unrecognized-extension-elements` matches the namespace by these values, and `npm run test:lint` fails when they drift.
-- `xml.tagAlias` matches the element names used in the XML. With `"xml": { "tagAlias": "lowerCase" }`, type `Annotation` is written as `<myext:annotation>`; without it, element names must equal the type names (`<myext:Annotation>`). Compare against the diagrams in `examples/` by reading the XML, because only one direction of a mismatch produces a warning: without `tagAlias`, lowercase elements give `unparsable content … unknown type` warnings and the data is dropped on import; with `tagAlias: "lowerCase"`, PascalCase elements import without a warning but are written back in lowercase.
-- `version` is present, equals the root `package.json` version (`npm run versions` decides this, together with the manifest, the lint plugin, the XSD and `package-lock.json`), and the descriptor is listed under `extra-files` in `release-please-config.json` (json updater, `"jsonpath": "$.version"`), its XSD as well (generic updater); `npm run versions` fails on a missing entry and on an entry whose file does not exist (after a rename or move). Release Please owns the value: report a mismatch, a missing or stale `extra-files` entry or a hand edit, and never fix the value yourself. Do not confuse it with the data-format version at the end of the `uri`.
-- Types that attach under `bpmn:extensionElements` declare `"superClass": ["Element"]`.
-- Attributes use `"isAttr": true`; repeatable children use `"isMany": true`; text content uses `"isBody": true`.
-- The `prefix` is never `bpmn`, `bpmndi`, `dc`, or `di` — custom data must live in its own namespace.
-- Flag any attempt to extend top-level `bpmn:Definitions`: the stock XSD does not cleanly allow it.
-- A type with `"extends"` (e.g. `["bpmn:Task"]`) adds attributes to the extended BPMN element. It should have only `"isAttr": true` properties, and `xml.tagAlias` must be `"lowerCase"` when it extends `bpmn:` types, or bpmn-moddle writes the element as `<bpmn:Task>`. Flag `extends` of elements that `BPMN20.xsd` gives no foreign attributes (e.g. `bpmn:Documentation`, `dc:Bounds`). `npm run xsd:gen:check` reports all three as generator warnings.
+- **Element names.** With `"xml": { "tagAlias": "lowerCase" }`, the type `Annotation`
+  is written `<myext:annotation>`; without it, `<myext:Annotation>`. Compare the XML
+  of the diagrams in `examples/`. Only one mismatch gives a warning: without
+  `tagAlias`, a lowercase element is unknown and its data is dropped. With it, an
+  element in PascalCase is read silently and written back in lowercase.
+- **Namespace.** `name`, `prefix` and `uri` are all set. The `prefix` is never `bpmn`, `bpmndi`, `dc` or `di`. The `uri` is
+  stable and belongs to the owner of the extension.
+- **Lint plugin.** `PREFIX` and `NAMESPACE_URI` in
+  `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` equal `prefix` and `uri`;
+  `NAMESPACE_BASE` is the `uri` without the format version at its end.
+- **Types.** A type under `bpmn:extensionElements` has `"superClass": ["Element"]`.
+  Attributes have `"isAttr": true`, repeatable children `"isMany": true`, text
+  content `"isBody": true`.
+- **`extends`.** A type that extends a BPMN element only adds attributes to it, and
+  needs `tagAlias: "lowerCase"`. Report every attempt to extend `bpmn:Definitions`
+  (the BPMN schema does not cleanly allow it) or an element that takes no foreign
+  attributes, such as `bpmn:Documentation` and `dc:Bounds`.
+- **Version.** `version` is the release version and belongs to Release Please. Report
+  a difference, never correct the value. The version at the end of the `uri` is
+  another one: that of the data format.
+- **Path.** `tools/`, `demo/` and the npm scripts read the descriptors from
+  `.bpmnlintrc`. Report a path that is written there directly, except in tests.
 
-Confirm with `npm run roundtrip` that the descriptor still parses and that the examples' extension data comes back unchanged.
-Report findings; do not edit unless asked.
+Report what you find, with the exact field. Do not edit unless asked.
