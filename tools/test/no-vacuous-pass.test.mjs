@@ -116,7 +116,8 @@ describe('the unchanged copy', () => {
 describe('no diagrams', () => {
   test('examples/valid/ without a diagram fails the positive lint and the round-trip', () => {
     const dir = copy();
-    rmSync(join(dir, VALID));
+    rmSync(join(dir, 'examples', 'valid'), { recursive: true });
+    mkdirSync(join(dir, 'examples', 'valid'));
     fails(gate.lintValid(dir), 'lint:valid', /no diagram \(\*\.bpmn\) under examples\/valid\//);
     fails(gate.roundtrip(dir), 'roundtrip', /no positive fixture \(a diagram under examples\/valid\/\) holds myext data/);
   });
