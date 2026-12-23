@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.2.0...bpmn-js-my-extension-v0.3.0) (2026-12-23)
+
+
+### Features
+
+* add release:changes and release:sync for the way from dev to main ([#95](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/95)) ([8576429](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/8576429e92a93fbef085cf79495df238e53ee720))
+
+
+### Bug Fixes
+
+* correct the update guide and stop the release commands where they do not fit ([#100](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/100)) ([8576429](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/8576429e92a93fbef085cf79495df238e53ee720))
+
 ## [0.2.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.1.0...bpmn-js-my-extension-v0.2.0) (2026-12-23)
 
 
