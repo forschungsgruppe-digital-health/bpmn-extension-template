@@ -59,6 +59,12 @@ try {
     throw new ReleaseError(`${main} has commits that ${dev} lacks. Run "npm run release:sync" and push ${DEV} first.`);
   }
   const last = lastPullRequest(git);
+  if (last?.merged) {
+    throw new ReleaseError(
+      `#${last.number} was merged with a merge commit. Release Please then reads every commit of ${DEV} itself, and this list ` +
+        'would name each change a second time. Leave it out.'
+    );
+  }
   if (last && !contains(git, dev, last.head)) {
     throw new ReleaseError(`${dev} does not contain the head of #${last.number}, the last pull request into ${MAIN}. Was ${DEV} rewritten?`);
   }

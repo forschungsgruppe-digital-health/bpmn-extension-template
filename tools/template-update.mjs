@@ -226,6 +226,7 @@ try {
       if (renamed.length) console.log(`     Names: ${renamed.map(([name, own]) => `${name} → ${own}`).join(', ')}`);
       say('Resolve the conflicts, then "git add" each file:', conflicts.map((path) =>
         (removed.has(path) ? `${path} (the template removed it, you changed it: "git rm" it, or "git add" it to keep yours)` : path)));
+      say('New here. Remove what does not fit this repository, with "git rm -f <file>":', files.filter((f) => f.kind === 'new').map((f) => f.path));
       say('package.json: changed on both sides, yours was kept. Compare:', manifest.conflicts.map(({ label, ours, theirs }) =>
         [label, ...Object.entries({ 'yours:   ': ours, 'template:': theirs }).map(([side, value]) =>
           `      ${side} ${typeof value === 'string' ? value : JSON.stringify(value) ?? '(none)'}`)].join('\n')));
@@ -234,7 +235,7 @@ try {
       ]);
       say('Yours, not touched, though the template changed its own version (--include <path> merges it, now or after this update is committed):', yours.map((f) => f.path + (f.theirs ? '' : ' (removed)')));
       say('New in the template, but not taken over by themselves (--include <path> adds them; demo/ and tools/test/ may need some):', added);
-      console.log('\nNext: "npm install" on the Node version in .nvmrc, "npm run validate", commit, and a pull request into dev.');
+      console.log('\nNext: "npm install", then "npm run validate" and the other checks of this repository, commit, and a pull request into dev.');
     }
   }
 } catch (err) {

@@ -51,7 +51,7 @@ try {
   if (contains(git, 'HEAD', main)) {
     console.log(`${DEV} contains ${main} already.`);
   } else {
-    if (last && contains(git, main, last.squash) && !contains(git, 'HEAD', last.squash)) {
+    if (last && !last.merged && contains(git, main, last.squash) && !contains(git, 'HEAD', last.squash)) {
       if (!contains(git, 'HEAD', last.head) || git(['diff', '--quiet', last.squash, last.head], { status: true }).status !== 0) {
         throw new ReleaseError(
           `the squash commit of #${last.number} does not have the files of its head commit, so ${MAIN} had something ` +

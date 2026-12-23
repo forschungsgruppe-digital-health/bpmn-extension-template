@@ -161,6 +161,38 @@ describe('dev and main', { skip: process.platform === 'win32' && 'the stand-in f
     assert.match(err, /holds a marker of the commit override/);
   });
 
+  test('after a merge commit, release:changes prints no list and release:sync merges normally', () => {
+    const r = repository('merge-commit');
+    r.commit('dev', 'feat: one (#1)', { 'a.txt': 'two\n' });
+    const head = git(r.dir, 'rev-parse', 'dev');
+    git(r.dir, 'switch', '-q', 'main');
+    git(r.dir, 'merge', '-q', '--no-ff', '-m', 'Merge pull request #2 from dev', 'dev');
+    git(r.dir, 'push', '-q', 'origin', 'main');
+    r.pulls.push({
+      number: 2, headRefOid: head, isCrossRepository: false, mergedAt: '2026-01-02T00:00:00Z',
+      mergeCommit: { oid: git(r.dir, 'rev-parse', 'main') }
+    });
+    r.commit('dev', 'fix: two (#3)', { 'b.txt': 'b\n' });
+    const sync = r.run('release-sync.mjs');
+    assert.equal(sync.out.split('\n')[0], 'Merged origin/main into dev.', sync.err);
+    git(r.dir, 'push', '-q', 'origin', 'dev');
+    const { status, out, err } = r.run('release-changes.mjs');
+    assert.deepEqual([status, out], [1, '']);
+    assert.match(err, /^FAIL release:changes: #2 was merged with a merge commit\./);
+  });
+
+  test('both stop without a common history of dev and main', () => {
+    const r = repository('unrelated');
+    git(r.dir, 'switch', '-q', '--orphan', 'other');
+    r.commit('other', 'feat: start again', { 'z.txt': 'z\n' });
+    git(r.dir, 'push', '-q', '-f', 'origin', 'other:dev');
+    for (const tool of ['release-changes.mjs', 'release-sync.mjs']) {
+      const { status, out, err } = r.run(tool);
+      assert.deepEqual([status, out], [1, ''], tool);
+      assert.match(err, /origin\/main and origin\/dev have no common history/, tool);
+    }
+  });
+
   test('release:sync records the squash commit, then merges a release, and dev into main stays free of conflicts', () => {
     const r = repository('sync');
     r.commit('dev', 'feat: one (#1)', { 'a.txt': 'two\n' });
