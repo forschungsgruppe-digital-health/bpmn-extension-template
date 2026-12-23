@@ -1,42 +1,22 @@
 #!/usr/bin/env node
 //
-// Package smoke test: consume the extension the way an application does.
+// Package smoke test: use the packages the way an application does. The other checks
+// read the sources; this one tests what is published.
 //
-// Every other check reads the sources in place. This one tests the PUBLISHED
-// shape of the package: the tarball, its `files`, its `exports` map, and
-// whether the entry points bundle with the peers a consumer actually has. It
-// does the same for the lint plugin, which is published as a package of its
-// own: does it load from its tarball and lint like it does in the repo?
+//   1. Pack the main package. Every target of `exports` must be in the tarball.
+//   2. Install the tarball in a project outside the repository, with the required
+//      peers only, in the versions installed here.
+//   3. Resolve every entry of `exports` there, and import "./moddle" as JSON.
+//   4. Bundle the main entry and "./moddle" with Vite. It must not import an
+//      optional peer, such as the properties panel.
+//   5. If there is "./properties-panel", install the optional peers and bundle it.
+//   6. Pack each lint plugin, install it with the main package and bpmnlint in a
+//      second project, where a package sees only what it declares, and lint the
+//      examples. The reports must equal those of this repository. The .bpmnlintrc
+//      there is the one docs/usage.md describes.
 //
-//   1. `npm pack` the package (the tarball `npm publish` would upload) and
-//      check that every `exports` target is in it.
-//   2. Install the tarball into a scratch consumer project OUTSIDE the repo,
-//      with only the REQUIRED peers, pinned to the versions installed here.
-//      npm does not install optional peers, so the properties-panel packages
-//      are absent, as they are for an application without a properties panel.
-//   3. From that consumer, resolve every `exports` entry with Node and compare
-//      the file with the repo copy; import the "./moddle" descriptor as JSON.
-//   4. Bundle the main entry (".") plus "./moddle" with Vite into a bpmn-js
-//      Modeler. It must not reach an optional peer: Vite replaces a missing
-//      optional peer with a stub, and the build fails on its first named import.
-//   5. If "./properties-panel" is exported: install the optional peers too and
-//      bundle that entry together with bpmn-js-properties-panel.
-//   6. For every workspace that is a bpmnlint plugin (bpmnlint-plugin-*, a
-//      package of its own): `npm pack` it, check that the tarball has its
-//      "main" and a LICENSE, and install it with the main package and bpmnlint
-//      into a second consumer with npm's linked install strategy, where a
-//      package sees only what it declares (as under pnpm). Lint the examples
-//      there with the repo's .bpmnlintrc, its "moddleExtensions" paths turned
-//      into the package's exports ("bpmn-js-my-extension/moddle"): the reports
-//      must equal the repo's own lint run, and examples/invalid/ must fail with
-//      an error from the plugin. This is the consumer .bpmnlintrc
-//      docs/usage.md documents.
-//
-// Exit 0 = every step passed; exit 1 = a step failed (the message says which).
-// Needs a prior `npm ci` (for the pinned peer versions and Vite, which
-// comes from the demo workspace) and the npm registry or a warm npm cache: the
-// consumer installs with --prefer-offline. Pass --keep to keep the scratch
-// directory for debugging.
+// It needs `npm ci`, and the npm registry or a warm npm cache. --keep keeps the
+// projects for debugging. Exit 0 = every step passed, 1 = the message names the step.
 import { spawnSync } from 'node:child_process';
 import {
   cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync

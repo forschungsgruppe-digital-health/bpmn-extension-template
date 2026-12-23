@@ -1,42 +1,23 @@
 #!/usr/bin/env node
 //
-// The one rule that decides which files are example diagrams. Every gate gets
-// its file list from here: bpmnlint (tools/lint.mjs, tools/lint-expect-fail.mjs),
-// the round-trip, the XSD core check (tools/validate-xsd.sh, through the CLI
-// below), xsd:ext and the package smoke test. So they all check the same files.
-// Before, each one globbed on its own: Node's fs.globSync matches without
-// regard to case on macOS and Windows, bpmnlint's glob and `find -name` do not,
-// so examples/valid/UPPER.BPMN was round-tripped but never linted.
+// Which files are diagrams. Every check gets its files from here, so all of them
+// check the same ones.
 //
-// The rule: a diagram is a file under the given directory, at any depth, whose
-// name ends in ".bpmn" in any letter case (a.bpmn, B.BPMN, c.Bpmn). Entries
-// whose name starts with "." (hidden files and directories, editor lock files
-// such as ".#a.bpmn") are skipped. Symlinked directories are not followed (as
-// with `find` without -L); a symlink to a file counts as that file.
+// In a directory, a diagram is a file at any depth whose name ends in ".bpmn", in
+// any letter case. Names that start with "." are skipped, symlinked directories are
+// not followed.
 //
-// A path with glob syntax ([ ] { } * \, an extglob such as "+(", an
-// alternation group "(a|b)", a leading "!") is an error, not a diagram:
-// bpmnlint reads every path it is given as a glob pattern, so it would lint
-// some other file, or none, instead of that one. This is stricter than
-// bpmnlint's own test, never looser.
+// A path that a user names (resolveDiagrams) may also be a single file with any name.
+// A path that does not exist and a directory without a diagram are errors, never an
+// empty list. So is a path with glob syntax ([ ] { } * \, "+(", "(a|b)", a leading
+// "!"): bpmnlint reads every path as a pattern, and would check another file or none.
 //
-// Paths of the caller's choice (resolveDiagrams): the round-trip, the XSD core
-// check, xsd:ext and tools/lint.mjs also run on the files or directories given
-// as arguments, e.g. `npm run roundtrip -- diagrams/order.bpmn`, so that a
-// diagram outside examples/ can be checked. A directory stands for the
-// diagrams under it, by the rule above; a file for itself, whatever its name.
-// A path that does not exist (the empty path included), a directory that
-// holds no diagram and a path with glob syntax are errors, never an empty or
-// different list.
-//
-// CLI (used by tools/validate-xsd.sh):
+// CLI, for tools/validate-xsd.sh:
 //   node tools/lib/diagrams.mjs --print0 <dir>...
-// prints the diagrams under each <dir>, each followed by a NUL byte, and exits
-// 1 with a message if a <dir> cannot be read or holds a path with glob syntax.
-// It exits 0 on an empty result: whether that is an error is the caller's call.
+// prints the diagrams of each <dir>, each followed by a NUL byte. It exits 1 if a
+// <dir> cannot be read, and 0 if there is no diagram: the caller decides about that.
 //   node tools/lib/diagrams.mjs --print0 --paths <path>...
-// prints the diagrams that resolveDiagrams finds for the paths, the same way,
-// and exits 1 with a message on any error it reports (so never prints nothing).
+// prints what resolveDiagrams finds, and exits 1 on any error it reports.
 import { readdirSync, realpathSync, statSync } from 'node:fs';
 import { join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';

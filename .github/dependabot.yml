@@ -1,45 +1,30 @@
-# Dependabot version updates: one weekly round of pull requests for the npm
-# dependencies and one for the GitHub Actions in .github/workflows/. A
-# repository generated from this template inherits this file. See
+# One weekly round of updates for npm and one for the GitHub Actions:
 # docs/continuous-integration.md#dependabot.
 #
-# Both open their pull requests against `dev`, where fix and feature PRs go
-# (CONTRIBUTING.md#pull-requests). In a repository without a `dev` branch,
-# create one or delete both `target-branch` lines, otherwise Dependabot
-# reports an error and opens nothing.
-#
-# Dependabot *security* updates (a repository setting, not this file) ignore
-# `target-branch` and always open against the default branch: change such a
-# PR's base branch to `dev` before you merge it.
+# Both go to `dev`. Without a branch of that name, Dependabot opens nothing:
+# create it, or delete both `target-branch` lines. Security updates are a
+# setting of the repository. They ignore this file and always go to the default
+# branch.
 version: 2
 updates:
-  # One entry covers the whole npm workspace: the root package.json and the
-  # workspaces it lists (the lint plugin and the demo).
+  # Covers the root package, the lint plugin and the demo.
   - package-ecosystem: npm
     directory: /
     target-branch: dev
     schedule:
       interval: weekly
-    # Change a range only when a new version falls outside it, e.g. a new
-    # major. For a release inside a range, the pull request updates only
-    # package-lock.json, which CI installs with npm ci. This also keeps
-    # deliberate floors (bpmnlint ^12.2.0, see extension/README.md#lint-rules)
-    # as they are.
-    # The peerDependencies ranges are a promise to consumers: when an update
-    # raises a major, check them by hand (docs/continuous-integration.md#dependabot).
+    # Change a range only for a version outside it. Otherwise only
+    # package-lock.json changes, which keeps deliberate minimums such as
+    # bpmnlint ^12.2.0 (extension/README.md#lint-rules). `peerDependencies` are
+    # a promise to users: decide about them by hand.
     versioning-strategy: increase-if-necessary
-    # Conventional Commits for Release Please. The package has no runtime
-    # dependencies (only peers), so a dependency update is `build:` and never
-    # starts a release on its own: "build(deps): ..." / "build(deps-dev): ...".
+    # `build` starts no release: the packages have no runtime dependencies.
     commit-message:
       prefix: build
       prefix-development: build
       include: scope
     groups:
-      # The bpmn-io packages must fit together (bpmn-js brings its own
-      # diagram-js major, the properties panels follow bpmn-js), and root and
-      # demo must resolve one copy of each, so their updates come as one pull
-      # request.
+      # These belong together, so they come as one pull request.
       bpmn-io:
         patterns:
           - "bpmn-js"
@@ -49,8 +34,7 @@ updates:
           - "bpmn-moddle"
           - "bpmnlint"
 
-  # Every action is pinned to a full commit SHA with its version in a comment
-  # (`@<sha> # v7.0.1`); Dependabot updates both.
+  # Updates the commit SHA of each action and the version in its comment.
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev

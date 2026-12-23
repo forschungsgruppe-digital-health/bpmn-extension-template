@@ -1,29 +1,16 @@
 #!/usr/bin/env bash
 #
-# Validate the BPMN *core* of every example diagram, or of the diagrams given
-# as arguments, against the official BPMN 2.0 XSD that ships inside
-# bpmn-moddle.
+# Validates the BPMN core of each diagram against the official BPMN 2.0 schema that
+# comes with bpmn-moddle. It does not check the data in <extensionElements>: the
+# round-trip, xsd:ext and the lint plugin do.
 #
-# SCOPE: this checks the standard BPMN structure only. Custom elements under
-# <extensionElements> are parsed with processContents="lax" and are NOT
-# validated here. Their correctness is covered by the moddle round-trip
-# (tools/moddle-roundtrip.mjs) and the bpmnlint plugin.
-#
-# WHICH: without arguments, every diagram under examples/ that
-# tools/lib/diagrams.mjs finds, the discovery rule all checks share (any
-# depth, ".bpmn" in any letter case). That run resolves its paths relative to
-# this script, so the result does not depend on the directory it is run from.
-# It fails if examples/ is missing, cannot be listed, or holds no diagram: a
-# check over nothing proves nothing.
-#
-# With arguments, the files and the diagrams under the directories they name
-# (resolveDiagrams in tools/lib/diagrams.mjs), relative to the current
-# directory. A path that does not exist or a directory without a diagram fails:
-#
-#   bash tools/validate-xsd.sh                       # examples/, the gate
+#   bash tools/validate-xsd.sh                       # all of examples/
 #   bash tools/validate-xsd.sh diagrams/order.bpmn   # npm run xsd -- <path>...
 #
-# Requires: bash 3.2+, node, xmllint (libxml2-utils) and a prior `npm ci`.
+# How paths are read: tools/lib/diagrams.mjs. A path that does not exist or holds no
+# diagram fails, and so does an empty examples/.
+#
+# Needs bash 3.2 or later, node, xmllint (libxml2-utils) and `npm ci`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

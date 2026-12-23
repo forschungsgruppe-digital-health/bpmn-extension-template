@@ -4,71 +4,45 @@ on:
   push:
     branches: [main, dev]
   pull_request:
-  # release-please.yml calls this workflow as its `verify` job, so the commit
-  # that gets published passes the same gate as every PR. Called this way, it
-  # receives no repository secrets (only the caller's read-only GITHUB_TOKEN),
-  # and its checks are named `verify / validate`, `verify / gate (Node 22)`
-  # and so on.
+  # release-please.yml calls it as the job `verify`. Its checks are then named
+  # `verify / validate` and so on.
   workflow_call:
 
-# Least privilege: the gate only reads the repository. Declared explicitly so
-# repos generated from this template stay read-only even when their owner's
-# default workflow permissions are read/write.
 permissions:
   contents: read
 
-# A newer push to the same pull request cancels the older, now outdated run.
-# Pushes to main/dev get a group of their own (the run id), so they never
-# cancel or replace each other and every commit there keeps its own result.
-# When release-please.yml calls this workflow, the github context is the
-# caller's (a push), so the call gets a run-id group too: it never waits on or
-# cancels another run, and it never shares the caller's `release-please` group.
+# A newer push to a pull request cancels the older run. Every other run gets a
+# group of its own, so each commit on main and dev keeps its result.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The gate, once per Node.js major the package supports: 22, the major of
-  # the `engines` floor (>=22.12), and 24, the version in .nvmrc that the dev
-  # container, pages.yml and the release's pack and publish jobs run on. setup-node installs the
-  # newest release of each. Node 22 reaches end-of-life on 2027-04-30; then
-  # drop it here and raise `engines` (docs/continuous-integration.md#nodejs-versions). The
-  # list cannot read .nvmrc, so `npm run test:tools` checks that it holds the
-  # .nvmrc version and the `engines` floor.
+  # Once for each supported Node.js version:
+  # docs/continuous-integration.md#nodejs-versions.
   #
-  # Never name these jobs `validate`: the ruleset on main requires a check of
-  # that name, and only the `validate` job below may report it.
+  # Never name this job `validate`: the ruleset on main requires a check of that
+  # name, and only the job at the end may report it.
   gate:
     name: gate (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
-      # Let every Node version finish, so a failure shows whether it is
-      # specific to one of them.
+      # Show whether a failure is specific to one version.
       fail-fast: false
       matrix:
         node: ['22', '24']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # No step pushes with git, so do not leave the token on disk where
-          # later steps (e.g. dependency install scripts) could read it.
+          # No later step can read the token from the disk.
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-          # Restores and saves npm's download cache (~/.npm), keyed on the
-          # hash of package-lock.json. npm checks every package it takes from
-          # there against the lockfile's integrity hash; node_modules itself
-          # is never cached.
+          # The download cache of npm, not node_modules.
           cache: npm
 
-      # Installs exactly the committed package-lock.json
-      # (CONTRIBUTING.md#lockfile): the tree every run and every contributor
-      # gets. npm ci fails
-      # if package.json and the lockfile disagree, and never rewrites the
-      # lockfile. npm audit (last step) reads that same lockfile, so it audits
-      # exactly the tree the gate runs against.
       - name: Install dependencies
         id: install
         run: npm ci --no-audit --no-fund
@@ -76,41 +50,15 @@ jobs:
       - name: Install xmllint
         run: sudo apt-get update && sudo apt-get install -y libxml2-utils
 
-      # The full gate lives in package.json ("validate") so the local run and CI
-      # cannot drift apart: positive lint, negative lint (each fixture, linted
-      # on its own, rejected by exactly the rule its directory names),
-      # round-trip, XSD core, extension-XSD drift guard, XSD core +
-      # extension, package conventions, the version check (one
-      # release version in every file that carries it), tool smoke tests (they
-      # also require every action in .github/workflows/ to be pinned to a full
-      # commit SHA, and .nvmrc, the matrix above, the `engines` floor and the
-      # dev container image to agree on the Node versions), lint rule tests, a
-      # syntax check of extension/src/, the demo build, and the package smoke
-      # test. The demo build bundles the editor modules (extension/src/) from
-      # source against the real bpmn-js / properties-panel stack, so a broken
-      # import or a removed export fails here instead of in consumers' builds.
-      # The package smoke test packs the package, installs the tarball into a
-      # scratch consumer and bundles its "exports" entry points, then installs
-      # the packed lint plugin and lints the examples with it (the npm ci
-      # above leaves every package it needs in the npm cache).
+      # One script in package.json, so that you can run the same checks locally.
+      # docs/validation.md lists them.
       - name: Full gate (npm run validate)
         run: npm run validate
 
-      # The publish check, once a repository variable turns publishing on
-      # (docs/publishing.md#2-run-the-publish-check). It fails on an unknown
-      # value of either variable,
-      # a template placeholder, a repository.url other than this repository,
-      # a private repository with npmjs.com on, a main package outside the
-      # owner's scope with GitHub Packages on, a lint plugin that would reach
-      # no registry, a version without a usable dist-tag, mixed versions,
-      # capital letters in a name, a package marked "private", a lifecycle
-      # script npm would run when packing or publishing, a publishConfig
-      # other than "access": "public" and a host other than github.com
-      # (tools/check-publish.mjs). As part of the `verify` job of
-      # release-please.yml it runs before Release Please tags anything, so a
-      # run in which it fails tags nothing. The template sets neither
-      # variable, so the step is skipped there. Like the audit below, it runs
-      # even when the gate failed, so one run reports both.
+      # Only when a variable turns publishing on
+      # (docs/publishing.md#2-run-the-publish-check). In a release run this
+      # comes before the tag. Like the audit below, it runs even if the gate
+      # failed, so that one run reports everything.
       - name: Publish check (npm run publish:check)
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (vars.NPM_PUBLISH != '' || vars.GITHUB_PACKAGES_PUBLISH != '') }}
         env:
@@ -119,25 +67,19 @@ jobs:
           REPO_PRIVATE: ${{ github.event.repository.private }}
         run: npm run publish:check
 
-      # Known vulnerabilities in the installed tree (root, lint plugin, demo):
-      # fails on any advisory rated high or critical. It is not part of
-      # `npm run validate` because its result depends on the advisory database
-      # on the day of the run, not on the change. It runs even when the gate
-      # failed, so one run reports both; it needs only the install.
+      # Not part of `npm run validate`: the result depends on the day, not on
+      # the change (docs/continuous-integration.md#npm-audit).
       - name: Audit dependencies (npm audit)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm audit --audit-level=high
 
-  # The required status check (`validate`; `verify / validate` when
-  # release-please.yml calls this workflow). It passes only if the gate passed
-  # on every Node version. `always()` makes it run and fail when a gate job
-  # failed or was cancelled: a skipped job reports success, also as a required
-  # check, so this job must never be skipped.
+  # The check that the ruleset on main requires. GitHub counts a skipped job as
+  # passed, so `always()` makes this one run, and fail, when a gate job failed
+  # or was cancelled.
   validate:
     needs: gate
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    # Checks out nothing and calls no API: it only reads the gate's result.
     permissions: {}
     steps:
       - name: Require the gate to pass on every Node version
