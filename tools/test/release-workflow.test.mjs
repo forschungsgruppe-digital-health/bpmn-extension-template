@@ -6,6 +6,17 @@
 // `publish-npm` and `publish-github-packages` hand those tarballs to npm. A
 // mistake there shows only in a release run, after Release Please has tagged
 // the release, so this test checks offline what the layout promises:
+//   - Release Please tags in `release-please` and opens the next release PR
+//     in `release-pr`, the same action with the same inputs, and nothing
+//     waits for `release-pr`: in the job graph, evaluated from each job's
+//     needs: and if: as GitHub does, a created release reaches `pack` and
+//     the publish jobs even when `release-pr` fails, and nothing is
+//     published after a failed gate, release, pack or attest;
+//   - when Release Please fails after creating the release, only `recover`
+//     decides: its script, run with a stand-in gh, hands on only a release
+//     with all the evidence that this attempt made it for github.sha (with
+//     the release PR the step `pending` noted), swaps only its labels, and
+//     fails the job on everything else;
 //   - no job that can publish (id-token: write or packages: write) checks out
 //     more than .nvmrc, installs dependencies or runs a script of the
 //     repository or from elsewhere, and each publishes only the files of the
@@ -102,8 +113,388 @@ const release = jobs(RELEASE);
 const PUBLISHERS = ['publish-npm', 'publish-github-packages'];
 
 test(`${RELEASE} has the publish jobs`, () => {
-  for (const name of ['verify', 'release-please', 'pack', 'attest', ...PUBLISHERS, 'publish-disabled']) {
+  for (const name of ['verify', 'release-please', 'release-pr', 'pack', 'attest', ...PUBLISHERS, 'publish-disabled']) {
     assert.ok(release[name], `${RELEASE} has no job "${name}"`);
+  }
+});
+
+// The release-please-action step of a job: its with: inputs, by name.
+function releasePleaseStep(name) {
+  const found = steps(release[name]).filter((s) => /uses:\s*googleapis\/release-please-action@/.test(s));
+  assert.equal(found.length, 1, `${name} runs release-please-action ${found.length} times`);
+  const step = found[0];
+  const uses = /uses:\s*(\S+)/.exec(step)[1];
+  const lines = step.split('\n');
+  const at = lines.findIndex((l) => /^ {8}with:\s*$/.test(l));
+  const inputs = {};
+  for (const l of lines.slice(at + 1)) {
+    const m = /^ {10}([\w-]+):\s*(.*)$/.exec(l);
+    if (!m) break;
+    inputs[m[1]] = m[2];
+  }
+  return { step, uses, inputs };
+}
+
+const needsOf = (job) => {
+  const value = /^ {4}needs:\s*(.*)$/m.exec(job.text)?.[1] ?? '';
+  return value.replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean);
+};
+
+test('Release Please tags in release-please and opens the release PR in release-pr, which nothing waits for', () => {
+  const tag = releasePleaseStep('release-please');
+  const pr = releasePleaseStep('release-pr');
+  assert.equal(pr.uses, tag.uses, 'the two jobs run different versions of release-please-action');
+  assert.equal(tag.inputs['skip-github-pull-request'], 'true', 'release-please also opens the release PR');
+  assert.equal(tag.inputs['skip-github-release'], undefined);
+  assert.equal(pr.inputs['skip-github-release'], 'true', 'release-pr also creates releases');
+  assert.equal(pr.inputs['skip-github-pull-request'], undefined);
+  for (const input of ['token', 'config-file', 'manifest-file']) {
+    assert.equal(pr.inputs[input], tag.inputs[input], `the two jobs differ in ${input}`);
+  }
+  assert.match(tag.step, /^ {8}id: release$/m);
+  for (const output of ['release_created', 'tag_name', 'sha']) {
+    assert.match(release['release-please'].text, new RegExp(
+      `^ {6}${output}: \\$\\{\\{ steps\\.release\\.outputs\\.${output} \\|\\| steps\\.recover\\.outputs\\.${output} \\}\\}`, 'm'), output);
+  }
+  for (const name of ['release-please', 'release-pr']) {
+    assert.deepEqual(release[name].permissions, { contents: 'write', 'pull-requests': 'write' }, name);
+  }
+  assert.deepEqual(needsOf(release['release-pr']), ['release-please']);
+  assert.equal(release['release-pr'].if, '', 'release-pr runs when no release failed, like the PR phase of one step');
+  const others = Object.keys(release).filter((name) => !['release-please', 'release-pr'].includes(name));
+  for (const name of others) {
+    assert.doesNotMatch(release[name].text, /googleapis\/release-please-action@/, `${name} runs Release Please`);
+    assert.ok(!needsOf(release[name]).includes('release-pr'), `${name} waits for the release PR`);
+  }
+});
+
+// Which jobs of release-please.yml run, and with which result, as GitHub
+// decides from each job's needs: and if: (success() implied without a status
+// function): `results` fixes the result of a job that runs (default
+// success), `outputs` the outputs of release-please.
+function runJobs({ results = {}, outputs = {}, vars = {}, isPrivate = false } = {}) {
+  const done = {};
+  const pending = Object.keys(release);
+  while (pending.length) {
+    const i = pending.findIndex((name) => needsOf(release[name]).every((n) => n in done));
+    assert.ok(i >= 0, `a cycle or an unknown job in needs: ${pending.join(', ')}`);
+    const [name] = pending.splice(i, 1);
+    const needs = needsOf(release[name]);
+    const cond = /^\$\{\{\s*(.*?)\s*\}\}$/.exec(release[name].if)?.[1] ?? '';
+    const ok = needs.every((n) => done[n] === 'success');
+    const status = { 'always()': 'true', 'cancelled()': 'false', 'success()': String(ok),
+      'failure()': String(needs.some((n) => done[n] === 'failure')) };
+    let js = cond.replace(/\b(?:always|cancelled|success|failure)\(\)/g, (f) => status[f]);
+    if (js === cond) js = cond ? `${ok} && (${js})` : String(ok);
+    js = js
+      .replace(/\bneeds\.([\w-]+)\.outputs\.(\w+)/g, (_, job, key) => `'${(job === 'release-please' ? outputs[key] : '') ?? ''}'`)
+      .replace(/\bneeds\.([\w-]+)\.result\b/g, (_, job) => `'${done[job]}'`)
+      .replace(/\bvars\.(\w+)/g, (_, key) => `'${vars[key] ?? ''}'`)
+      .replace(/\bgithub\.event\.repository\.private\b/g, String(isPrivate))
+      .replace(/\bgithub\.sha\b/g, "'the-sha'")
+      .replace(/([!=])=/g, '$1==');
+    assert.match(js, /^(?:true|false|'[\w-]*'|[\s!=&|()])*$/, `${name}: an if: the simulation cannot evaluate: ${cond}`);
+    done[name] = Function(`return (${js});`)() ? (results[name] ?? 'success') : 'skipped';
+  }
+  return done;
+}
+
+test('a release reaches pack and the publish jobs, whatever happens to the release PR', () => {
+  const created = { release_created: 'true', tag_name: 'bpmn-js-my-extension-v1.2.3', sha: 'the-sha' };
+  const ran = (done) => Object.keys(done).filter((name) => done[name] !== 'skipped').sort();
+  const npm = { NPM_PUBLISH: 'true' };
+  const both = { NPM_PUBLISH: 'stage', GITHUB_PACKAGES_PUBLISH: 'true' };
+
+  // The release PR fails after the release was created: publishing goes on.
+  let done = runJobs({ outputs: created, vars: both, results: { 'release-pr': 'failure' } });
+  assert.deepEqual(ran(done), ['attest', 'pack', ...PUBLISHERS, 'release-please', 'release-pr', 'verify'].sort());
+  assert.equal(done['release-pr'], 'failure');
+  done = runJobs({ outputs: created, vars: npm, results: { 'release-pr': 'failure' } });
+  assert.deepEqual(ran(done), ['attest', 'pack', 'publish-npm', 'release-please', 'release-pr', 'verify']);
+  // No variable: the release is reported as not published.
+  done = runJobs({ outputs: created, results: { 'release-pr': 'failure' } });
+  assert.deepEqual(ran(done), ['publish-disabled', 'release-please', 'release-pr', 'verify']);
+  // A private repository: no attestation, GitHub Packages still goes.
+  done = runJobs({ outputs: created, vars: { GITHUB_PACKAGES_PUBLISH: 'true' }, isPrivate: true });
+  assert.deepEqual(ran(done), ['pack', 'publish-github-packages', 'release-please', 'release-pr', 'verify']);
+
+  // No release in this run: only the release PR.
+  done = runJobs({ vars: both });
+  assert.deepEqual(ran(done), ['release-please', 'release-pr', 'verify']);
+  // A failed gate, a failed release, a failed pack or attest: nothing is published.
+  done = runJobs({ outputs: created, vars: both, results: { verify: 'failure' } });
+  assert.deepEqual(ran(done), ['verify']);
+  done = runJobs({ outputs: created, vars: both, results: { 'release-please': 'failure' } });
+  assert.deepEqual(ran(done), ['release-please', 'verify']);
+  for (const failed of ['pack', 'attest']) {
+    done = runJobs({ outputs: created, vars: both, results: { [failed]: 'failure' } });
+    for (const name of PUBLISHERS) assert.equal(done[name], 'skipped', `${name} runs after ${failed} failed`);
+  }
+});
+
+// The steps of release-please around Release Please: `pending` before it,
+// `recover` after it. Static checks read them without comments; the
+// simulation runs their run: blocks from the raw lines, as GitHub does
+// (their text is bash, where a # inside quotes is no comment).
+const releaseStep = (id) => steps(release['release-please']).find((s) => new RegExp(`^ {8}id: ${id}$`, 'm').test(s));
+const rawScript = (id) => runBlock(release['release-please'].lines.join('\n').split(/\n(?= {6}- )/)
+  .find((s) => new RegExp(`^ {8}id: ${id}$`, 'm').test(s)));
+
+test('only Release Please may fail in release-please, and only recover decides what that means', () => {
+  // pending, then Release Please, then recover right after it and last (a
+  // failing step in between would skip recover). Any other step comes
+  // before Release Please and uses an action, such as one that mints a
+  // GitHub App token (CONTRIBUTING.md, CI on release PRs).
+  const all = steps(release['release-please']);
+  const ids = all.map((s) => /^ {8}id: (\S+)$/m.exec(s)?.[1]);
+  const at = (id) => ids.indexOf(id);
+  const order = 'release-please runs pending, then Release Please, then recover, right after it and last';
+  assert.ok(at('pending') >= 0 && at('pending') < at('release'), `${order}: ${ids}`);
+  assert.ok(at('recover') === at('release') + 1 && at('recover') === ids.length - 1, `${order}: ${ids}`);
+  all.forEach((s, i) => {
+    if (['pending', 'release', 'recover'].includes(ids[i])) return;
+    assert.ok(i < at('release'), `${order}; another step goes before Release Please: ${s}`);
+    assert.match(s, /^ {6}- (?:name: .*\n {8})?uses: /, `a step before Release Please other than pending uses an action: ${s}`);
+    assert.doesNotMatch(s, /^ {8}run:/m, s);
+  });
+  assert.match(releaseStep('release'), /uses:\s*googleapis\/release-please-action@/);
+  assert.match(releaseStep('release'), /^ {8}continue-on-error: true$/m);
+  const pending = releaseStep('pending');
+  assert.doesNotMatch(pending, /^ {8}if:/m, 'pending runs in every attempt, before Release Please');
+  assert.deepEqual(stepEnv(pending, (expr) => `<${expr}>`), { GH_TOKEN: '<secrets.GITHUB_TOKEN>' });
+  const recover = releaseStep('recover');
+  assert.match(recover, /^ {8}if: \$\{\{ steps\.release\.outcome == 'failure' \}\}$/m);
+  assert.deepEqual(stepEnv(recover, (expr) => `<${expr}>`),
+    { GH_TOKEN: '<secrets.GITHUB_TOKEN>', PENDING_PR: '<steps.pending.outputs.pr>' });
+  for (const [id, step] of [['pending', pending], ['recover', recover]]) {
+    assert.match(step, /^ {8}shell: bash$/m, id);
+    assert.doesNotMatch(step, /RELEASE_PLEASE_TOKEN|uses:/, id);
+    assert.doesNotMatch(rawScript(id).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n'), /RELEASE_PLEASE_TOKEN/, id);
+  }
+  // The error of recover names the section of CONTRIBUTING.md that says what to do.
+  assert.match(rawScript('recover'), /see CONTRIBUTING\.md, A release that was not published\./);
+  assert.match(readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf8'), /^#### A release that was not published$/m);
+  // Nothing else may fail without failing its job.
+  for (const [name, job] of Object.entries(release)) {
+    const others = job.text.split('\n').filter((l) => /continue-on-error:/.test(l));
+    assert.equal(others.length, name === 'release-please' ? 1 : 0, `${name}: continue-on-error`);
+  }
+  // A failed release-please job never reaches pack: no status function there.
+  for (const name of ['release-pr', 'pack', 'attest', 'publish-disabled']) {
+    assert.doesNotMatch(release[name].if, /\b(?:always|cancelled|failure|success)\(\)/, `${name}: ${release[name].if}`);
+  }
+  // recover mirrors Release Please's default labels and tags, takes no
+  // draft and reads the version of the package ".": a config that changes
+  // any of them needs recover changed too.
+  const config = JSON.parse(readFileSync(join(ROOT, 'release-please-config.json'), 'utf8'));
+  assert.deepEqual(Object.keys(config.packages), ['.'], 'recover reads only the version of the package "."');
+  for (const scope of [config, config.packages['.']]) {
+    for (const key of ['label', 'release-label', 'skip-labeling', 'skip-github-release']) {
+      assert.ok(!(key in scope), `release-please-config.json sets "${key}": change recover in release-please.yml with it`);
+    }
+    for (const [key, value] of [['include-v-in-tag', true], ['tag-separator', '-'], ['draft', false]]) {
+      assert.ok(!(key in scope) || scope[key] === value,
+        `release-please-config.json sets "${key}" to ${JSON.stringify(scope[key])}: change recover in release-please.yml with it`);
+    }
+  }
+});
+
+// A stand-in for gh api: answers each "METHOD path" from GH_ROUTES (a JSON
+// map to { body } or { fail: n }, failing the first n calls), logs every call
+// to GH_LOG, and fails like gh on a route it does not know (HTTP 404). Like
+// gh, it writes the error body to stdout when a call fails.
+const FAKE_GH = `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (args.shift() !== 'api') { console.error('stand-in gh: only gh api'); process.exit(2); }
+let method;
+const fields = [];
+const flags = [];
+let path;
+while (args.length) {
+  const a = args.shift();
+  if (a === '-X' || a === '--method') method = args.shift();
+  else if (a === '-f' || a === '--raw-field') fields.push(args.shift());
+  else if (a === '--paginate' || a === '--slurp') flags.push(a);
+  else if (a.startsWith('-')) { console.error('stand-in gh: unknown flag ' + a); process.exit(2); }
+  else path = a;
+}
+method ??= fields.length ? 'POST' : 'GET';
+const key = method + ' ' + path;
+fs.appendFileSync(process.env.GH_LOG, JSON.stringify({ key, fields, flags }) + '\\n');
+const failWith = (status, message) => {
+  const body = JSON.stringify({ message, status: String(status) });
+  process.stdout.write(flags.includes('--slurp') ? '[' + body + ']' : body);
+  console.error('gh: ' + message + ' (HTTP ' + status + ')');
+  process.exit(1);
+};
+const route = JSON.parse(fs.readFileSync(process.env.GH_ROUTES, 'utf8'))[key];
+if (!route) failWith(404, 'Not Found');
+const count = process.env.GH_LOG + '.' + Buffer.from(key).toString('hex');
+const seen = fs.existsSync(count) ? Number(fs.readFileSync(count, 'utf8')) : 0;
+fs.writeFileSync(count, String(seen + 1));
+if (seen < (route.fail ?? 0)) failWith(502, 'Bad Gateway');
+process.stdout.write(JSON.stringify(route.body ?? {}));
+`;
+
+test('recover hands on only the release this attempt met for this commit, and swaps only its labels', () => {
+  const R = 'repos/acme-org/bpmn-js-acme';
+  const SHA = 'c0ffee'.padEnd(40, '0');
+  const TAG = 'bpmn-js-my-extension-v1.2.3';
+  const PULLS = `GET ${R}/commits/${SHA}/pulls`;
+  const manifest = Buffer.from('{\n  ".": "1.2.3"\n}\n').toString('base64');
+  const PENDING = [{ name: 'autorelease: pending' }];
+  const TAGGED = [{ name: 'autorelease: tagged' }];
+  const pr = (change = {}) => ({
+    number: 45, merged_at: '2026-12-23T10:00:00Z', merge_commit_sha: SHA, base: { ref: 'main' },
+    head: { ref: 'release-please--branches--main--components--bpmn-js-my-extension' },
+    labels: PENDING, ...change
+  });
+  const releaseOf = (change = {}) => ({ tag_name: TAG, target_commitish: SHA, draft: false, ...change });
+  const routes = (change = {}) => ({
+    [PULLS]: { body: [pr()] },
+    [`GET ${R}/contents/.release-please-manifest.json?ref=${SHA}`]: { body: { content: manifest } },
+    [`GET ${R}/releases?per_page=100`]: { body: [[releaseOf(), releaseOf({ tag_name: 'bpmn-js-my-extension-v1.2.2', target_commitish: '0'.repeat(40) })]] },
+    [`GET ${R}/git/ref/tags/${TAG}`]: { body: { object: { type: 'commit', sha: SHA } } },
+    [`DELETE ${R}/issues/45/labels/autorelease%3A%20pending`]: { body: [] },
+    [`POST ${R}/issues/45/labels`]: { body: [] },
+    ...change
+  });
+  // One step's run: block, with a stand-in gh and sleep on PATH.
+  const runStep = (id, routeMap, outputs) => {
+    const dir = mkdtempSync(join(tmpdir(), `release-${id}-`));
+    try {
+      mkdirSync(join(dir, 'bin'));
+      writeFileSync(join(dir, 'bin', 'gh'), FAKE_GH);
+      writeFileSync(join(dir, 'bin', 'sleep'), '#!/bin/sh\nexit 0\n');
+      for (const f of ['gh', 'sleep']) chmodSync(join(dir, 'bin', f), 0o755);
+      writeFileSync(join(dir, 'routes.json'), JSON.stringify(routeMap));
+      for (const f of ['out', 'gh.log']) writeFileSync(join(dir, f), '');
+      const values = { 'secrets.GITHUB_TOKEN': 'a-github-token', ...outputs };
+      const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', rawScript(id)], {
+        encoding: 'utf8',
+        env: {
+          PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, 'out'),
+          GITHUB_SHA: SHA, GITHUB_REF_NAME: 'main', GITHUB_REPOSITORY: 'acme-org/bpmn-js-acme',
+          GH_ROUTES: join(dir, 'routes.json'), GH_LOG: join(dir, 'gh.log'),
+          ...stepEnv(releaseStep(id), (expr) => (expr in values ? values[expr] : assert.fail(`${id}: ${expr}`)))
+        }
+      });
+      const calls = readFileSync(join(dir, 'gh.log'), 'utf8').split('\n').filter(Boolean).map(JSON.parse);
+      return { code: r.status, out: `${r.stdout}${r.stderr}`, output: readFileSync(join(dir, 'out'), 'utf8'), calls };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  // `pending` as the attempt begins (the API as `before` changes it), then
+  // Release Please fails and `recover` runs on the API as `after` changes it.
+  const all = [];
+  const attempt = ({ before = {}, after = {} } = {}) => {
+    const p = runStep('pending', routes({ ...after, ...before }), {});
+    assert.equal(p.code, 0, `pending never fails the job: ${p.out}`);
+    const noted = /^pr=(.*)$/m.exec(p.output)?.[1] ?? '';
+    const r = runStep('recover', routes(after), { 'steps.pending.outputs.pr': noted });
+    const result = { ...r, noted, pendingOut: p.out, calls: [...p.calls, ...r.calls] };
+    all.push(result);
+    return result;
+  };
+  const writes = (r) => r.calls.filter((c) => !c.key.startsWith('GET ')).map((c) => [c.key, ...c.fields].join(' '));
+  const handedOn = `release_created=true\ntag_name=${TAG}\nsha=${SHA}\n`;
+  const DELETE = `DELETE ${R}/issues/45/labels/autorelease%3A%20pending`;
+  const POST = `POST ${R}/issues/45/labels labels[]=autorelease: tagged`;
+  const pulls = (...list) => ({ [PULLS]: { body: list } });
+
+  // Recovered: still to be tagged when the attempt began, and after Release
+  // Please failed still pending (the comment or the label removal failed),
+  // already tagged (it failed on a duplicate tag, the manual path), or
+  // without either label (adding it failed).
+  for (const [labels, expected] of [[PENDING, [DELETE, POST]], [TAGGED, []], [[], [POST]]]) {
+    const r = attempt({ before: pulls(pr()), after: pulls(pr({ labels })) });
+    assert.equal(r.noted, '45');
+    assert.equal(r.code, 0, r.out);
+    assert.equal(r.output, handedOn);
+    assert.match(r.out, /^::warning title=Release recovered::The release bpmn-js-my-extension-v1\.2\.3 of c0ffee/m);
+    assert.deepEqual(writes(r), expected, JSON.stringify(labels));
+  }
+  // A tag without the component; every read failing twice (gh writes the
+  // error body to stdout each time); labels that cannot be swapped.
+  let r = attempt({ after: {
+    [`GET ${R}/releases?per_page=100`]: { body: [[releaseOf({ tag_name: 'v1.2.3' })]] },
+    [`GET ${R}/git/ref/tags/v1.2.3`]: { body: { object: { type: 'commit', sha: SHA } } }
+  } });
+  assert.equal(r.output, `release_created=true\ntag_name=v1.2.3\nsha=${SHA}\n`, r.out);
+  for (const key of [PULLS, `GET ${R}/contents/.release-please-manifest.json?ref=${SHA}`, `GET ${R}/releases?per_page=100`, `GET ${R}/git/ref/tags/${TAG}`]) {
+    r = attempt({ after: { [key]: { ...routes()[key], fail: 2 } } });
+    assert.equal(r.output, handedOn, `${key} failing twice: ${r.out}`);
+  }
+  r = attempt({ before: { [PULLS]: { body: [pr()], fail: 2 } } });
+  assert.equal(r.noted, '45', r.pendingOut);
+  assert.equal(r.output, handedOn, r.out);
+  r = attempt({ after: { [DELETE]: { fail: 9 }, [`POST ${R}/issues/45/labels`]: { fail: 9 } } });
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.output, handedOn);
+  assert.match(r.out, /^::warning title=Label not removed::/m);
+  assert.match(r.out, /^::warning title=Label not added::/m);
+
+  // Anything less than all the evidence, or a read that fails three times:
+  // the job fails, as the failed step would have, and hands nothing on.
+  const releases = (...list) => ({ [`GET ${R}/releases?per_page=100`]: { body: [list] } });
+  const NOT_PENDING = /Nothing to recover: no release PR merged as c0ffee0+ was still to be tagged when this attempt began/;
+  const NOT_THAT_PR = /is not the merge commit of the release PR 45/;
+  const ordinary = pr({ number: 50, head: { ref: 'feat/x' }, labels: [] });
+  const refusals = {
+    // Release Please had nothing of this commit to tag when the attempt began.
+    'a re-run of a release already handed on': [{ before: pulls(pr({ labels: TAGGED })), after: pulls(pr({ labels: TAGGED })) }, NOT_PENDING],
+    'a release PR left without labels by an earlier attempt': [{ before: pulls(pr({ labels: [] })) }, NOT_PENDING],
+    'a commit that is not a release PR merge': [{ after: pulls(pr({ head: { ref: 'feat/x' } })) }, NOT_PENDING],
+    // An ordinary PR merged as this commit, and a release PR that is not.
+    'another merge commit': [{ after: pulls(ordinary, pr({ merge_commit_sha: 'f'.repeat(40) })) }, NOT_PENDING],
+    'a release PR not merged': [{ after: pulls(ordinary, pr({ merged_at: null })) }, NOT_PENDING],
+    'a release PR into another branch': [{ after: pulls(ordinary, pr({ base: { ref: 'dev' } })) }, NOT_PENDING],
+    'two release PRs': [{ after: pulls(pr(), pr({ number: 46 })) }, NOT_PENDING],
+    'no pull requests to read before': [{ before: { [PULLS]: { fail: 3 } } }, /Could not tell which release PR was still to be tagged/],
+    'no pull request listed yet before': [{ before: pulls() }, /Could not tell which release PR was still to be tagged/],
+    'only an unmerged pull request listed before': [{ before: pulls(pr({ merged_at: null })) }, /Could not tell which release PR was still to be tagged/],
+    // pending noted #45, and the API answers otherwise afterwards.
+    'afterwards another PR': [{ before: pulls(pr()), after: pulls(pr({ number: 46 })) }, NOT_THAT_PR],
+    'afterwards not a release PR': [{ before: pulls(pr()), after: pulls(pr({ head: { ref: 'feat/x' } })) }, NOT_THAT_PR],
+    'afterwards two release PRs': [{ before: pulls(pr()), after: pulls(pr(), pr({ number: 46, labels: [] })) }, NOT_THAT_PR],
+    'afterwards another merge commit': [{ before: pulls(pr()), after: pulls(pr({ merge_commit_sha: 'f'.repeat(40) })) }, NOT_THAT_PR],
+    'afterwards not merged': [{ before: pulls(pr()), after: pulls(pr({ merged_at: null })) }, NOT_THAT_PR],
+    'afterwards into another branch': [{ before: pulls(pr()), after: pulls(pr({ base: { ref: 'dev' } })) }, NOT_THAT_PR],
+    'no release of this commit': [{ after: releases(releaseOf({ target_commitish: '0'.repeat(40) })) }, /0 GitHub Releases were made for/],
+    'a draft only': [{ after: releases(releaseOf({ draft: true })) }, /0 GitHub Releases were made for/],
+    'two releases of this commit': [{ after: releases(releaseOf(), releaseOf({ tag_name: 'v1.2.3' })) }, /2 GitHub Releases were made for/],
+    'a tag of another version': [{ after: releases(releaseOf({ tag_name: 'bpmn-js-my-extension-v1.2.4' })) }, /has the tag bpmn-js-my-extension-v1\.2\.4, not one of version 1\.2\.3/],
+    'a tag with other characters': [{ after: releases(releaseOf({ tag_name: 'x;y-v1.2.3' })) }, /has the tag x;y-v1\.2\.3/],
+    'a tag of a longer version': [{ after: releases(releaseOf({ tag_name: 'bpmn-js-my-extension-v11.2.3' })) }, /not one of version 1\.2\.3/],
+    'a tag without the separator': [{ after: releases(releaseOf({ tag_name: 'xv1.2.3' })) }, /not one of version 1\.2\.3/],
+    'a tag without the v': [{ after: releases(releaseOf({ tag_name: 'x1.2.3' })) }, /not one of version 1\.2\.3/],
+    'a tag on another commit': [{ after: { [`GET ${R}/git/ref/tags/${TAG}`]: { body: { object: { type: 'commit', sha: 'f'.repeat(40) } } } } }, /the tag .* does not point at/],
+    'an annotated tag': [{ after: { [`GET ${R}/git/ref/tags/${TAG}`]: { body: { object: { type: 'tag', sha: SHA } } } } }, /the tag .* does not point at/],
+    'a manifest that is not JSON': [{ after: { [`GET ${R}/contents/.release-please-manifest.json?ref=${SHA}`]: { body: { content: Buffer.from('not json').toString('base64') } } } }, /Nothing to recover: [^.\s]/],
+    'no pull requests to read': [{ before: pulls(pr()), after: { [PULLS]: { fail: 3 } } }, /Could not list the pull requests of/],
+    'no manifest to read': [{ after: { [`GET ${R}/contents/.release-please-manifest.json?ref=${SHA}`]: { fail: 3 } } }, /Could not read \.release-please-manifest\.json/],
+    'no releases to read': [{ after: { [`GET ${R}/releases?per_page=100`]: { fail: 3 } } }, /Could not list the GitHub Releases/],
+    'no tag to read': [{ after: { [`GET ${R}/git/ref/tags/${TAG}`]: { fail: 3 } } }, /Could not read the tag/]
+  };
+  for (const [why, [change, message]] of Object.entries(refusals)) {
+    r = attempt(change);
+    assert.equal(r.code, 1, `${why}: ${r.out}`);
+    assert.equal(r.output, '', `${why}: handed something on`);
+    assert.match(r.out, /^::error title=Release Please failed::/m, why);
+    assert.match(r.out, message, why);
+    assert.doesNotMatch(r.out, /Nothing to recover: \.|::error[^\n]*:: *$/m, `${why}: no reason given`);
+    assert.deepEqual(writes(r), [], `${why}: wrote`);
+    if (why.endsWith(' before')) {
+      assert.equal(r.noted, '', `${why}: pending noted a PR it could not tell`);
+      assert.match(r.pendingOut, /^::warning title=Release PR not read::Could not tell which pull request was merged as c0ffee/m, why);
+    }
+  }
+  // Across every case: reads, and no write but the two labels.
+  for (const call of all.flatMap((x) => x.calls)) {
+    assert.ok(call.key.startsWith('GET ') || [DELETE, `POST ${R}/issues/45/labels`].includes(call.key), call.key);
+    if (call.key.startsWith('POST ')) assert.deepEqual(call.fields, ['labels[]=autorelease: tagged']);
   }
 });
 

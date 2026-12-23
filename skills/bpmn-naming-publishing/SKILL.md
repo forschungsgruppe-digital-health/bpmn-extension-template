@@ -162,12 +162,26 @@ fails on the template itself by design.
   `npm run validate` gate (via `validate.yml`), plus `npm run publish:check`
   once a publish variable is set, on the commit pushed to `main`; `pack`
   packs exactly that commit. Keep `verify` and `release-please` in the
-  `needs:` of `pack`, `pack` in those of `attest` and the publish jobs, and
+  `needs:` of `pack`, never `release-pr` (which opens the next release PR
+  after `release-please` tagged: a failure there must not hold a release
+  back), `pack` in those of `attest` and the publish jobs, and
   `attest` in those of the publish jobs (in a public repository every
   published tarball has its attestation; a private one has none). `attest`
   and the publish jobs check the plan against the `plan-sha256` output of
   `pack` and each tarball against the plan, so they sign and publish only
   what `pack` wrote.
+- In `release-please`, only the Release Please step has `continue-on-error`,
+  and only the step after it, `recover`, decides what its failure means: it
+  hands on a release only when it is the one GitHub Release of this commit,
+  with the manifest's version, of the release PR that the step `pending`
+  noted before Release Please ran as still `autorelease: pending`, and
+  fails the job otherwise. Never give `pack`, `attest` or
+  `publish-disabled` a status function such as `!cancelled()` to reach a
+  release past a failed job: `attest` would be skipped while the publish
+  jobs publish. If `release-please-config.json` gets labels of its own,
+  another tag format (`include-v-in-tag`, `tag-separator`), drafts or a
+  second package, change `pending` and `recover` with it
+  (`npm run test:tools` fails until then).
 - No job that can publish (`id-token: write` or `packages: write`) checks out
   more than `.nvmrc`, installs dependencies or runs a script of the
   repository; they publish only the tarballs of `pack`. `pack` itself

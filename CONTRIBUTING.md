@@ -336,8 +336,18 @@ Bring `dev` into `main` like this:
 7. **Check the release PR.** Release Please updates it with a changelog
    built from the override. If a change is missing or in the wrong section,
    correct the override in the merged PR's description and re-run the
-   `release-please` workflow run of the merge commit
-   (`gh run rerun <run id>`); it reads the description again.
+   `release-pr` job of the `release-please` workflow run of the merge
+   commit; it reads the description again:
+
+   ```bash
+   gh run rerun --job "$(gh run view <run id> --json jobs --jq '.jobs[] | select(.name == "release-pr") | .databaseId')"
+   ```
+
+   Re-run only that job, and only while no other run of
+   `release-please.yml` is queued or in progress (see *Re-running a run*
+   in [How a release happens](#how-a-release-happens)). A re-run of the
+   whole run also runs the job `release-please` again, which would tag,
+   from this old run, a release PR merged since then.
 
 After you merge a release PR, merge `main` into `dev` as in step 1, with a
 normal merge: the release commit changes the versions and `CHANGELOG.md`,
@@ -624,6 +634,18 @@ says so.
    only if it passes does Release Please tag the commit and create a GitHub
    Release. Then merge `main` into `dev` with a normal merge (see the end of
    [Bringing `dev` into `main`](#bringing-dev-into-main)).
+
+   Release Please runs in two jobs: `release-please` tags a merged release PR
+   and creates its GitHub Release, then `release-pr` opens or updates the
+   next release PR. Publishing (step 5) waits only for `release-please`. If
+   `release-pr` fails, for example on a transient GitHub API error, the run
+   is red, but the release still goes to the registries. Let the next push
+   to `main` update the release PR, or re-run the failed job (see
+   *Re-running a run* below). If Release Please fails inside
+   `release-please` after it created the release, that job hands the
+   release on itself when it can prove the release is the commit's, and
+   fails otherwise (see
+   [A release that was not published](#a-release-that-was-not-published)).
 5. If publishing is turned on (the repository variables `NPM_PUBLISH` and
    `GITHUB_PACKAGES_PUBLISH`, see
    [Publishing to npm and GitHub Packages](#publishing-to-npm-and-github-packages)),
@@ -637,15 +659,17 @@ says so.
    is on. Each skips a version that is already in its registry, so if a
    publish job fails after one package went out (for example because the
    plugin has no trusted publisher yet), fix the cause and re-run the failed
-   job: it publishes only what is missing. With `stage`, approve what the run
+   job (see *Re-running a run* below): it publishes only what is missing.
+   With `stage`, approve what the run
    staged first (see
    [How a release is published](#how-a-release-is-published)).
    With publishing off, the release exists on GitHub only, and the
    `publish-disabled` job says so in a notice.
 
 If `verify` fails, that run tags and publishes nothing. If the failure was
-transient, re-run the failed jobs of that run: the gate checks the same commit
-again, and Release Please tags and publishes it.
+transient, re-run the failed jobs of that run (see *Re-running a run* below):
+the gate checks the same commit again, and Release Please tags and publishes
+it.
 
 Otherwise fix the problem in a normal PR, but know what happens to a release
 that is still pending. Release Please always tags a release PR's own merge
@@ -655,6 +679,19 @@ there, while `pack` packs the newer commit that `verify` checked. The same
 happens when a newer push replaces the queued run of a release PR's merge
 commit. The packages then do not match their tag, and the `pack` job
 reports this as a warning. Nothing that failed the gate reaches a registry.
+
+**Re-running a run.** A re-run of `release-please.yml`, of one job or of
+all failed ones, waits in the workflow's concurrency group like a new run
+and can replace a run that is queued there; if that was the run of a
+release PR's merge commit, a later run tags that release PR as described
+above. A re-run also keeps the commit of its run, so a re-run of the job
+`release-please` would tag, from that older commit, a release PR merged
+since. And a run in progress reaches Release Please before a re-run that
+waits for it. So re-run only while no other run of `release-please.yml` is
+queued or in progress, and re-run the job `release-please` of a run only
+while no release PR merged after that run's commit is still to be tagged
+(`autorelease: pending`): the re-run would tag it while `pack` packs the
+older commit, and that version would then reach no registry.
 
 > Publishing runs inside `release-please.yml`, not on a tag trigger: a tag
 > pushed by `GITHUB_TOKEN` does not start a second workflow, so a tag-triggered
@@ -812,9 +849,11 @@ and fail on a plan they cannot use rather than publish nothing. Each skips
 a version that is already in its registry, and a package that fails does
 not stop the other, so after a failure *Re-run failed jobs* publishes only
 what is missing (GitHub allows that for 30 days, as long as the artifact is
-kept). With `stage`, approve what a run staged before you re-run it: a
-staged version is not on npm yet, and npm refuses to stage the same version
-twice, so the re-run would fail for it. A rejected version stays used up
+kept; see *Re-running a run* in
+[How a release happens](#how-a-release-happens)). With `stage`, approve
+what a run staged before you re-run it: a staged version is not on npm
+yet, and npm refuses to stage the same version twice, so the re-run would
+fail for it. A rejected version stays used up
 (below): release the fix as the next version. Never choose *Re-run all
 jobs*: Release Please creates no second release for the same release PR,
 and every publish job is then skipped.
@@ -835,6 +874,99 @@ A mistake in a released
 package gets the next version, never a new publish of the same one; do not
 publish by hand either: a package published from a computer has no
 provenance, and `latest` may then point at it.
+
+#### A release that was not published
+
+Release Please creates the tag and the GitHub Release of a merged release
+PR in one call. After that it comments on the PR and swaps its label
+`autorelease: pending` for `autorelease: tagged`, and only then does it
+report the release to the workflow. If one of those later calls fails, the
+action fails without reporting the release, and no re-run reports it
+either: Release Please then finds the tag taken (*Duplicate release tag*)
+or no release PR left to tag.
+
+So the `release-please` job has a step of its own on each side of Release
+Please. Before it, *Note the release PR still to be tagged* reads which
+release PR merged as the run's commit still carries `autorelease: pending`.
+After a failure of Release Please, *Recover a release created before
+Release Please failed* accepts a release only when all of this holds: it
+belongs to that release PR, which this attempt's Release Please therefore
+met (once the labels are swapped, a re-run hands nothing on again); exactly
+one GitHub Release that is not a draft was made for the run's commit, the
+one `verify` checked; and its tag points at that commit and ends in the
+version of `.release-please-manifest.json` there. It then hands that
+release to `pack` and the publish jobs as Release Please would have, swaps
+the labels itself, and the job ends green with the warning *Release
+recovered*; the PR may lack Release Please's release comment (the step
+posts none). In every other case the job fails with *Release Please
+failed*, and nothing is packed or published. Both steps read with the
+job's `GITHUB_TOKEN`, never `RELEASE_PLEASE_TOKEN` (which may be what
+failed), and write nothing but the two labels. They rely on Release
+Please's default labels and tags, on releases that are not drafts and on
+the single package `.` of `release-please-config.json`;
+`npm run test:tools` fails when the config changes any of them.
+
+If the job failed, the error of that step says what happened. Re-run only
+as *Re-running a run* in [How a release happens](#how-a-release-happens)
+says: while no other run of `release-please.yml` is queued or in progress,
+and no release PR merged since is still to be tagged. A run that reaches Release
+Please first would take a release PR that you labelled
+`autorelease: pending` for the re-run: it fails on *Duplicate release tag*
+and swaps the labels, and the re-run then ends green without the release.
+So put a label back only right before the re-run, and afterwards check that
+the job shows *Release recovered* and that `pack` ran (with publishing off:
+that `publish-disabled` reported the release). If not, put the label back
+and re-run again; a run that ended green offers no *Re-run failed jobs*, so
+re-run the job `release-please` itself, which re-runs the jobs after it:
+
+```bash
+gh run rerun --job "$(gh run view <run id> --json jobs --jq '.jobs[] | select(.name == "release-please") | .databaseId')"
+```
+
+- *Could not …*: GitHub did not answer, three times, or did not list the
+  pull request of the commit yet. If the run created a GitHub Release, put
+  the label `autorelease: pending` back on the merged release PR and remove
+  `autorelease: tagged` if it is there, then choose *Re-run failed jobs*:
+  Release Please finds the tag taken and fails again, and the step hands
+  the release on. If the run created no GitHub Release, just re-run the
+  failed jobs.
+- *Nothing to recover: 0 GitHub Releases were made for …*: Release Please
+  failed before it created the release, and the release PR is still to be
+  tagged. Fix the cause (a token without the scopes, for example) unless it
+  was transient, then re-run the failed jobs.
+- *Nothing to recover: no release PR merged as … was still to be tagged
+  when this attempt began*: this attempt had nothing of its commit to tag.
+  On a re-run of a release that was handed on already, nothing is missing.
+  On any other push, Release Please failed before it tagged anything: fix
+  the cause and re-run the failed jobs (`release-pr` was skipped as well).
+  If it failed on *Duplicate release tag* for a release PR that you had
+  labelled `autorelease: pending` for a re-run, this run took the label:
+  nothing here needs fixing, but put the label back for that re-run. If the
+  run created a GitHub Release anyway, it belongs to a release PR merged
+  before the run's commit (see
+  [How a release happens](#how-a-release-happens): its packages would not
+  match the tag), and the step never hands such a release on. Make sure
+  that release PR has `autorelease: tagged` and not `autorelease: pending`,
+  or the next run fails once on *Duplicate release tag*; leave that version
+  off the registries and release the next one.
+- *Nothing to recover: … is not the merge commit of the release PR …*:
+  GitHub listed the commit's pull requests differently before and after
+  Release Please ran. Put the labels back and re-run as for *Could not …*.
+- *Nothing to recover: 2 GitHub Releases were made for …* (or more): one of
+  them was not made by Release Please. Delete that extra GitHub Release
+  (never the one Release Please made, nor its tag), then put the labels back
+  and re-run as for *Could not …*; or leave that version off the registries
+  and release the next one.
+- Any other *Nothing to recover* (a tag of another version, a tag on
+  another commit, a manifest that cannot be read): a re-run reads the same
+  release, tag and manifest and refuses again. Make sure the release PR has
+  `autorelease: tagged` and not `autorelease: pending`, leave that version
+  off the registries and release the next one.
+
+Never delete the tag or Release Please's GitHub Release to start over, and
+never publish such a release by hand (see *A published version is never
+replaced*). A failure of `release-pr` is none of these cases: it holds no
+release back.
 
 #### Package names and the scope
 
@@ -930,9 +1062,10 @@ Do these steps once per repository, in this order:
    tokens*. Now merge the release PR. Without the token it can only publish
    through OIDC, so a mistake in a trusted publisher shows in this release:
    fix it on npmjs.com and re-run the failed `publish-npm` job, which skips
-   what went out (with `stage`, approve what it staged first). With the
-   token kept, npm would fall back to it silently, and the unused trusted
-   publisher would expire.
+   what went out (with `stage`, approve what it staged first; see
+   *Re-running a run* in [How a release happens](#how-a-release-happens)).
+   With the token kept, npm would fall back to it silently, and the unused
+   trusted publisher would expire.
 7. **With `stage`: approve each version.** After a release, the summary of
    the `publish-npm` job lists what npm staged. You need publish access to
    the package and 2FA; no workflow can approve. Check that the version is
@@ -1036,9 +1169,14 @@ To get the `validate` check on release PRs, give Release Please its own token
   limit.
 - **GitHub App** (no personal token, short-lived): install an app with the same
   permissions on the repository and store its private key as a secret. In the
-  `release-please` job, add a step before Release Please that mints an
-  installation token (for example with `actions/create-github-app-token`), and
-  pass that step's output as `token`.
+  `release-please` and `release-pr` jobs, add a step before Release Please
+  that mints an installation token (for example with
+  `actions/create-github-app-token`, pinned like every action), and pass
+  that step's output as `token`. In `release-please`, `npm run test:tools`
+  accepts such a step anywhere before Release Please, and nowhere after it.
+  Both jobs must use the same token: a release created with it starts the
+  workflows that listen for releases or tags, which one made with
+  `GITHUB_TOKEN` would not.
 
-Only the `release-please` job receives this token; `verify`, `pack`, `attest`
-and the publish jobs never see it.
+Only the `release-please` and `release-pr` jobs receive this token; `verify`,
+`pack`, `attest` and the publish jobs never see it.
