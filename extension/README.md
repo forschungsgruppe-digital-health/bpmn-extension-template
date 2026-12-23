@@ -1,19 +1,24 @@
 # The extension
 
-Everything you author lives here. All of it is published, except the tests and
-this page.
-[Concepts](../docs/concepts.md) explains the ideas behind the parts.
+Your code goes here. All of it is published, except the tests and this page.
+[Concepts](../docs/concepts.md) explains the ideas behind it.
 
-| Part | Required? | What it is |
-|------|-----------|------------|
-| `model/` | Yes | The moddle descriptor (JSON): the data the extension stores in the BPMN XML. It is the single source of truth; `model/*.xsd` is generated from it. |
-| `lint/bpmnlint-plugin-myext/` | Recommended | bpmnlint rules for the semantics of that data, published as a package of its own. |
-| `src/` | Optional | bpmn-js modules: renderer, palette entries, context-pad actions, modeling rules, properties-panel groups. They change how the data is shown and edited, not whether it is valid. |
+The tests in `tools/test/` and in the lint plugin use the sample: its types,
+properties, rules and examples, and the `/1.0` of its namespace. If you remove or
+rename one of them, `npm run validate` fails until you adapt these tests. Adapt
+`src/MyExtPropertiesProvider.js` too: no check notices an old name there, but the
+properties panel no longer works.
+
+- `model/`: the [descriptor](#descriptor-conventions), a JSON file that defines
+  your data, and the XSD generated from it. Only this part is required.
+- `lint/bpmnlint-plugin-myext/`: [rules](#lint-rules) for your data, published as
+  a package of its own.
+- `src/`: [modules for the editor](#editor-modules). They change how people see
+  and edit the data, not whether it is valid.
 
 ## Descriptor conventions
 
-[`model/myExtension.json`](model/myExtension.json) defines an `Annotation` with
-a `category`, a `reviewed` flag and nested notes:
+[`model/myExtension.json`](model/myExtension.json) defines this data:
 
 ```xml
 <myext:annotation category="quality" reviewed="true">
@@ -21,97 +26,103 @@ a `category`, a `reviewed` flag and nested notes:
 </myext:annotation>
 ```
 
-- `"xml": { "tagAlias": "lowerCase" }` gives every type an XML element name
-  that starts with a lowercase letter: type `Annotation` is written as
-  `<myext:annotation>`, type `Note` as `<myext:note>`. Without it, element names
-  must spell the type name exactly (`<myext:Annotation>`). bpmn-moddle then
-  warns about the lowercase XML above
-  (`unparsable content <myext:annotation> detected … unknown type`) and drops
-  that data on import. Attribute names are the property names and are not
-  affected. The generated extension XSD (`npm run xsd:gen`) uses the same
-  element names.
-- `version` is the package release version (SemVer). Release Please updates it
-  through `extra-files` in `release-please-config.json`, together with the root
-  `package.json`, and `npm run versions` fails if they differ. Do not edit it by
-  hand. It is not the data-format version: that is the `/1.0` at the end of the
-  `uri`, which you change only when you break the format on purpose (see
-  [ADR-0001](../docs/adr/0001-versioning-and-release-please.md)).
-- Types that hang off `extensionElements` use `"superClass": ["Element"]`.
-- XML attributes use `"isAttr": true`, repeatable children use
-  `"isMany": true`, and element text uses `"isBody": true`.
-- A type with `"extends": ["bpmn:Task"]` adds attributes to an existing BPMN
-  element instead of defining a new one: bpmn-moddle writes them prefixed on
-  that element (`<bpmn:task myext:priority="3">`). Give such a type only
-  `"isAttr": true` properties (anything else is written outside
-  `extensionElements`, which `BPMN20.xsd` rejects) and keep
-  `"xml": { "tagAlias": "lowerCase" }`, or bpmn-moddle writes `<bpmn:Task>`.
-  A few elements (e.g. `bpmn:Documentation`, `dc:Bounds`) accept no foreign
-  attributes in `BPMN20.xsd`, so do not extend those.
-- `npm run xsd:gen` covers a subset of the descriptor format, listed at the top
-  of [`tools/moddle-to-xsd.mjs`](../tools/moddle-to-xsd.mjs), and warns about
-  anything else. The drift guard `npm run xsd:gen:check` runs it with
-  `--strict`, so CI fails on any such warning and on a schema that does not
-  compile, instead of shipping an XSD that does not match what bpmn-moddle
-  writes.
-- Run `npm run xsd:gen` after every descriptor change and commit the XSD with it;
-  never edit the XSD by hand.
+| You want | Write |
+|----------|-------|
+| an element inside `extensionElements` | a type with `"superClass": ["Element"]` |
+| an XML attribute | a property with `"isAttr": true` |
+| the text of an element | a property with `"isBody": true` |
+| child elements, any number of them | a property with `"isMany": true`, and their type as `type`, such as `"Note"` |
+| an attribute directly on a BPMN element, `<bpmn:task myext:priority="3">` | a type with `"extends": ["bpmn:Task"]`. All its properties need `"isAttr": true`. |
+
+- **Keep `"xml": { "tagAlias": "lowerCase" }`.** It turns the type `Annotation`
+  into the element `<myext:annotation>`. Without it, bpmn-moddle drops this
+  element when it reads a diagram, and only gives a warning.
+- **Register every descriptor** in `.bpmnlintrc`, under `moddleExtensions`, with
+  its `prefix` as the key. The checks and the demo find it only there. A second
+  descriptor also needs two entries in `extra-files`
+  ([Version check](../docs/validation.md#version-check)).
+- **After every change, run `npm run xsd:gen`** and commit the XSD too. Never
+  edit the XSD. If the command warns, `npm run validate` will fail: the XSD
+  cannot express what you wrote. The top of
+  [`tools/moddle-to-xsd.mjs`](../tools/moddle-to-xsd.mjs) lists what it can.
+- **Never edit `version`.** Release Please writes the release version there.
+- **Do not change `uri` or `prefix` once people use the extension.** It breaks
+  the diagrams that exist: nothing recognizes their data any more. If you must
+  break the format, raise the `/1.0` at the end of the `uri`, change
+  `lib/namespace.js` of the lint plugin with it, and mark the pull request as
+  [breaking](../CONTRIBUTING.md#pull-requests).
+
+### Add a property
+
+For example, an annotation gets an owner:
+
+1. In `model/myExtension.json`, add one entry to the `properties` of
+   `Annotation`, before `note`:
+
+   ```json
+   {
+     "name": "owner",
+     "type": "String",
+     "isAttr": true
+   },
+   ```
+
+2. Run `npm run xsd:gen`, then `npm run validate`.
+3. Commit the descriptor and the XSD.
+
+`<myext:annotation category="quality" owner="Quality team">` is now valid. You
+need no new example, and a rule only if the owner is required or not every value
+is allowed. Other types are `Boolean`, `Integer` and `Real`.
+
+Do not rename or remove a property that diagrams use: they would fail the checks.
 
 ## Lint rules
 
-One file per rule under `rules/`. Each rule needs
+A rule checks what a schema cannot, such as "every annotation has a category".
+To add one:
 
-- a RuleTester test under `test/rules/<rule>.test.mjs` (`npm run test:lint`; not
-  published), like the one for `annotation-requires-category`;
-- a negative fixture in `examples/invalid/myext/<rule>/` that only this rule
-  rejects (`npm run lint:invalid:expect-fail` fails without one);
-- a row in the rules table of the plugin's `README.md`, its npm page.
+1. Write `rules/<rule>.js`, and switch it on in `index.js`, as `error`.
+2. Copy `test/rules/annotation-requires-category.test.mjs` for its test. A rule
+   about data that the descriptor does *not* know also needs cases without the
+   descriptor: see `no-unrecognized-extension-elements.test.mjs`.
+3. Add a diagram that breaks only this rule, in `examples/invalid/myext/<rule>/`
+   ([Fixtures](../docs/validation.md#fixtures)). If no valid example has the data
+   yet, add one too.
+4. Add a row to the table in the `README.md` of the plugin, its page on npm.
 
-`lib/` holds what the rules share: the namespace (`lib/namespace.js`, which must
-match the descriptor's `prefix` and `uri`) and where a report points
-(`lib/locate.js`).
+Three things to keep:
 
-A rule may `require` only Node built-ins and the plugin's own files (`lib/`,
-`rules/`), because the plugin has no dependencies; see
-[Naming and packaging rules](../docs/packaging.md#naming-and-packaging-rules).
-Its `LICENSE` is a copy of the root `LICENSE`.
+- **A rule may `require` only modules of Node.js and files of the plugin.** The
+  plugin has no dependencies, so any other package may be missing where it is
+  used. Copy small helpers instead. List a new directory, next to `lib/` and
+  `rules/`, under `files` in the plugin's `package.json`.
+- **`lib/namespace.js` holds the same `prefix` and `uri` as the descriptor.**
+- **`no-unrecognized-extension-elements` stays on.** It reports data that the
+  other rules [cannot see](../docs/concepts.md#data-without-a-type).
 
-The rules see your types only because `.bpmnlintrc` registers the descriptor
-under `moddleExtensions`, which bpmnlint honours from **11.5** on. Without the
-registration, bpmn-moddle keeps your data as untyped generic elements, which
-type-based rules do not match. `no-unrecognized-extension-elements` reports such
-data, and data in a namespace URI the descriptor does not declare (e.g.
-`…/2.0`), so the lint fails instead of passing silently. Keep it enabled. The
-repository requires `bpmnlint` `^12.2.0`; 12.0.0 and 12.1.0 need Node 24 and are
-excluded by that range.
+This repository uses `bpmnlint` `^12.2.0`, because 12.0.0 and 12.1.0 do not run
+on Node 22. Applications can use
+[older versions](../docs/usage.md#linting-diagrams-with-the-plugin).
 
 ## Editor modules
 
-The scripts are published as two entry points (the `exports` map in the root
-`package.json`, see [Using the extension](../docs/usage.md#import-paths)):
+The package has two entry points for them:
 
-- `index.js` is the core module, the package's main entry
-  (`bpmn-js-my-extension`). It may import only the required peers (`bpmn-js`,
-  `diagram-js`). Put renderers, palette entries and modeling rules here. Empty in
-  the sample.
-- `properties-panel.js` is the properties-panel module
-  (`bpmn-js-my-extension/properties-panel`). It depends on the core module and
-  registers `MyExtPropertiesProvider.js`. Everything that imports the optional
-  peers `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` stays behind
-  this entry point; `npm run package:smoke` fails if the main entry reaches one
-  of them.
+| File | For | May import |
+|------|-----|------------|
+| `src/index.js`, the main entry | renderers, palette entries, modeling rules. Empty in the sample. | only `bpmn-js` and `diagram-js` |
+| `src/properties-panel.js` | the form next to the diagram. It loads the main entry too. | also `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` |
 
-`npm run validate` checks the syntax of every script (`npm run src:syntax`) and
-bundles the modules through the demo (`npm run demo:build`). That build starts
-at `properties-panel.js` and reaches what it and `index.js` import, so register a
-new module in one of the two.
+Never import the properties panel in `index.js`, or in a file that it imports:
+an application without the panel could not be built. Register each new module in
+one of the two files, otherwise nothing loads it and the demo build misses it.
 
-`MyExtPropertiesProvider.js` is a properties-panel group for editing the
-annotation. It batches each edit, including creating missing
-`extensionElements` or the annotation, into one undo step via
-`properties-panel.multi-command-executor`, and never writes data the lint rule
-rejects. Keep both guarantees when you add entries. The patterns come from the
-bpmn.io examples
-[custom-meta-model](https://github.com/bpmn-io/bpmn-js-examples/tree/main/custom-meta-model)
-(the descriptor) and
-[properties-panel-extension](https://github.com/bpmn-io/bpmn-js-examples/tree/main/properties-panel-extension)
-(this provider). Try it with `npm run demo` ([`demo/`](../demo/README.md)).
+**To show a new property in the panel,** copy `ReviewedEntry` in
+[`src/MyExtPropertiesProvider.js`](src/MyExtPropertiesProvider.js) and add the
+copy to `entries` in `createAnnotationGroup`. For text, use `TextFieldEntry` in
+it, as `CategoryEntry` does. Then try it with `npm run demo`. Keep two promises:
+
+- Each edit is one undo step: it sends all its changes together, through
+  `MULTI_COMMAND`.
+- The panel never writes data that a lint rule rejects: "Reviewed" is disabled
+  until there is a category.

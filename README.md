@@ -4,9 +4,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A GitHub template repository for building, validating and publishing your own
-**custom BPMN 2.0 / [bpmn.io](https://bpmn.io) extension**. It ships a working
-example extension, positive and negative fixtures, deterministic checks, a demo
-modeler, agent skills and CI, so conformance is enforced from the first commit.
+**custom BPMN 2.0 / [bpmn.io](https://bpmn.io) extension**. It comes with a
+working example, a demo modeler, and checks that run on every change.
 
 **[Try the demo](https://forschungsgruppe-digital-health.github.io/bpmn-extension-template/)**:
 a bpmn-js modeler with the example extension.
@@ -47,57 +46,35 @@ Your data sits under the standard `bpmn:extensionElements` of any element, in
 </bpmn:task>
 ```
 
-Each check covers another part of the file. The official BPMN schema never looks
-at your data, so "XSD passed" does not mean "extension valid":
-
-```mermaid
-flowchart TB
-  subgraph AUTHOR["What you author — extension/"]
-    M["Moddle descriptor<br/>model/*.json (required)"]
-    L["bpmnlint plugin<br/>lint/ (recommended)"]
-    S["bpmn-js modules<br/>src/ (optional)"]
-  end
-
-  subgraph FILE["A .bpmn diagram"]
-    C["BPMN core elements<br/>bpmn: namespace"]
-    E["Your data under extensionElements<br/>myext: namespace"]
-  end
-
-  M -->|"defines the shape of"| E
-  L -->|"validates semantics of"| E
-  S -->|"renders / edits"| E
-
-  C -->|"checked by"| XSD["BPMN20.xsd<br/>(core only)"]
-  E -.->|"NOT covered — processContents=lax"| XSD
-  E -->|"checked by"| RT["moddle round-trip"]
-```
+The official BPMN schema never looks at this data. So "XSD passed" does not mean
+"extension valid": other checks read your data ([Concepts](docs/concepts.md)).
 
 ## Try it locally
 
-You need Node.js 22.12 or later, and `xmllint` and `bash` for the checks
-([details](docs/using-the-template.md#prerequisites)). The dev container has all
-of them.
+You need Node.js 22.12 or later; the checks also need `xmllint` and `bash`
+([details](docs/using-the-template.md#prerequisites)).
 
 ```bash
 npm ci
-npm run demo
 npm run validate
+npm run demo
 ```
 
-`npm run demo` serves the demo modeler at <http://localhost:5173>;
-`npm run validate` runs every check, the same gate CI runs.
+`npm run validate` runs every check, as in CI, and `npm run demo` starts the demo
+modeler at <http://localhost:5173>.
 
 ## What is in the repository
 
 | Path | Content |
 |------|---------|
-| [`extension/`](extension/README.md) | The extension: this is where your code goes |
-| [`examples/`](docs/validation.md#fixtures) | Valid diagrams, and invalid ones that each break exactly one rule |
-| [`demo/`](demo/README.md) | The demo modeler, not published |
-| `tools/` | The checks; their exit code decides |
-| [`skills/`](skills/README.md) | Skills for coding agents (Claude Code, Codex and others); [`AGENTS.md`](AGENTS.md) holds their project rules |
-| `.github/` | [CI, release and publishing workflows](docs/continuous-integration.md) |
-| `docs/` | [Concepts](docs/concepts.md), [using the template](docs/using-the-template.md), [validation](docs/validation.md), [using the extension](docs/usage.md), [packages and packaging rules](docs/packaging.md), [continuous integration](docs/continuous-integration.md), [releasing](docs/releasing.md), [publishing](docs/publishing.md), [every file explained](docs/repository-layout.md), [decision records](docs/adr/) |
+| [`extension/`](extension/README.md) | The extension: your code goes here |
+| [`examples/`](docs/validation.md#fixtures) | Valid diagrams, and invalid ones that each break one rule |
+| [`demo/`](demo/README.md) | The demo modeler, not published as a package |
+| [`docs/`](docs/) | The pages above, [package rules](docs/packaging.md) and [decision records](docs/adr/) |
+| `tools/` | The checks and the scripts behind the npm commands |
+| [`.github/`](docs/continuous-integration.md) | Workflows for checks, releases and publishing |
+| [`skills/`](skills/README.md), [`AGENTS.md`](AGENTS.md) | Instructions for coding agents such as Claude Code and Codex |
+| `.bpmnlintrc`, `release-please-config.json` | Which descriptors and rules are active; which files carry the version |
 
 ## Maintainer, security and license
 

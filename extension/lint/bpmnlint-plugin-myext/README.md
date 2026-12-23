@@ -1,24 +1,25 @@
 # bpmnlint-plugin-myext
 
 [bpmnlint](https://github.com/bpmn-io/bpmnlint) rules for the MyExtension BPMN
-extension (`myext:` namespace). They check the semantics of the extension data
-under `<bpmn:extensionElements>`, which the BPMN XSD does not validate.
+extension. They check its data, the `myext:` elements under
+`<bpmn:extensionElements>`, which the official BPMN schema does not check.
 
 ## Usage
 
-The rules need the extension's moddle descriptor. The main package,
-`bpmn-js-my-extension`, exports it as `bpmn-js-my-extension/moddle`:
+The rules need the descriptor from the main package, `bpmn-js-my-extension`, so
+install both:
 
 ```bash
 npm install --save-dev bpmnlint bpmnlint-plugin-myext bpmn-js-my-extension
 ```
 
-A package from GitHub Packages has the scope of its owner (`@<owner>/…`) and
-installs only with that scope's registry and a token with `read:packages` in
-`.npmrc` (see
-[Install](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/usage.md#install)).
+If your application already has `bpmn-js-my-extension`, leave it out here:
+`--save-dev` would move it to `devDependencies`.
 
-`.bpmnlintrc`:
+Packages from GitHub Packages are named `@<owner>/…` and need a token: see
+[Install](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/usage.md#install).
+
+Create a `.bpmnlintrc`:
 
 ```json
 {
@@ -32,29 +33,25 @@ installs only with that scope's registry and a token with `read:packages` in
 }
 ```
 
-Lint every diagram under `diagrams/`, or a single file:
+Then lint your diagrams:
 
 ```bash
 npx bpmnlint "diagrams/**/*.bpmn"
-npx bpmnlint diagrams/order.bpmn
 ```
 
-bpmnlint lints nothing and exits 0 when a path or glob matches no file, and
-prints nothing for a file without problems, so a misspelled path or an empty
-directory passes silently. Make sure the paths name the files you mean.
+Check the path yourself: bpmnlint prints nothing and exits with 0 when no file
+matches, which looks like success.
 
-Needs bpmnlint 11.5 or later, the first release that reads
-`moddleExtensions`. Without that entry bpmnlint does not know the `myext:`
-types: `annotation-requires-category` then checks nothing, and
-`no-unrecognized-extension-elements` reports every `myext:` element as not
-recognised.
+You need bpmnlint 11.5 or later: older versions ignore `moddleExtensions`.
+Without it, `annotation-requires-category` checks nothing, and
+`no-unrecognized-extension-elements` reports every `myext:` element.
 
 ## Rules
 
-| Rule | `recommended` | Reports |
-|------|---------------|---------|
-| `annotation-requires-category` | `error` | a `myext:Annotation` whose `category` attribute is missing, empty or whitespace only |
-| `no-unrecognized-extension-elements` | `error` | `myext:` data that bpmnlint could not type: the descriptor is not registered (`moddleExtensions`), or the diagram uses another namespace URI, e.g. another format version |
+| Rule | In `recommended` | Reports |
+|------|------------------|---------|
+| `annotation-requires-category` | `error` | a `myext:Annotation` whose `category` is missing, empty or only whitespace |
+| `no-unrecognized-extension-elements` | `error` | `myext:` data that bpmnlint does not know: `moddleExtensions` is missing, or the diagram uses another namespace URI, such as another version of the format |
 
-More in
+More under
 [Linting diagrams with the plugin](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/usage.md#linting-diagrams-with-the-plugin).
