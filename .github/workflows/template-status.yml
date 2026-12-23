@@ -1,0 +1,71 @@
+name: template-status
+
+# Tells a repository created from the template when the template has changes to
+# take over: once a week it compares the two (tools/template-status.mjs) and
+# keeps one issue about it (tools/template-issue.mjs). It changes no files. To
+# take the changes over, run `npm run template:update` locally
+# (docs/using-the-template.md, Getting later template changes). A workflow could
+# not do that with GITHUB_TOKEN: it must not change files in .github/workflows/.
+#
+# Not for you? Delete this file, or turn the workflow off under Actions.
+# GitHub turns off the schedule itself in a public repository without activity
+# for 60 days.
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+# Least privilege: read-only by default, as in every workflow here. The job
+# below replaces this with the scopes it needs.
+permissions:
+  contents: read
+
+concurrency:
+  group: template-status
+  cancel-in-progress: false
+
+jobs:
+  template-status:
+    # The template itself has nothing to compare with.
+    if: github.repository != 'forschungsgruppe-digital-health/bpmn-extension-template'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Job-level permissions replace the workflow-level block for this job. It
+    # installs no dependencies: only this repository's own scripts run here.
+    permissions:
+      contents: read   # check out the repository
+      issues: write    # open, update and close the issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history: the first commit shows which commit of the
+          # template the repository was created from.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The Node version in .nvmrc (CONTRIBUTING.md, Node.js versions).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      # Updates arrive on dev first, so that is the branch to compare, unless it
+      # is older than this check or shares no history with the default branch
+      # (a repository created with "Include all branches").
+      - name: Switch to dev, if there is one
+        run: |
+          if git cat-file -e origin/dev:tools/template-status.mjs 2> /dev/null &&
+             git merge-base HEAD origin/dev > /dev/null; then
+            git checkout --quiet --detach refs/remotes/origin/dev
+          fi
+
+      - name: Compare with the template
+        run: |
+          node tools/template-status.mjs --json > "$RUNNER_TEMP/status.json"
+          jq -r .report "$RUNNER_TEMP/status.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update the issue
+        run: node tools/template-issue.mjs "$RUNNER_TEMP/status.json"
+        env:
+          GH_TOKEN: ${{ github.token }}

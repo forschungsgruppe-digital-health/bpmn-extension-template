@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { BpmnModdle } from 'bpmn-moddle';
 import { loadDescriptors } from '../lib/config.mjs';
 import { findDiagrams } from '../lib/diagrams.mjs';
+import { ownLintPlugin } from '../lib/lint-plugins.mjs';
 import { compareModels, createRoundtrip, lossyRead } from '../moddle-roundtrip.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -336,7 +337,7 @@ describe('namespaces and positive fixtures (issue #34)', () => {
   });
 
   test('another format version of the namespace fails only in a positive fixture', async () => {
-    const xml = readFileSync(join(repoRoot, 'examples', 'invalid', 'myext', 'no-unrecognized-extension-elements', 'other-namespace-version.bpmn'), 'utf8');
+    const xml = readFileSync(join(repoRoot, 'examples', 'invalid', ownLintPlugin().key, 'no-unrecognized-extension-elements', 'other-namespace-version.bpmn'), 'utf8');
     await assertNoProblem(roundtripMyext, xml);
     const problems = await positive(roundtripMyext)(xml);
     assert.equal(problems.length, 2, problems.join('\n'));

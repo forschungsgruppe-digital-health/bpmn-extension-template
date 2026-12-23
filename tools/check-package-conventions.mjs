@@ -30,26 +30,34 @@
 //   - "main" (default index.js) is in the tarball;
 //   - every package a shipped rule or helper requires is declared, and every
 //     relative require resolves to a file in the tarball.
-// With --publish (the release workflow's publish job), also
+// With --publish (run by `npm run publish:check`, in the gate once publishing
+// is on and in the release workflow's pack job), also
 //   - no template placeholder is left: "<year>"/"<your name>" in a LICENSE,
 //     a "my-extension"/"myext" package name, the descriptor prefix "myext" or
 //     name "MyExtension", or an example.com (RFC 2606) URI in a descriptor or
 //     in "homepage", "bugs" or "repository". The template itself is made of
 //     such placeholders on purpose, so `npm run validate` runs without the
-//     flag.
+//     flag;
+//   - nothing else still describes the template or names its holder
+//     (tools/lib/template-leftovers.mjs): description, author, copyright,
+//     "homepage", "bugs", and what README.md, SECURITY.md, CITATION.cff and a
+//     plugin's README.md say. Without the flag, a repository created from the
+//     template gets these as a note, long before its first release.
 //
 // Imports are found by a static scan with comments blanked out (an example
 // import in a JSDoc block does not count); a specifier built at run time is
 // not seen. Whether the packages resolve, bundle and lint for a consumer is
 // `npm run package:smoke`'s job; whether repository.url names the repository
-// the release runs in is checked by the publish job.
+// the release runs in is checked by `npm run publish:check`.
 //
 // Usage: node tools/check-package-conventions.mjs [--publish]
 // Run from the repository root. Exit 0 = conforms, 1 = violations, 2 = usage.
-import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
+import { runNpm } from './lib/npm.mjs';
+import { templateLeftovers } from './lib/template-leftovers.mjs';
+import { TEMPLATE_REPOSITORY, repositoryOf } from './lib/versions.mjs';
 
 const USAGE = 'usage: node tools/check-package-conventions.mjs [--publish]';
 const args = process.argv.slice(2);
@@ -67,7 +75,7 @@ const SCRIPT = /\.(?:js|mjs|cjs)$/;
 const LICENSE_FILE = /^licen[cs]e(?:\.[^/]*)?$/i;
 
 // The bpmn.io UI stack. An extension plugs into the application's copy of
-// these, so they are peers, never dependencies (README, Versioning & publishing).
+// these, so they are peers, never dependencies (docs/packaging.md).
 const UI_STACK = ['bpmn-js', 'diagram-js', '@bpmn-io/properties-panel', 'bpmn-js-properties-panel'];
 // Every bpmn-js module needs these; the others may be optional peers.
 const REQUIRED_PEERS = ['bpmn-js', 'diagram-js'];
@@ -88,17 +96,12 @@ const toPosix = (p) => p.split('\\').join('/');
 // --- npm pack ----------------------------------------------------------------
 
 // Run `npm pack --dry-run --json` in `cwd` and return its package entries.
-// Runs npm with the CLI that runs this script (`npm run` sets npm_execpath),
-// so it also works where `npm` is a .cmd shim (Windows).
+// --ignore-scripts, as the release packs (tools/check-publish.mjs): the file
+// list is then the one of the tarball, and no prepare or prepack script runs
+// where no dependency is installed (the release's pack job).
 function npmPack(cwd, extraArgs, labels) {
-  const cli = process.env.npm_execpath;
-  const viaNode = cli && /npm-cli\.[cm]?js$/.test(cli);
-  const npmArgs = ['pack', '--dry-run', '--json', '--loglevel=error', ...extraArgs];
-  const res = spawnSync(viaNode ? process.execPath : 'npm', viaNode ? [cli, ...npmArgs] : npmArgs, {
-    cwd,
-    encoding: 'utf8',
-    shell: !viaNode && process.platform === 'win32'
-  });
+  const npmArgs = ['pack', '--dry-run', '--json', '--ignore-scripts', '--loglevel=error', ...extraArgs];
+  const res = runNpm(npmArgs, { cwd });
   let why;
   if (res.error || res.status !== 0) {
     why = res.error ? res.error.message : `exit ${res.status}: ${(res.stderr || res.stdout).trim()}`;
@@ -576,7 +579,7 @@ function checkLintPlugin({ dir, label, manifest }, files) {
   const scripts = [...files].filter((f) => SCRIPT.test(f)).sort();
   checkImports({
     dir, label, manifest, files, scripts, uiStackAsPeers: false,
-    hint: ' (inline small helpers such as is() from bpmnlint-utils, see README, Versioning & publishing)'
+    hint: ' (inline small helpers such as is() from bpmnlint-utils, see docs/packaging.md)'
   });
   if (PUBLISH) checkPlaceholders(dir, label, manifest, files);
 }
@@ -588,12 +591,14 @@ const plugins = lintPlugins(pkg);
 const packed = packedFiles(pkg, plugins);
 checkMainPackage(pkg, packed.get('package.json'));
 for (const plugin of plugins) checkLintPlugin(plugin, packed.get(plugin.label));
+const leftovers = templateLeftovers({ pkg, plugins });
+if (PUBLISH) for (const [file, message] of leftovers) report(file, message);
 
 if (errors.length) {
   console.error('package convention violations:');
   errors.forEach((e) => console.error(' - ' + e));
-  if (PUBLISH && errors.some((e) => /placeholder/.test(e))) {
-    console.error('Rename the template\'s placeholders before publishing: README, Using the template, step 3.');
+  if (PUBLISH && (leftovers.length || errors.some((e) => /placeholder/.test(e)))) {
+    console.error('Replace what is left of the template before publishing: docs/using-the-template.md, "Make it yours".');
   }
   process.exit(1);
 }
@@ -602,4 +607,9 @@ const checked = [`package.json (${pkg.name})`, ...plugins.map((p) => `${p.label}
 console.log(`package conventions OK: ${checked.join(', ')}`);
 console.log(PUBLISH
   ? 'publish mode: no template placeholder left'
-  : 'template placeholders not checked (the publish job runs this check with --publish)');
+  : 'template placeholders not checked (npm run publish:check runs this check with --publish)');
+if (!PUBLISH && leftovers.length && repositoryOf(pkg) !== TEMPLATE_REPOSITORY) {
+  console.log('note: this still describes the template; publishing fails until it is yours ' +
+    '(docs/using-the-template.md, "Make it yours"):');
+  for (const [file, message] of leftovers) console.log(` - ${file}: ${message}`);
+}

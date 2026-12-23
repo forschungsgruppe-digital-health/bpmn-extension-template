@@ -30,6 +30,7 @@
   },
   "files": [
     "extension",
+    "!extension/README.md",
     "!extension/**/test"
   ],
   "scripts": {
@@ -43,10 +44,14 @@
     "xsd:ext": "node tools/validate-xsd-ext.mjs",
     "conventions": "node tools/check-package-conventions.mjs",
     "versions": "node tools/check-versions.mjs",
+    "version:reset": "node tools/reset-version.mjs",
+    "template:status": "node tools/template-status.mjs",
+    "template:update": "node tools/template-update.mjs",
     "test:tools": "node --test \"tools/test/**/*.test.mjs\"",
     "test:lint": "node --test \"extension/lint/**/test/**/*.test.mjs\"",
     "src:syntax": "node tools/check-src-syntax.mjs",
     "package:smoke": "node tools/package-smoke.mjs",
+    "publish:check": "node tools/check-publish.mjs",
     "validate": "npm run lint:valid && npm run lint:invalid:expect-fail && npm run roundtrip && npm run xsd && npm run xsd:gen:check && npm run xsd:ext && npm run conventions && npm run versions && npm run test:tools && npm run test:lint && npm run src:syntax && npm run demo:build && npm run package:smoke",
     "demo": "npm --prefix demo run dev",
     "demo:build": "npm --prefix demo run build"
@@ -58,8 +63,12 @@
     "bpmn-js-properties-panel": ">=5"
   },
   "peerDependenciesMeta": {
-    "@bpmn-io/properties-panel": { "optional": true },
-    "bpmn-js-properties-panel": { "optional": true }
+    "@bpmn-io/properties-panel": {
+      "optional": true
+    },
+    "bpmn-js-properties-panel": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@bpmn-io/properties-panel": "^3.24.1",

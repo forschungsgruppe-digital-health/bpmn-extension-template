@@ -30,8 +30,8 @@ It instantiates a bpmn-js `Modeler` with the **real** repo artifacts — no copi
 So whatever you change in `extension/` is reflected here on the next reload.
 The demo imports these files by relative path. An application imports the same
 files through the package's entry points (`bpmn-js-my-extension/properties-panel`,
-`bpmn-js-my-extension/moddle`; see "Consuming the extension" in the root
-[`README.md`](../README.md#consuming-the-extension)), which
+`bpmn-js-my-extension/moddle`; see
+[Using the extension](../docs/usage.md#import-paths)), which
 `npm run package:smoke` checks.
 
 The two slots are the whole mental model: **`moddleExtensions` is the data layer**
@@ -79,16 +79,19 @@ gate: `npm run roundtrip` fails on any import warning in `examples/`.
 From the repo root (deps are installed once via the workspace):
 
 ```bash
-npm ci             # installs this demo too (it is an npm workspace)
-npm run demo       # vite dev server → http://localhost:5173
+npm ci
+npm run demo
 ```
+
+`npm ci` installs the demo too (it is an npm workspace), and `npm run demo`
+starts the Vite dev server at <http://localhost:5173>.
 
 Or from here: `npm run dev` / `npm run build` / `npm run preview`.
 
 The demo's `bpmn-js`, `@bpmn-io/properties-panel` and `bpmn-js-properties-panel`
 ranges are the same as the root `devDependencies`, so npm installs one copy that
 both this app and `../extension/src/` resolve. Bump them in both files together
-(see the peer table in the root [`README.md`](../README.md#versioning--publishing))
+(see the [peer table](../docs/packaging.md#supported-bpmnio-versions))
 and commit the root `package-lock.json` that `npm install` updates with them
 (the demo has no lockfile of its own; see
 [Lockfile](../CONTRIBUTING.md#lockfile)).
