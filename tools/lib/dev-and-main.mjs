@@ -15,10 +15,15 @@ export class ReleaseError extends Error {}
 /** git in the repository `dir`, with `origin` fetched. */
 export function fetched(dir) {
   const git = gitIn(repositoryRoot(dir));
+  if (git(['rev-parse', '--is-shallow-repository']) === 'true') {
+    throw new ReleaseError('this clone has no full history. Run "git fetch --unshallow" first.');
+  }
   git(['fetch', '-q', 'origin']);
   for (const branch of [MAIN, DEV]) {
     if (git(['rev-parse', '-q', '--verify', `origin/${branch}^{commit}`], { status: true }).status !== 0) {
-      throw new ReleaseError(`the remote "origin" has no branch ${branch}.`);
+      throw new ReleaseError(
+        `there is no origin/${branch} here. If GitHub has the branch, this is a clone of a single one: run "git remote set-branches origin '*'" first.`
+      );
     }
   }
   if (git(['merge-base', `origin/${MAIN}`, `origin/${DEV}`], { status: true }).status !== 0) {

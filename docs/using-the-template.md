@@ -274,10 +274,10 @@ the issue: it stays closed until the template changes again.
    `skills/` and `.github/`, and three fields of `package.json`. What you changed
    there is kept, and a file you deleted stays deleted. Your extension (except
    `extension/README.md`), your examples and your README stay as they are.
-3. **Resolve the conflicts** and `git add` the files. No check tells you if a line
-   of yours is lost. `git diff :1:AGENTS.md :2:AGENTS.md`, for example, lists your
-   own changes in `AGENTS.md`. Decide for the whole file, not only at the marked
-   places:
+3. **Resolve the conflicts,** then `git add` the files: the commands below work only
+   before that. No check tells you if a line of yours is lost.
+   `git diff :1:AGENTS.md :2:AGENTS.md`, for example, lists your own changes in
+   `AGENTS.md`. Decide for the whole file, not only at the marked places:
 
    - **You changed little:** take the new file with
      `git checkout --theirs AGENTS.md`, and put your changes in again.
@@ -289,9 +289,10 @@ the issue: it stays closed until the template changes again.
    entry under `scripts` in `package.json`. It stays deleted in later updates.
 4. **Install and check:** `npm install` on the Node version in `.nvmrc`, then
    `npm run validate` and what else your workflows check. If a new check rejects a
-   file of yours, change it as the message says. If a file is missing, the update
-   has listed it as new in the template: commit first, then get it with
-   `npm run template:update -- --include <path>`.
+   file of yours, change it as the message says. If a file is missing that the
+   update has listed as new in the template, commit first, then get it with
+   `npm run template:update -- --include <path>`. A file you once deleted does not
+   come back this way: copy it from the template.
 5. **Commit, and open a pull request** into `dev`, titled for example
    `chore: update from the template`. Commit `.template.json` too: the next update
    starts from there.

@@ -60,9 +60,9 @@ try {
   }
   const last = lastPullRequest(git);
   if (last?.merged) {
-    throw new ReleaseError(
-      `#${last.number} was merged with a merge commit. Release Please then reads every commit of ${DEV} itself, and this list ` +
-        'would name each change a second time. Leave it out.'
+    console.error(
+      `note: #${last.number} was merged with a merge commit. If you merge the next one like that too, leave this list out: ` +
+        `Release Please then reads every commit of ${DEV} itself, and would name each change a second time.`
     );
   }
   if (last && !contains(git, dev, last.head)) {
@@ -70,7 +70,7 @@ try {
   }
   const from = last?.head ?? main;
   // A change that reached `main` on its own as well, such as an urgent fix, has the same patch there.
-  const onMain = patches(git, last ? [`${last.squash}..${main}`] : ['--max-count=200', main]);
+  const onMain = patches(git, last && contains(git, main, last.squash) ? [`${last.squash}..${main}`] : ['--max-count=200', main]);
   const known = new Set([...patches(git, [`${from}..${dev}`, `^${main}`])].filter(([patch]) => onMain.has(patch)).map(([, id]) => id));
   const commits = git(['log', '--no-merges', '--topo-order', '--reverse', '--format=%H%x00%s%x00%b%x01', `${from}..${dev}`, `^${main}`])
     .split('\x01').map((entry) => entry.trim()).filter(Boolean)
