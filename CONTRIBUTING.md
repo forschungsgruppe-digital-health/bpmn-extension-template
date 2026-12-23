@@ -209,7 +209,13 @@ Fix and feature PRs land on `dev`; `main` gets them through one PR from
 A **commit override** in the PR description avoids both: when the
 description of a merged PR holds one, Release Please reads it instead of the
 squash commit's message, and it reads the description again on every run.
-Bring `dev` into `main` like this:
+Bring `dev` into `main` as described below. Two commands do the manual parts,
+with the checks named there (they need the GitHub CLI, `gh`):
+
+- `npm run release:sync` brings `main` back into `dev`: steps 1 and 6, and the
+  merge after a release PR. It pushes nothing.
+- `npm run -s release:changes` prints the commit override of steps 3 and 4 and
+  says how the title starts.
 
 1. **Merge `main` into `dev` first if `main` has anything `dev` lacks**, such
    as the merge commit of a release PR or a fix merged straight into `main`.
