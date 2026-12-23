@@ -1,51 +1,24 @@
 #!/usr/bin/env node
 //
-// Negative lint test: every diagram under examples/invalid/ must be rejected
-// by exactly the lint rule it was written for, and every rule of this
-// repository's lint plugins must have such a diagram.
+// Negative lint test: every diagram in examples/invalid/ must be rejected by exactly
+// the rule it was written for, and every rule of the lint plugins must have one.
 //
-// WHICH RULE. A fixture's directory below examples/invalid/ is the id of the
-// one rule that must reject it, as bpmnlint reports it (the last column of its
-// output):
+// The directory of a diagram is the id of that rule, as bpmnlint reports it:
 //
 //   examples/invalid/myext/annotation-requires-category/missing-category.bpmn
 //     -> myext/annotation-requires-category   (a rule of the myext plugin)
 //   examples/invalid/end-event-required/no-end-event.bpmn
-//     -> end-event-required                   (a bpmnlint core rule)
+//     -> end-event-required                   (a rule of bpmnlint)
 //
-// A directory may hold several fixtures. A fixture directly in
-// examples/invalid/, or in a directory that names no rule .bpmnlintrc enables
-// as "error" (an unknown rule, one switched "off" or set to "warn"), fails.
+// Each diagram is linted on its own. It passes only if
+//   - bpmnlint exits 1 and writes nothing to stderr: a crash is no rejection;
+//   - there is no "Parse error" and no "Import warning";
+//   - at least one report comes from the expected rule, and none from another one.
+// So a rule that stops firing fails here, even if other rules still report errors.
+// A directory whose rule is unknown, "off" or "warn" in .bpmnlintrc fails too.
 //
-// EACH FIXTURE is linted on its own, with the bpmnlint CLI and the repo's
-// .bpmnlintrc (the same run as `npm run lint:invalid`, one file at a time). It
-// passes only if
-//   - bpmnlint exits 1 and writes nothing to stderr: a crash (a plugin, rule
-//     or moddle extension that cannot be loaded, a rule that throws) is a
-//     failure, not a rejection;
-//   - no report is a "Parse error" or an "Import warning": a negative fixture
-//     must be well-formed and broken only in the way its rule checks;
-//   - every report (error, warning or info) comes from the expected rule, and
-//     there is at least one. bpmnlint's problem count must equal the number of
-//     reports attributed to a rule, so none goes unread.
-// So a rule that stops firing fails its own fixture, even while other rules or
-// other fixtures still produce errors; and a fixture cannot pass because some
-// other rule happens to reject it.
-//
-// COVERAGE. Every rule that a lint plugin of this repository ships (an npm
-// workspace named bpmnlint-plugin-<key>; see tools/lib/lint-plugins.mjs) must
-// have at least one fixture, in examples/invalid/<key>/<rule>/.
-//
-// The fixtures are found with the discovery rule all checks share
-// (tools/lib/diagrams.mjs); none at all fails. The round-trip, `xsd` and
-// `xsd:ext` check every diagram under examples/, so they must pass on the
-// negative fixtures too. Those checks are tested against broken diagrams in
-// tools/test/, not here.
-//
-// Exit 0 = every fixture is rejected by exactly its rule and every plugin rule
-// has a fixture; 1 = not (each failing fixture and rule is listed with the
-// reason). Run from the repository root, as `npm run lint:invalid:expect-fail`
-// does. Requires a prior `npm ci`.
+// Exit 0 = all of this is true, 1 = not, with the reason for each diagram and rule.
+// Run from the repository root. Needs `npm ci`.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';

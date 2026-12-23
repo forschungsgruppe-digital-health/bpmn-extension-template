@@ -4,79 +4,49 @@ on:
   push:
     branches: [main]
 
-# Least privilege: read-only by default. Each job below declares the scopes it
-# needs, so a job added later does not silently inherit write access.
+# Read-only by default; each job below adds what it needs.
 permissions:
   contents: read
 
-# Run one release-please workflow at a time so two quick pushes to main cannot
-# race on the release PR, tag or npm publish. Never cancel a run in progress:
-# an interrupted run could leave a tag without its publish. If a newer push
-# replaces a queued run, the newer run does its work from a main that already
-# contains the older push; only a release PR whose merge commit lost its run
-# is then tagged there while `pack` packs the newer commit. A re-run keeps
-# its own, older commit and can replace a queued run too, and a run in
-# progress reaches Release Please first, so re-run only while no other run
-# is queued or in progress, and re-run Release Please of an older run only
-# while no release PR merged since is still to be tagged
-# (docs/releasing.md#when-a-release-run-fails).
+# One run at a time, so that two pushes cannot race on the tag or the publish.
+# Never cancel a run in progress: it could leave a tag without its packages.
+# When a re-run is safe: docs/releasing.md#when-a-release-run-fails.
 concurrency:
   group: release-please
   cancel-in-progress: false
 
 jobs:
-  # The full conformance gate on the commit that was pushed to main: it calls
-  # validate.yml, the same `npm run validate` (xmllint included, on every Node
-  # version of its matrix) every PR must pass. validate.yml also runs on its
-  # own for this push, but a job cannot wait for another workflow, so the
-  # gate runs here as well. Release Please may tag a release only after it
-  # passes, and publish needs it too, so a run whose gate fails tags and
-  # publishes nothing, and npm only ever gets a commit the gate checked. The
-  # call passes no secrets: the gate never sees the release or npm token.
+  # The full gate on the pushed commit. A job cannot wait for another workflow,
+  # so it runs here again: nothing is tagged or published before it passes. It
+  # gets no secrets.
   verify:
     uses: ./.github/workflows/validate.yml
 
-  # Release Please runs in two jobs, in the order the action itself would run
-  # its two phases: this one tags a merged release PR and creates its GitHub
-  # Release (the outputs below), `release-pr` then opens or updates the next
-  # release PR. Run as one step, a failure while opening the PR would fail
-  # the job after the release exists: `pack` and every publish job would be
-  # skipped, and a re-run creates no release again, so that release could
-  # never reach a registry. Split, a failure of `release-pr` holds nothing
-  # back; let the next push to main update the PR, or re-run it.
+  # Tags a merged release PR and creates its GitHub Release. `release-pr` below
+  # opens the next release PR. They are two jobs, because a failure while
+  # opening the PR would otherwise skip `pack` and the publish jobs, and a
+  # re-run does not create the release again: it would never reach a registry.
   #
-  # Within this job the same can happen on a smaller scale: after creating
-  # the release, Release Please comments on the merged release PR and swaps
-  # its label `autorelease: pending` for `autorelease: tagged`, and only then
-  # reports the release. If one of those calls fails, the step `recover`
-  # hands the release on in the action's place and swaps the labels itself,
-  # but only when it can prove the release is this commit's (see there).
-  # Otherwise, and after any other failure of Release Please, this job fails
-  # as before (docs/releasing.md#a-release-that-was-not-published).
+  # Release Please can also fail after it created the release. The step
+  # `recover` then hands the release on, if it can prove that it belongs to this
+  # commit.
   release-please:
     needs: verify
     runs-on: ubuntu-latest
-    # Job-level permissions replace the workflow-level block for this job.
     permissions:
       contents: write        # create the tag and the GitHub Release
       pull-requests: write   # comment on the merged release PR and relabel it
-    # From Release Please, or from `recover` after Release Please failed; one
-    # of the two is empty.
+    # From Release Please, or from `recover` if Release Please failed.
     outputs:
       release_created: ${{ steps.release.outputs.release_created || steps.recover.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name || steps.recover.outputs.tag_name }}
       sha: ${{ steps.release.outputs.sha || steps.recover.outputs.sha }}   # the commit the tag points at
     steps:
-      # Which release PR merged as github.sha Release Please has still to
-      # tag (`autorelease: pending`) as this attempt begins: only a release
-      # of that PR can be one this attempt's Release Please met, so only such
-      # a release may `recover` hand on. Without this, a re-run of a release
-      # already handed on, in which Release Please fails for another reason,
-      # would hand it on again. It only reads, with GITHUB_TOKEN, and never
-      # fails the job: `pr` is the number of that PR, `none` when the PR
-      # merged as github.sha is no release PR still to be tagged, and unset
-      # when it cannot tell (no answer, or GitHub lists no PR merged as
-      # github.sha yet); `recover` then refuses.
+      # Notes which release PR has still to be tagged, before Release Please
+      # runs. `recover` hands on a release of this PR only; without the note, a
+      # re-run could hand on the same release twice. `pr` is its number, `none` if
+      # there is none, and unset if GitHub did not answer or lists no merged pull
+      # request for this commit yet. The step never fails the job.
       - name: Note the release PR still to be tagged
         id: pending
         shell: bash
@@ -113,36 +83,26 @@ jobs:
 
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
-        # `recover` decides the job's result after a failure: it fails the
-        # job unless it proves the release of this commit.
+        # `recover` decides whether the job fails.
         continue-on-error: true
         with:
-          # The same token as in `release-pr` (see there): a release created
-          # with RELEASE_PLEASE_TOKEN starts workflows that listen for it.
+          # The same token as in `release-pr`.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-          # Without the PR phase, the action ends right after it reports the
-          # releases, so it cannot fail after reporting one.
+          # So that the action cannot fail after it reported a release.
           skip-github-pull-request: true
 
-      # Only after Release Please failed, in any attempt. A release counts
-      # only with all the evidence that it is the release this attempt's
-      # Release Please met for this commit, the one `verify` checked: the
-      # release PR merged as github.sha and still to be tagged when the
-      # attempt began (step `pending`), one GitHub Release (no draft) made
-      # for github.sha, its tag pointing at github.sha and ending in the
-      # version of .release-please-manifest.json there (which the gate's
-      # `npm run versions` ties to every package). Then it sets the outputs
-      # Release Please would have set and the labels it would have set, and
-      # warns; the job is green and `pack` packs github.sha as for any
-      # release. Otherwise, or when a read fails three times, it fails the
-      # job as the failed step would have. It uses GITHUB_TOKEN, never
-      # RELEASE_PLEASE_TOKEN (which may be what failed), and writes nothing
-      # but those two labels. It mirrors Release Please's default labels and
-      # tags (`<component>-v<version>` or `v<version>`), no drafts and the
-      # single package ".": npm run test:tools fails if
-      # release-please-config.json changes any of them.
+      # Runs only if Release Please failed. It hands a release on if all of this
+      # is true: the PR from `pending` was merged as this commit, exactly one
+      # GitHub Release was made for this commit, its tag points at this commit,
+      # and the tag has the version of .release-please-manifest.json. It then
+      # sets the outputs and labels that Release Please would have set.
+      # Otherwise it fails the job.
+      #
+      # It expects the default labels and tags of Release Please, no drafts and
+      # a single package. `npm run test:tools` fails if
+      # release-please-config.json changes that.
       - name: Recover a release created before Release Please failed
         id: recover
         if: ${{ steps.release.outcome == 'failure' }}
@@ -216,8 +176,7 @@ jobs:
             echo "::warning title=Label not added::Add the label autorelease: tagged to #$pr by hand."
           fi
 
-  # The release PR, after `release-please` (which it needs, so it runs only
-  # when no release failed). Nothing waits for this job.
+  # Opens or updates the next release PR. No job waits for this one.
   release-pr:
     needs: release-please
     runs-on: ubuntu-latest
@@ -227,73 +186,43 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
-          # Optional RELEASE_PLEASE_TOKEN secret (a fine-grained PAT): a release
-          # PR opened with it gets its checks at once. Without it, GITHUB_TOKEN
-          # is used, and the checks wait until someone with write access
-          # approves them on the release PR.
-          # The job permissions above apply to GITHUB_TOKEN only, so scope the
-          # PAT itself. For a GitHub App instead, mint its token in a step
-          # before this one, in both jobs, and pass that here
-          # (docs/releasing.md#checks-that-start-by-themselves).
+          # With the optional secret RELEASE_PLEASE_TOKEN, the checks of the
+          # release PR start by themselves
+          # (docs/releasing.md#checks-that-start-by-themselves). The permissions
+          # above do not limit it: give the token itself only the rights it
+          # needs.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true
 
-  # Publishing runs in the SAME workflow, gated on a release being created.
-  # A tag pushed by GITHUB_TOKEN does not trigger a separate workflow, so a
-  # tag-triggered publish would never fire.
+  # Publishing is part of this workflow, because a tag pushed with GITHUB_TOKEN
+  # starts no other one. It is off until the variable NPM_PUBLISH ("true" or
+  # "stage") or GITHUB_PACKAGES_PUBLISH ("true") is set: docs/publishing.md.
   #
-  # Publishing is opt-in, per registry, through repository variables
-  # (Settings > Secrets and variables > Actions > Variables):
-  #   NPM_PUBLISH              "true" publishes to npmjs.com, "stage" stages
-  #                            the version there for an approval with 2FA;
-  #   GITHUB_PACKAGES_PUBLISH  "true" publishes to GitHub Packages.
-  # The template and fresh copies of it set neither, so they never publish
-  # the placeholder package names; their releases exist on GitHub only. Each
-  # condition sits on a job, so it gates every step, including steps added
-  # later. The gate (validate.yml, the `verify` job above) already runs
-  # `npm run publish:check` whenever one of the variables is set, so a
-  # placeholder, a wrong repository.url, a missing scope or a version without
-  # a usable dist-tag stops the release before Release Please tags it. See
-  # docs/publishing.md.
-  #
-  # The jobs split the work so that no job both runs repository code and can
-  # publish:
-  #   pack                     runs the publish check again and packs each
-  #                            package once (contents: read only);
-  #   attest                   signs an attestation of the tarballs;
-  #   publish-npm              publishes or stages them on npmjs.com
-  #                            (environment npm);
-  #   publish-github-packages  publishes them to GitHub Packages
-  #                            (environment github-packages).
-  # The publish jobs check out nothing but .nvmrc, install nothing and run no
-  # script of the repository: they hand npm the tarballs of `pack`, so both
-  # registries get the same bytes, the ones the gate checked.
+  # No job both runs code of the repository and can publish. `pack` packs each
+  # package once and can only read. `attest` signs the tarballs. The two publish
+  # jobs install no dependencies and run no script of the repository; they hand
+  # these tarballs to npm.
   pack:
     needs: [verify, release-please]
     if: ${{ needs.release-please.outputs.release_created == 'true' && (vars.NPM_PUBLISH == 'true' || vars.NPM_PUBLISH == 'stage' || vars.GITHUB_PACKAGES_PUBLISH == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # The sha256 of publish-plan.json, which names the sha512 of each
-    # tarball. Job outputs can be set only by this job, so the jobs below
-    # check the artifact they download against it: whatever replaced the
-    # artifact after this job, they would neither sign nor publish it.
+    # Only this job can set its outputs. The jobs below compare the artifact
+    # with this hash, so they never sign or publish a file that was replaced
+    # later.
     outputs:
       plan-sha256: ${{ steps.pack.outputs.plan-sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # No step pushes with git, so do not leave the token on disk where
-          # a later step could read it.
           persist-credentials: false
 
-      # This job packs the commit `verify` checked (github.sha). Release
-      # Please always tags a release PR's own merge commit, so the two differ
-      # when the tag is created by a run for a later push: the merge commit's
-      # own run failed the gate, or a newer push replaced its queued run. The
-      # packages then do not match the tag; make that visible.
+      # The two commits differ when the run of the release PR's own merge commit
+      # failed or was replaced, and a later push made the tag. The packages then
+      # do not match the tag.
       - name: Warn if the tag points at another commit
         if: ${{ needs.release-please.outputs.sha != github.sha }}
         env:
@@ -304,30 +233,18 @@ jobs:
           $TAG_SHA, but this run publishes $GITHUB_SHA, the commit the verify
           job checked. See docs/releasing.md#when-a-release-run-fails."
 
-      # The Node version in .nvmrc (docs/continuous-integration.md#nodejs-versions). No
-      # npm cache: nothing is installed here.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          # setup-node turns caching on by itself once package.json names npm
-          # in "packageManager"; this keeps it off even then.
+          # Never restore a cache in a job that packs a release.
           package-manager-cache: false
 
-      # No dependency install, on purpose: the check imports only Node
-      # built-ins and reads `npm pack`, and it refuses a package with a
-      # prepare, prepack or prepublishOnly-style script, so the tarballs hold
-      # the files as committed (packed with --ignore-scripts as well). An
-      # install would run the install scripts of the whole dependency tree
-      # (demo and Vite included).
+      # No npm ci, on purpose: it would run the install scripts of every
+      # dependency. The check needs only Node.js, and refuses packages with a
+      # build script.
       #
-      # The same check as in the gate, now on the commit being released: the
-      # conventions with --publish (no template placeholder left), SemVer
-      # and the dist-tag ("latest" for a stable version, "rc" for
-      # 1.0.0-rc.1), one version for all packages, repository.url, a public
-      # repository for npmjs.com, the owner's scope for GitHub Packages.
-      # Then it writes one tarball per package and publish-plan.json (which
-      # package goes where, with which tag, and the sha512 of each tarball),
-      # and the plan's sha256 as the step output plan-sha256.
+      # Writes one tarball per package and publish-plan.json, which says where
+      # each package goes.
       - name: Check and pack the packages (npm run publish:check -- --pack)
         id: pack
         env:
@@ -336,25 +253,21 @@ jobs:
           REPO_PRIVATE: ${{ github.event.repository.private }}
         run: node tools/check-publish.mjs --pack "$RUNNER_TEMP/packages"
 
-      # Last, so that a failure above uploads nothing and "Re-run failed
-      # jobs" can upload under the same name.
+      # Last, so that a re-run after a failure can upload under the same name.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
           path: ${{ runner.temp }}/packages/
           if-no-files-found: error
-          # GitHub lets you re-run a failed job for 30 days.
+          # As long as GitHub lets you re-run a failed job.
           retention-days: 30
 
-  # A build provenance attestation of each tarball, signed with the job's
-  # OIDC token (Sigstore) and stored with the repository. Anyone can check a
-  # tarball from either registry against it:
+  # Signs where the tarballs come from. To check one:
+  #
   #   gh attestation verify <file>.tgz --repo <owner>/<repo>
-  # npmjs.com gets its own provenance statement from the publish job; GitHub
-  # Packages has none, so this is its proof of origin, and both publish jobs
-  # wait for it. GitHub offers attestations for private repositories only on
-  # GitHub Enterprise Cloud, so the job skips a private one; packages from a
-  # private repository (GitHub Packages only) then have no attestation.
+  #
+  # Private repositories have attestations only with GitHub Enterprise Cloud, so
+  # the job skips them.
   attest:
     needs: [release-please, pack]
     if: ${{ needs.release-please.outputs.release_created == 'true' && !github.event.repository.private }}
@@ -364,16 +277,12 @@ jobs:
       id-token: write       # sign the attestation
       attestations: write   # store it with the repository
     steps:
-      # The artifact's digest is checked on download (digest-mismatch:
-      # error is the default).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: ${{ runner.temp }}/packages
 
-      # Sign only what `pack` wrote: the plan must have the sha256 pack
-      # reported, and each tarball the sha512 the plan names (the same
-      # reader as in the publish jobs, for all packages).
+      # Sign only what `pack` wrote.
       - name: Check the tarballs against the plan
         id: plan
         shell: bash
@@ -418,24 +327,17 @@ jobs:
         with:
           subject-path: ${{ runner.temp }}/packages/*.tgz
 
-  # npmjs.com, with npm trusted publishing: npm (>= 11.5.1) trades the job's
-  # OIDC token (id-token: write) for a short-lived publish token, which works
-  # once the package's settings on npmjs.com name this repository, the
-  # workflow file release-please.yml and the environment `npm` as its
-  # trusted publisher, and allow `npm publish` (NPM_PUBLISH "true") or
-  # `npm stage publish` ("stage"). The environment is part of that match, so
-  # no other job of this workflow (`attest` gets an OIDC token too) can
-  # publish. Give the environment a deployment rule for `main` only and keep
-  # the NPM_TOKEN secret, which the first publish of a package needs, as a
-  # secret of that environment; delete it once the trusted publishers are set
-  # up (docs/publishing.md#3-set-up-npmjscom). Until then npm falls back to it.
+  # npmjs.com, with trusted publishing: npm trades the OIDC token of this job
+  # for a token that lives a few minutes. npmjs.com allows it only for this repository,
+  # this file and the environment `npm`, so no other job can publish. NPM_TOKEN
+  # is needed for the first publish of a package only
+  # (docs/publishing.md#3-set-up-npmjscom).
   #
-  # NPM_PUBLISH "stage" uses staged publishing (npm >= 11.15.0): the version
-  # waits on npmjs.com, not public, until a maintainer approves it there with
-  # 2FA. No workflow can approve it.
+  # With NPM_PUBLISH "stage", the version waits on npmjs.com until a maintainer
+  # approves it.
   #
-  # The job waits for `attest`; `!cancelled()` and the results spelled out
-  # keep it from being skipped when `attest` is (a private repository).
+  # `!cancelled()` keeps the job from being skipped when `attest` is skipped, in
+  # a private repository.
   publish-npm:
     name: publish (npmjs.com)
     needs: [release-please, pack, attest]
@@ -446,7 +348,7 @@ jobs:
       contents: read    # the checkout of .nvmrc
       id-token: write   # npm trusted publishing (OIDC) and provenance
     steps:
-      # .nvmrc only: this job runs nothing from the repository.
+      # Only .nvmrc: this job runs nothing from the repository.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -464,10 +366,9 @@ jobs:
           name: packages
           path: ${{ runner.temp }}/packages
 
-      # The plan `pack` wrote decides, not the variables now: publish or
-      # stage, the dist-tag and the packages for this registry. It must be
-      # complete, or the step fails: a plan that cannot be read must never
-      # end in a green job that published nothing.
+      # The plan decides, not the variables, which may have changed since. A
+      # plan that cannot be read fails the job, so it is never green without a
+      # publish.
       - name: Read the publish plan
         id: plan
         shell: bash
@@ -508,10 +409,8 @@ jobs:
             for (const p of mine) console.log(`${p.name}@${p.version} (${p.file}, ${p.integrity}), dist-tag ${plan.tag}`);
           ' "$PLAN" npm "$LIST"
 
-      # Trusted publishing needs npm >= 11.5.1, staged publishing >= 11.15.0.
-      # Node 22 bundles npm 10, and older releases of Node 24 an older npm 11.
-      # Upgrade within npm 11, from the npm registry, unless the bundled npm
-      # is new enough already.
+      # The npm of Node 22, and of older releases of Node 24, is too old for
+      # this.
       - name: Use an npm that can publish this way
         shell: bash
         env:
@@ -529,13 +428,9 @@ jobs:
           echo "Using npm $(npm --version)"
 
       # Before anything is published: a package that is not on npm yet needs
-      # the NPM_TOKEN secret (trusted publishing can only be set up for a
-      # package that is), and an answer of the registry other than the
-      # package or E404 stops the job. A package whose latest version names
-      # another repository gets a warning, not an error: after a rename or
-      # transfer of this repository that is expected, and only a publish
-      # could change it; a name of someone else's package npm refuses itself
-      # (E403). A staged placeholder (0.0.0-stage) names no repository.
+      # NPM_TOKEN. Another repository in the latest version is only a warning,
+      # since it is normal after a rename or transfer; npm itself refuses the
+      # name of someone else's package.
       - name: Check that every package can be published
         shell: bash
         env:
@@ -562,16 +457,12 @@ jobs:
           done 3< "$LIST"
           exit "$failed"
 
-      # Each package skips a version that is already on npm, and a failure of
-      # one does not stop the other. Fix the cause and re-run the failed jobs:
-      # that publishes only what is still missing. A staged version is not on
-      # npm yet, and npm refuses to stage the same version twice: with
-      # "stage", approve what this run staged before a re-run, which then
-      # skips it. After a rejection the fix gets the next version instead.
+      # A version that is on npm already is skipped, so a re-run publishes only
+      # what is missing. npm does not stage a version twice: approve it before a
+      # re-run (docs/publishing.md#approve-a-staged-version).
       #
-      # A stable version gets no --tag: npm then gives it `latest`, and
-      # refuses to move `latest` to a version lower than the one it names. A
-      # prerelease names its tag (npm refuses a prerelease without one).
+      # A stable version gets no --tag: npm then sets `latest`, and refuses to
+      # move it to a lower version.
       - name: Publish or stage on npmjs.com
         shell: bash
         env:
@@ -600,7 +491,6 @@ jobs:
           done 3< "$LIST"
           exit "$failed"
 
-      # What a maintainer approves, and how. The job never approves.
       - name: List the staged versions in the job summary
         if: ${{ !cancelled() && steps.plan.outputs.mode == 'stage' }}
         shell: bash
@@ -622,17 +512,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # GitHub Packages, with the job's GITHUB_TOKEN (packages: write). It takes
-  # only packages in the scope of the repository owner (@<owner>/...); the
-  # plan of `pack` names them. A new package is linked to this repository
-  # through repository.url; check its visibility after the first publish
-  # (docs/publishing.md).
-  #
-  # It runs in the environment `github-packages`, which holds no secret: give
-  # it required reviewers to have a release reviewed before it goes there.
-  # With NPM_PUBLISH "stage" that is the only review GitHub Packages gets:
-  # the approval on npmjs.com does not hold this job back. While a run waits
-  # for a reviewer, it holds the concurrency group above.
+  # GitHub Packages, for packages in the scope of the repository's owner. The
+  # environment `github-packages` has no secret; reviewers can be set there. The
+  # approval of a staged version on npmjs.com does not hold this job back.
   publish-github-packages:
     name: publish (GitHub Packages)
     needs: [release-please, pack, attest]
@@ -643,15 +525,15 @@ jobs:
       contents: read    # the checkout of .nvmrc
       packages: write   # publish to GitHub Packages
     steps:
-      # .nvmrc only: this job runs nothing from the repository.
+      # Only .nvmrc: this job runs nothing from the repository.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: .nvmrc
           sparse-checkout-cone-mode: false
 
-      # With this registry, setup-node points the scope of the repository
-      # owner (lowercase) at it and leaves every other name on npmjs.com.
+      # Only the scope of the owner goes to this registry; all other names stay
+      # on npmjs.com.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -663,7 +545,7 @@ jobs:
           name: packages
           path: ${{ runner.temp }}/packages
 
-      # As in publish-npm: the plan decides, and it must be complete.
+      # As in publish-npm.
       - name: Read the publish plan
         id: plan
         shell: bash
@@ -704,9 +586,7 @@ jobs:
             for (const p of mine) console.log(`${p.name}@${p.version} (${p.file}, ${p.integrity}), dist-tag ${plan.tag}`);
           ' "$PLAN" github-packages "$LIST"
 
-      # Skips a version that is already there, and a failure of one package
-      # does not stop the other, so "Re-run failed jobs" publishes only what
-      # is missing. No --tag for a stable version, as in publish-npm.
+      # As in publish-npm.
       - name: Publish to GitHub Packages
         shell: bash
         env:

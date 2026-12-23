@@ -19,8 +19,9 @@
 // repository. They are listed when the template changed its own (`yours`) or
 // added one (`added`), and compared like the others only on request
 // (`include`), then from the commit the repository was created from: what an
-// earlier update left out is still missing. Of package.json, the entries of MERGED_FIELDS are compared one
-// by one; other fields the template changed are listed, or compared on request.
+// earlier update left out is still missing. Of package.json, the entries of
+// MERGED_FIELDS are compared one by one; other fields the template changed are
+// listed, or compared on request.
 //
 // Everything is read from git objects, never from the working directory, so
 // line endings and uncommitted changes play no part. Used by

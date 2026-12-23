@@ -1,57 +1,32 @@
 #!/usr/bin/env node
 //
-// Validate every example diagram, or the diagrams given as arguments, against
-// BPMN core (BPMN20.xsd) AND the extension's own XSD, in a single pass.
+// Validates each diagram against the BPMN schema and the XSD of the extension
+// together. Structure only: required values and rules between elements are the job
+// of the lint plugin.
 //
-// HOW: BPMN20.xsd admits foreign content through lax wildcards: <xsd:any
-// processContents="lax"> in <extensionElements> (and in a few other places)
-// and <xsd:anyAttribute processContents="lax"> on most elements. A validator
-// checks such content only if it holds a declaration for it. So we build a
-// tiny "driver" schema that imports BOTH BPMN20.xsd and the freshly generated
-// extension XSD; xmllint then validates core + extension together. BPMN20.xsd
-// is NOT modified.
-//
-// WHICH: every descriptor of this repository that .bpmnlintrc registers under
-// "moddleExtensions" (tools/lib/config.mjs; the run fails if an
-// extension/model/*.json is not registered), one pass per descriptor, over
-// every diagram under examples/ (tools/lib/diagrams.mjs). Finding no diagram
-// fails. With arguments, the diagrams are the files and the diagrams under the
-// directories they name (resolveDiagrams); a path that does not exist or a
-// directory without a diagram fails:
-//
-//   node tools/validate-xsd-ext.mjs                       # examples/, the gate
+//   node tools/validate-xsd-ext.mjs                       # all of examples/
 //   node tools/validate-xsd-ext.mjs diagrams/order.bpmn   # npm run xsd:ext -- <path>...
 //
-// Lax also means that an element or attribute in the extension namespace that
-// the extension XSD does NOT declare (a typo such as <myext:annotationn>, or
-// myext:prio="3" on a task) is skipped, not rejected. xmllint cannot be told
-// otherwise without changing BPMN20.xsd, so this script also scans each
-// diagram for names in the descriptor's namespace and fails on every one the
-// XSD has no global declaration for where a wildcard admits it: an element
-// whose parent is not in that namespace, and an attribute on an element that
-// is not in it. Everything inside a declared element is checked by xmllint,
-// against that element's content model. For the same reason it fails when a
-// diagram binds the descriptor's prefix to another URI (e.g. another format
-// version, xmlns:myext=".../my-extension/1.1"): that data is in a namespace the
-// extension XSD does not cover, so xmllint would skip all of it.
+// HOW: BPMN20.xsd accepts foreign data with processContents="lax": a validator
+// checks it only if it has a declaration for it. So this script writes a small
+// "driver" schema that imports BPMN20.xsd and the extension XSD, which is generated
+// from the descriptor each time, and gives it to xmllint.
 //
-// SELF-CHECKS, run before any example; a failure prints xmllint's own output:
-//   1. The driver schema compiles and loads both imports.
-//   2. xmllint applies the extension XSD. A canary diagram with an error only
-//      the extension XSD can find must be rejected for that error: an
-//      undeclared attribute on a declared element or, if the XSD declares no
-//      element, an invalid value of a declared non-string attribute. If it
-//      declares neither, nothing can prove that the schema is applied: the
-//      check is skipped with a loud warning, and only the names are checked.
-//   3. The name scan is engaged: a canary with an undeclared element and an
-//      undeclared attribute must fail for both.
+// Lax also means that a name the extension XSD does not declare, such as the typo
+// <myext:annotationn>, is skipped and not rejected. So the script looks for such
+// names itself, wherever BPMN accepts foreign data. It also fails if a diagram binds
+// the prefix to another URI, since xmllint would skip all of that data.
 //
-// SCOPE: structure only. "Required category", cross-element rules, and other
-// semantics live in the bpmnlint plugin — this does not replace it. The
-// extension XSD is generated on the fly from the moddle descriptor, so it can
-// never drift from the source of truth here.
+// SELF-CHECKS, before any diagram:
+//   1. The driver schema compiles.
+//   2. xmllint applies the extension XSD: a diagram with an error that only this XSD
+//      can find must be rejected. If the XSD declares nothing that can be broken
+//      this way, the check is skipped with a warning.
+//   3. The search for names works: an undeclared element and an undeclared
+//      attribute must both be found.
 //
-// Requires: xmllint (libxml2-utils) and a prior `npm ci`.
+// How paths are read: tools/lib/diagrams.mjs. Which descriptors are used:
+// tools/lib/config.mjs. Needs xmllint (libxml2-utils) and `npm ci`.
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';

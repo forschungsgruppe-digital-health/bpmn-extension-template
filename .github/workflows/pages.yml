@@ -1,76 +1,56 @@
 name: deploy-demo
 
-# Build the demo/ modeler playground and publish it to GitHub Pages.
-# Enable once under Settings -> Pages -> Source: "GitHub Actions".
-# Independent of validate.yml and release-please.yml — a demo deploy is not a
-# package gate and is not coupled to releases.
+# Publishes the demo to GitHub Pages, on every push to main. To turn it on:
+# docs/using-the-template.md#6-publish-the-demo.
 #
-# Until Pages is enabled, pushes to main skip both jobs instead of failing, so
-# a repository generated from this template does not start with a red run.
-# After enabling Pages, deploy once by hand (Actions -> deploy-demo -> Run
-# workflow) or push to main. Re-running a skipped run does not help: a re-run
-# reuses the original event, which still says Pages was off.
+# Until Pages is on, pushes skip both jobs. Re-running a skipped run does not
+# help, because it keeps the old answer: start the workflow by hand once.
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# Least privilege: every job gets a read-only token by default. Only the deploy
-# job, which runs no third-party code from the dependency tree, is granted the
-# scopes actions/deploy-pages needs (see the job below). The build job runs
-# npm ci and vite build and never holds pages/id-token write.
+# Only the job `deploy` can publish, and it runs no code of the repository or
+# its dependencies.
 permissions:
   contents: read
 
-# Never run two Pages deploys at once; let an in-progress run finish.
+# Let a running deploy finish.
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
   build:
-    # Push: run only where Pages is enabled (`has_pages` in the event's
-    # repository data). A manual run always proceeds, so where Pages is still
-    # off it fails in configure-pages with a message saying so, instead of
-    # skipping without a word. deploy needs build, so it is skipped with it.
+    # A push runs only if Pages is on. A run by hand always starts, and fails
+    # with a clear message if it is off.
     if: github.event.repository.has_pages || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    # Job-level permissions replace the workflow-level block for this job.
     permissions:
       contents: read   # check out the repository
       pages: read      # actions/configure-pages reads the Pages site settings
     steps:
-      # Reads the Pages site's URL before anything else runs, so a repository
-      # without Pages fails here, before the install and build.
+      # First, so that a repository without Pages fails before the build.
       - id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # No step pushes with git, so do not leave the token on disk where
-          # later steps (e.g. dependency install scripts) could read it.
+          # No later step can read the token from the disk.
           persist-credentials: false
 
-      # The Node version in .nvmrc (docs/continuous-integration.md#nodejs-versions).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          # npm's download cache (~/.npm), keyed on the hash of
-          # package-lock.json; npm checks every package it takes from there
-          # against the lockfile's integrity hash.
           cache: npm
 
-      # Exactly the committed package-lock.json, the tree the gate checked
-      # (CONTRIBUTING.md#lockfile).
       - name: Install dependencies (workspaces incl. demo)
         run: npm ci --no-audit --no-fund
 
       - name: Build demo
-        # Assets must be requested from the path the site is served from:
-        # /<repo>/ for a project site, / for a <owner>.github.io repository or a
-        # custom domain. configure-pages reports it without a trailing slash
-        # ("/<repo>" or ""), and Vite's `base` needs one.
+        # The path the site is served from: /<repo>/ for a project, / for a
+        # <owner>.github.io repository or a domain of your own.
         run: npm --prefix demo run build
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
@@ -82,7 +62,6 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    # Job-level permissions replace the workflow-level block for this job.
     permissions:
       pages: write      # create the Pages deployment
       id-token: write   # OIDC token that proves where the deployment comes from

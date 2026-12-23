@@ -1,59 +1,41 @@
 #!/usr/bin/env node
 //
-// Publish check: can the next release reach the registries that are turned
-// on, and where does each package go? With --pack, also pack the packages
-// once, for the publish jobs of the release workflow.
+// Publish check: can the next release reach the registries that are turned on, and
+// where does each package go? The gate runs it once NPM_PUBLISH or
+// GITHUB_PACKAGES_PUBLISH is set (tools/lib/publish.mjs says what their values
+// mean). It fails on
+//   - an unknown value of a setting;
+//   - a placeholder or text of the template, or a broken packaging rule
+//     (check-package-conventions.mjs --publish);
+//   - a version that is no SemVer, has build metadata, or is a prerelease without a
+//     usable dist-tag ("latest" for a stable version, "rc" for 1.0.0-rc.1);
+//   - packages with different versions;
+//   - a repository.url other than this repository: npm would refuse the package;
+//   - npmjs.com in a private repository;
+//   - GitHub Packages with a main package outside the owner's scope, or a lint
+//     plugin that would reach no registry;
+//   - capital letters in a name, or "private": true;
+//   - a script that npm would run when it packs or publishes: the release packs
+//     with --ignore-scripts;
+//   - a publishConfig other than "access": "public";
+//   - a host other than github.com.
 //
-// It reads the repository variables NPM_PUBLISH and GITHUB_PACKAGES_PUBLISH
-// (tools/lib/publish.mjs says what their values mean) and, when either turns a
-// registry on, fails on anything that would stop the publish:
-//   - the template placeholders and packaging conventions
-//     (`check-package-conventions.mjs --publish`, run from here);
-//   - a version that is not SemVer, carries build metadata or is a prerelease
-//     without a usable dist-tag ("latest" only for a stable version, else the
-//     prerelease's first word: 1.0.0-rc.1 -> "rc");
-//   - packages of one release with different versions;
-//   - a repository.url other than the repository the release runs in (both
-//     registries link a package by it, npm provenance rejects any other);
-//   - npmjs.com on in a private repository (npm provenance needs a public one);
-//   - GitHub Packages on and the main package outside the owner's scope
-//     (@<owner>/...), or a lint plugin that would reach no registry;
-//   - a package name with capital letters;
-//   - a lifecycle script npm would run at pack or publish time (prepare,
-//     prepack, prepublishOnly, ...): the release packs with --ignore-scripts;
-//   - a publishConfig other than "access": "public", which would override
-//     what the publish jobs set (registry, dist-tag, provenance);
-//   - a repository on another host than github.com (GITHUB_SERVER_URL);
-//   - a package marked "private": true;
-//   - an unknown value of either variable or of --private (REPO_PRIVATE),
-//     before anything else.
-//
-// The gate (validate.yml) runs it whenever one of the variables is set, so a
-// problem fails the PR, or the `verify` job of release-please.yml, before
-// Release Please tags anything. The release workflow's `pack` job runs it
-// again with --pack: it writes one tarball per package and publish-plan.json
-// into <dir>, and the publish jobs publish exactly these files, byte for
-// byte the same to both registries.
-//
-// It cannot see what only the registries know: whether a trusted publisher is
-// set up on npmjs.com, whether the scope exists there, or whether the
-// organization lets workflows create packages on GitHub. The publish jobs
+// It cannot see the settings on npmjs.com or of the organization. The publish jobs
 // report those (docs/publishing.md).
+//
+// With --pack, the release workflow also writes one tarball per package and
+// publish-plan.json. Both registries get exactly these files.
 //
 // Usage:
 //   node tools/check-publish.mjs [--npm true|stage|false] [--github-packages true|false]
 //                                [--repository <owner>/<repo>] [--private true|false]
 //                                [--pack <empty dir>] [--root <dir>]
 // Each option overrides its environment variable: NPM_PUBLISH,
-// GITHUB_PACKAGES_PUBLISH, GITHUB_REPOSITORY, REPO_PRIVATE (the workflows
-// pass github.event.repository.private). GITHUB_SERVER_URL names the host
-// (default https://github.com). --root defaults to the current directory, like
-// check-package-conventions.mjs, which it runs there. Without a repository or
-// its visibility, the checks that need them are skipped and named.
-// Exit 0 = the release can be published (or publishing is off), 1 = it cannot,
-// 2 = usage. With --pack under GitHub Actions, it also writes the sha256 of
-// publish-plan.json as the step output plan-sha256 (GITHUB_OUTPUT), which the
-// release workflow's later jobs check the downloaded plan against.
+// GITHUB_PACKAGES_PUBLISH, GITHUB_REPOSITORY, REPO_PRIVATE. GITHUB_SERVER_URL names
+// the host. --root is the current directory by default. A check that needs a missing
+// value is skipped and named.
+// Exit 0 = can be published, or publishing is off; 1 = cannot; 2 = usage. With --pack
+// in GitHub Actions, it also sets the output plan-sha256, the hash of the plan.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
