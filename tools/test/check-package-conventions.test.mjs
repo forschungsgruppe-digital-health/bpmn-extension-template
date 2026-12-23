@@ -19,6 +19,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TEMPLATE_REPOSITORY, repositoryOf } from '../lib/versions.mjs';
 
 const cli = fileURLToPath(new URL('../check-package-conventions.mjs', import.meta.url));
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -71,10 +72,12 @@ function editJson(dir, file, change) {
 const write = (dir, file, text) => writeFileSync(join(dir, file), text);
 const prepend = (dir, file, text) => write(dir, file, text + readFileSync(join(dir, file), 'utf8'));
 
-// Replace every template placeholder the --publish guard looks for.
+// Replace everything of the template the --publish guard looks for.
 function ownNames(dir) {
   editJson(dir, 'package.json', (pkg) => {
     pkg.name = 'bpmn-js-acme-flow';
+    pkg.description = 'Acme flow annotations for bpmn-js.';
+    pkg.author = 'Acme Inc.';
     pkg.homepage = 'https://github.com/acme/bpmn-js-acme-flow#readme';
     pkg.bugs = { url: 'https://github.com/acme/bpmn-js-acme-flow/issues' };
     pkg.repository = { type: 'git', url: 'git+https://github.com/acme/bpmn-js-acme-flow.git' };
@@ -92,6 +95,36 @@ function ownNames(dir) {
     const text = readFileSync(join(dir, file), 'utf8');
     write(dir, file, text.replace(/^Copyright .*$/m, 'Copyright (c) 2026 Acme Inc.'));
   }
+  write(dir, 'README.md', '# Acme flow\n');
+  write(dir, `${PLUGIN}/README.md`, '# bpmnlint-plugin-acmeflow\n');
+}
+
+// What still describes the template or names its holder after the rename. Set
+// explicitly, as in placeholderNames().
+const TEMPLATE_URL = `https://github.com/${TEMPLATE_REPOSITORY}`;
+const TEMPLATE_HOLDER = 'Forschungsgruppe Digital Health';
+function templateTexts(dir) {
+  ownNames(dir);
+  editJson(dir, 'package.json', (pkg) => {
+    pkg.description = 'Template for a custom BPMN 2.0 / bpmn.io extension with automated conformance checks.';
+    pkg.author = { name: TEMPLATE_HOLDER };
+    pkg.homepage = `${TEMPLATE_URL}#readme`;
+    pkg.bugs = { url: `${TEMPLATE_URL}/issues` };
+  });
+  editJson(dir, `${PLUGIN}/package.json`, (pkg) => { pkg.repository = { url: `git+${TEMPLATE_URL}.git`, directory: PLUGIN }; });
+  write(dir, `${PLUGIN}/LICENSE`, `MIT License\n\nCopyright (c) 2026 ${TEMPLATE_HOLDER}\n`);
+  write(dir, `${PLUGIN}/README.md`, `# Plugin\n\nMore in [usage](${TEMPLATE_URL}/blob/main/docs/usage.md).\n`);
+  write(dir, 'README.md', '# BPMN Extension Template\n');
+  write(dir, 'SECURITY.md', `# Security\n\n<${TEMPLATE_URL}/security/advisories/new>\n`);
+}
+
+// docs/templates/ copied to the root and not filled in.
+function unfilled(dir) {
+  ownNames(dir);
+  write(dir, 'README.md', [
+    '# {{TITLE}}', '<!-- template: one sentence -->', '{{SUMMARY}} {{TITLE}}', 'Runs on ${{ github.sha }} and {{lower}}.', ''
+  ].join('\n'));
+  write(dir, 'CITATION.cff', '# template: fill this in\ntitle: "{{TITLE}}"\n');
 }
 
 // The template's placeholders, set explicitly so the cases do not depend on
@@ -310,7 +343,25 @@ const failing = [
     violation(DESCRIPTOR, '"name" "MyExtension" is the template\'s placeholder'),
     violation('LICENSE', 'still has the placeholder "<year>"'),
     violation(`${PLUGIN}/LICENSE`, 'still has the placeholder "<year>"'),
-    /^Rename the template's placeholders before publishing/m
+    /^Replace what is left of the template before publishing/m
+  ], ['--publish']],
+  ['the template\'s texts with --publish', templateTexts, [
+    violation('package.json', '"description" still describes the template'),
+    violation('package.json', `"author" still names the template's author "${TEMPLATE_HOLDER}"`),
+    violation('package.json', `"homepage" ${esc(TEMPLATE_URL)}#readme leads to the template`),
+    violation('package.json', `"bugs" ${esc(TEMPLATE_URL)}/issues leads to the template`),
+    violation(`${PLUGIN}/package.json`, '"repository" still names the template'),
+    violation(`${PLUGIN}/LICENSE`, `still names the template's copyright holder \\("Copyright \\(c\\) 2026 ${TEMPLATE_HOLDER}"\\)`),
+    violation(`${PLUGIN}/README.md:3`, 'links to a page of the template'),
+    violation('README.md', "is still the template's; replace it with docs/templates/README\\.md"),
+    violation('SECURITY.md:3', 'links to a page of the template'),
+    /^Replace what is left of the template before publishing/m
+  ], ['--publish']],
+  ['an unfilled README and CITATION.cff with --publish', unfilled, [
+    violation('README.md', 'fill in \\{\\{TITLE\\}\\}, \\{\\{SUMMARY\\}\\}$'),
+    violation('README.md', 'delete the notes that start with "template:"'),
+    violation('CITATION.cff', 'fill in \\{\\{TITLE\\}\\}$'),
+    violation('CITATION.cff', 'delete the notes that start with "template:"')
   ], ['--publish']]
 ];
 
@@ -351,10 +402,62 @@ const passing = [
     p.exports = { import: p.exports['.'], default: p.exports['.'] };
   })],
   ['placeholders without --publish', placeholderNames],
-  ['own names with --publish', ownNames, ['--publish']]
+  ['own names with --publish', ownNames, ['--publish']],
+  ['a credit to the template with --publish', (d) => {
+    ownNames(d);
+    write(d, 'README.md', [
+      '# Acme flow', '', `Created from the [template](${TEMPLATE_URL}). \${{ github.sha }}`,
+      `Its [README](${TEMPLATE_URL}#readme), [release](${TEMPLATE_URL}/releases/tag/v1.0.0), [commit](${TEMPLATE_URL}/tree/0123abc).`, ''
+    ].join('\n'));
+    // The template's MIT notice, kept above the own one.
+    write(d, `${PLUGIN}/LICENSE`, `MIT License\n\nCopyright (c) 2026 ${TEMPLATE_HOLDER}\nCopyright (c) 2026 Acme\n`);
+  }, ['--publish']],
+  // The template's own organization stays the holder of what it creates.
+  ['the same holder in the template\'s organization with --publish', (d) => {
+    ownNames(d);
+    editJson(d, 'package.json', (p) => {
+      p.author = TEMPLATE_HOLDER;
+      p.repository.url = `git+https://github.com/${TEMPLATE_REPOSITORY.split('/')[0]}/bpmn-js-acme-flow.git`;
+    });
+    for (const file of ['LICENSE', `${PLUGIN}/LICENSE`]) write(d, file, `MIT License\n\nCopyright (c) 2026 ${TEMPLATE_HOLDER}\n`);
+  }, ['--publish']]
 ];
 
 describe('check-package-conventions', { concurrency: true }, () => {
+  test('without --publish, a repository created from the template gets its leftovers as a note', async () => {
+    const r = await check('leftovers-note', templateTexts, []);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^note: this still describes the template; /m);
+    assert.match(r.out, violation('README.md', "is still the template's"));
+    const own = await check('no-note', ownNames, []);
+    assert.doesNotMatch(own.out, /^note:/m);
+    // In the template itself, all of this is on purpose.
+    const template = await check('template', (d) => {
+      templateTexts(d);
+      editJson(d, 'package.json', (p) => { p.repository.url = `git+${TEMPLATE_URL}.git`; });
+    }, []);
+    assert.equal(template.code, 0, template.out);
+    assert.doesNotMatch(template.out, /^note:/m);
+  });
+
+  // A repository created from the template may fill in or delete docs/templates/.
+  const own = repositoryOf(JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))) !== TEMPLATE_REPOSITORY;
+  test('docs/templates/, filled in and without its notes, passes with --publish',
+    { skip: own && 'not the template' }, async () => {
+      const r = await check('filled-in', (d) => {
+        ownNames(d);
+        for (const file of ['README.md', 'CITATION.cff']) {
+          const text = readFileSync(join(ROOT, 'docs/templates', file), 'utf8');
+          assert.match(text, /template:/);
+          write(d, file, text
+            .replace(/<!--\s*template:[\s\S]*?-->/g, '')
+            .replace(/^\s*# template:.*\r?\n/gm, '')
+            .replace(/\{\{[A-Z_]+\}\}/g, 'acme'));
+        }
+      }, ['--publish']);
+      assert.equal(r.code, 0, r.out);
+    });
+
   for (const [name, edit, expected, args = []] of failing) {
     test(`fails on ${name}`, async () => {
       const r = await check(name, edit, args);

@@ -94,11 +94,16 @@ fails on the template itself by design.
 - In a repo created from this template, `LICENSE` and its copy
   `extension/lint/bpmnlint-plugin-myext/LICENSE` name your own copyright
   holder and year, and the `author` field in `package.json` names your own
-  holder. None of them may still say `Forschungsgruppe Digital Health` (the
-  template's holder); `npm run conventions -- --publish` catches `<year>` and
-  `<your name>` but not the template's holder, so check that by hand. Leave
-  `skills/architecture-review/LICENSE` (the vendored skill's upstream notice)
-  as is.
+  holder. `npm run conventions -- --publish` fails on `<year>`,
+  `<your name>` and, outside the template's own organization, on its holder
+  `Forschungsgruppe Digital Health`; inside it, check by hand that this is the
+  right holder. Leave `skills/architecture-review/LICENSE` (the vendored
+  skill's upstream notice) as is.
+- In a repo created from this template, `README.md` is its own (from
+  `docs/templates/README.md`), with no `{{…}}` and no `template:` note left,
+  and so is `CITATION.cff`, if there is one. The same command checks this, the
+  package `description`, and links to the template's pages. Check by hand what
+  it cannot know: that the text, the funding note and the citation are true.
 - In a repo created from this template, `SECURITY.md` sends reporters to your
   own repository's private vulnerability reporting (or another private
   contact), not to `forschungsgruppe-digital-health/bpmn-extension-template`,

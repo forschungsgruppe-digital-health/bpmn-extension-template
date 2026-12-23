@@ -762,7 +762,9 @@ of `release-please.yml`, before Release Please tags anything. It fails on
 - a template placeholder or a packaging convention
   (`npm run conventions -- --publish`): `<year>`/`<your name>` in a
   `LICENSE`, a package name, descriptor `prefix` or descriptor `name` that is
-  still the template's, an `example.com` URI;
+  still the template's, an `example.com` URI, and whatever else still describes
+  the template (description, holder, README, links; the full list is in
+  [Naming and packaging rules](docs/packaging.md#naming-and-packaging-rules));
 - a version that is not SemVer, has build metadata (`+build.1`, which npm
   drops), or is a prerelease whose first identifier is not a word of letters
   and hyphens that npm can take as a dist-tag (`1.0.0-rc.1` is fine;

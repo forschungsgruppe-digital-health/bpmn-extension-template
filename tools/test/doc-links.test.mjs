@@ -9,6 +9,9 @@
 // from the template replaces that page (docs/using-the-template.md), and the
 // links would break there.
 //
+// The files in docs/templates/ are written for the repository root, so their
+// links are read from there.
+//
 // Run: npm run test:tools
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -68,6 +71,8 @@ function targets(text) {
   ];
 }
 
+const TEMPLATES = 'docs/templates/';
+
 /** What is wrong with the links of `files`, a map of paths to Markdown texts. */
 function linkProblems({ files, exists, repository }) {
   const problems = [];
@@ -76,13 +81,17 @@ function linkProblems({ files, exists, repository }) {
   // The repository's front page shows README.md, so a fragment names one of its headings.
   const home = repository && new RegExp(`${url}/?#`, 'i');
   for (const [file, text] of files) {
+    const template = file.startsWith(TEMPLATES);
+    const from = template ? file.slice(TEMPLATES.length) : file;
     for (const target of targets(text)) {
+      if (template && target.startsWith('{{')) continue;
       const local = repository ? target.replace(home, '/README.md#').replace(self, '/') : target;
       if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(local)) continue;
       const [path, fragment] = decodeURI(local).split('#');
       const resolved = !path
         ? file
-        : posix.normalize(path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(file), path)).replace(/\/$/, '');
+        : posix.normalize(path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(from), path)).replace(/\/$/, '');
+      if (template && exists(TEMPLATES + resolved)) continue;
       // Read from /blob/main/, ../../issues is a page of the repository on GitHub.
       if (/^\.\.\/\.\.\/(?!\.\.)/.test(resolved)) continue;
       if (resolved.startsWith('../') || !exists(resolved)) {
@@ -129,13 +138,15 @@ test('reports a missing file, a missing heading and a link to a heading of READM
       '[front](https://github.com/acme/x#title)'
     ].join('\n')]
   ]);
-  const exists = (path) => files.has(path) || path === 'docs';
+  files.set('docs/templates/README.md', '[a](docs/a.md#dup) [c](CITATION.cff) [self](#home)\n\n# Home\n\n[bad](a.md) [{{X}}]({{URL}})\n');
+  const exists = (path) => files.has(path) || path === 'docs' || path === 'docs/templates/CITATION.cff';
   assert.deepEqual(linkProblems({ files, exists, repository: 'acme/x' }).map((p) => p.replace(/^docs\/a\.md: /, '')), [
     '../README.md#title links to a heading of README.md, which a repository created from the template replaces; link to a page under docs/',
     'b.md leads to docs/b.md, which does not exist',
     '#not-a-heading: docs/a.md has no heading "#not-a-heading"',
     '../../outside.md leads to ../outside.md, which does not exist',
     'https://github.com/acme/x/blob/main/docs/a.md#nope: docs/a.md has no heading "#nope"',
-    'https://github.com/acme/x#title links to a heading of README.md, which a repository created from the template replaces; link to a page under docs/'
+    'https://github.com/acme/x#title links to a heading of README.md, which a repository created from the template replaces; link to a page under docs/',
+    'docs/templates/README.md: a.md leads to a.md, which does not exist'
   ]);
 });

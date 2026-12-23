@@ -104,8 +104,14 @@ file list `npm pack --dry-run` reports, i.e. what `npm publish` would upload:
   descriptor `name` that is still the template's (see
   [Renaming the placeholder](using-the-template.md#renaming-the-placeholder)),
   and an `example.com` (or other reserved example domain) URI in the descriptor,
-  `homepage`, `bugs` or `repository`. `npm run validate` runs without the flag,
-  since the template itself is made of these placeholders.
+  `homepage`, `bugs` or `repository`. It fails as well while something else
+  still describes the template: its `description` or `repository`, its author or
+  copyright holder (outside the template's own organization, and unless your own
+  copyright line stands next to it), a link to one of its pages in `homepage`,
+  `bugs`, `README.md`, `SECURITY.md` or the plugin's `README.md`, its `README.md`, or a `{{…}}` or `template:` note left in `README.md` or
+  `CITATION.cff` (see [Your README](using-the-template.md#your-readme)).
+  `npm run validate` runs without the flag, since the template itself is made of
+  all this; in a repository created from it, it prints what is left as a note.
 
 ## Supported bpmn.io versions
 

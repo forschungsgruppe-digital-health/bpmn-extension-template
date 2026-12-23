@@ -1,0 +1,33 @@
+# template: Copy this file to the repository root; GitHub then shows "Cite this
+# template: repository". Fill in every {{...}} and delete every line that starts
+# template: with "# template:". Format: https://citation-file-format.github.io/
+cff-version: 1.2.0
+message: If you use this software, please cite it using the metadata from this file.
+type: software
+title: "{{TITLE}}"
+abstract: "{{SUMMARY}}"
+# template: One entry per author. Add orcid: "https://orcid.org/..." where there is one.
+authors:
+  - family-names: "{{FAMILY_NAMES}}"
+    given-names: "{{GIVEN_NAMES}}"
+    affiliation: "{{AFFILIATION}}"
+repository-code: "https://github.com/{{REPOSITORY}}"
+license: MIT
+keywords:
+  - BPMN
+  - bpmn-js
+  - bpmnlint
+# template: To state the version, add the next line without "# template: ", with
+# template: the version in package.json, and "CITATION.cff" to "extra-files" in
+# template: release-please-config.json. Release Please then updates it, and
+# template: `npm run versions` compares it.
+# template: version: 0.0.0 # x-release-please-version
+# template: With an archived release (e.g. Zenodo), add its concept DOI: doi: 10.5281/zenodo....
+# template: The grant. Delete "references" if the work is not funded.
+references:
+  - type: grant
+    title: "{{PROJECT}}"
+    number: "{{GRANT_NUMBER}}"
+    authors:
+      - name: "{{FUNDER}}"
+    url: "{{PROJECT_URL}}"
