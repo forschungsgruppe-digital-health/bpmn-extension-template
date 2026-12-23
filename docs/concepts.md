@@ -1,8 +1,7 @@
 # Concepts — what a BPMN extension is and how the pieces fit together
 
-A primer for anyone new to the [bpmn.io](https://bpmn.io) stack. If you already
-know bpmn-js and bpmn-moddle, the root [`README.md`](../README.md) is enough —
-start there. This page fills in the background the README assumes.
+A primer for anyone new to the [bpmn.io](https://bpmn.io) stack: the background
+the other pages assume. If you already know bpmn-js and bpmn-moddle, skip it.
 
 ---
 
@@ -121,9 +120,9 @@ own.
   `diagram-js/lib/command/CommandInterceptor`. Those imports have to resolve to
   the diagram-js that bpmn-js runs on. Declaring the peer up front follows the
   bpmn.io convention (bpmn-js-properties-panel declares `diagram-js` as a peer
-  too), which the naming rules in the
-  [README](../README.md#versioning--publishing) and the `bpmn-naming-publishing`
-  skill require (`npm run conventions` fails without the peer), and lets you
+  too), which the
+  [packaging rules](packaging.md#naming-and-packaging-rules) and the
+  `bpmn-naming-publishing` skill require (`npm run conventions` fails without the peer), and lets you
   add such imports without changing the package contract. Keep its floor in
   step with bpmn-js: bpmn-js 17 depends on diagram-js 14 and bpmn-js 18 on
   diagram-js 15, so `bpmn-js >=17` pairs with `diagram-js >=14`.
@@ -146,8 +145,8 @@ with the same range `demo/package.json` uses where the demo lists it, so
 `npm install` puts one copy in the root `node_modules/` that both
 `extension/src/` and `demo/` resolve. Those ranges are the versions the repo
 installs, builds the demo with and lets you try by hand; the lower floors of
-the peer ranges are declared but not built or tested. The README lists both
-under [Versioning & publishing](../README.md#versioning--publishing).
+the peer ranges are declared but not built or tested. Both are listed
+under [Supported bpmn.io versions](packaging.md#supported-bpmnio-versions).
 
 ---
 
@@ -267,7 +266,8 @@ flowchart LR
   standard-conformant.
 
 The deterministic tools — not any reading of the diagram — make the pass/fail
-call. See [`README.md`](../README.md) for the exact commands and the CI wiring.
+call. [Validation pipeline](validation.md) lists the commands,
+[Continuous integration](continuous-integration.md) where they run.
 
 ### Wiring it into a modeler — `moddleExtensions` vs `additionalModules`
 
@@ -295,9 +295,8 @@ two separate slots, and the distinction *is* the mental model:
 
 So the descriptor (`bpmn-js-my-extension/moddle`) goes in one slot (so the data
 is *understood*) and an editor module in the other (so the data is
-*editable*). The README's
-[Consuming the extension](../README.md#consuming-the-extension) lists every
-import path. The [`demo/`](../demo/) playground is a runnable instance of the
+*editable*).
+[Using the extension](usage.md#import-paths) lists every import path. The [`demo/`](../demo/) playground is a runnable instance of the
 diagram above: it constructs a `Modeler` with **both** slots wired to the real
 `extension/` artifacts, so you can watch your data flow from XML → objects →
 editor and back. See [`demo/README.md`](../demo/README.md).
@@ -354,5 +353,4 @@ editor and back. See [`demo/README.md`](../demo/README.md).
 
 ---
 
-New to the workflow next? Go back to [`README.md`](../README.md) →
-**Using the template**.
+Next: [Using the template](using-the-template.md).

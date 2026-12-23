@@ -200,7 +200,7 @@ function runJobs({ results = {}, outputs = {}, vars = {}, isPrivate = false } = 
 }
 
 test('a release reaches pack and the publish jobs, whatever happens to the release PR', () => {
-  const created = { release_created: 'true', tag_name: 'bpmn-js-my-extension-v1.2.3', sha: 'the-sha' };
+  const created = { release_created: 'true', tag_name: 'bpmn-js-acme-v1.2.3', sha: 'the-sha' };
   const ran = (done) => Object.keys(done).filter((name) => done[name] !== 'skipped').sort();
   const npm = { NPM_PUBLISH: 'true' };
   const both = { NPM_PUBLISH: 'stage', GITHUB_PACKAGES_PUBLISH: 'true' };
@@ -340,21 +340,21 @@ process.stdout.write(JSON.stringify(route.body ?? {}));
 test('recover hands on only the release this attempt met for this commit, and swaps only its labels', () => {
   const R = 'repos/acme-org/bpmn-js-acme';
   const SHA = 'c0ffee'.padEnd(40, '0');
-  const TAG = 'bpmn-js-my-extension-v1.2.3';
+  const TAG = 'bpmn-js-acme-v1.2.3';
   const PULLS = `GET ${R}/commits/${SHA}/pulls`;
   const manifest = Buffer.from('{\n  ".": "1.2.3"\n}\n').toString('base64');
   const PENDING = [{ name: 'autorelease: pending' }];
   const TAGGED = [{ name: 'autorelease: tagged' }];
   const pr = (change = {}) => ({
     number: 45, merged_at: '2026-12-23T10:00:00Z', merge_commit_sha: SHA, base: { ref: 'main' },
-    head: { ref: 'release-please--branches--main--components--bpmn-js-my-extension' },
+    head: { ref: 'release-please--branches--main--components--bpmn-js-acme' },
     labels: PENDING, ...change
   });
   const releaseOf = (change = {}) => ({ tag_name: TAG, target_commitish: SHA, draft: false, ...change });
   const routes = (change = {}) => ({
     [PULLS]: { body: [pr()] },
     [`GET ${R}/contents/.release-please-manifest.json?ref=${SHA}`]: { body: { content: manifest } },
-    [`GET ${R}/releases?per_page=100`]: { body: [[releaseOf(), releaseOf({ tag_name: 'bpmn-js-my-extension-v1.2.2', target_commitish: '0'.repeat(40) })]] },
+    [`GET ${R}/releases?per_page=100`]: { body: [[releaseOf(), releaseOf({ tag_name: 'bpmn-js-acme-v1.2.2', target_commitish: '0'.repeat(40) })]] },
     [`GET ${R}/git/ref/tags/${TAG}`]: { body: { object: { type: 'commit', sha: SHA } } },
     [`DELETE ${R}/issues/45/labels/autorelease%3A%20pending`]: { body: [] },
     [`POST ${R}/issues/45/labels`]: { body: [] },
@@ -413,7 +413,7 @@ test('recover hands on only the release this attempt met for this commit, and sw
     assert.equal(r.noted, '45');
     assert.equal(r.code, 0, r.out);
     assert.equal(r.output, handedOn);
-    assert.match(r.out, /^::warning title=Release recovered::The release bpmn-js-my-extension-v1\.2\.3 of c0ffee/m);
+    assert.match(r.out, /^::warning title=Release recovered::The release bpmn-js-acme-v1\.2\.3 of c0ffee/m);
     assert.deepEqual(writes(r), expected, JSON.stringify(labels));
   }
   // A tag without the component; every read failing twice (gh writes the
@@ -465,9 +465,9 @@ test('recover hands on only the release this attempt met for this commit, and sw
     'no release of this commit': [{ after: releases(releaseOf({ target_commitish: '0'.repeat(40) })) }, /0 GitHub Releases were made for/],
     'a draft only': [{ after: releases(releaseOf({ draft: true })) }, /0 GitHub Releases were made for/],
     'two releases of this commit': [{ after: releases(releaseOf(), releaseOf({ tag_name: 'v1.2.3' })) }, /2 GitHub Releases were made for/],
-    'a tag of another version': [{ after: releases(releaseOf({ tag_name: 'bpmn-js-my-extension-v1.2.4' })) }, /has the tag bpmn-js-my-extension-v1\.2\.4, not one of version 1\.2\.3/],
+    'a tag of another version': [{ after: releases(releaseOf({ tag_name: 'bpmn-js-acme-v1.2.4' })) }, /has the tag bpmn-js-acme-v1\.2\.4, not one of version 1\.2\.3/],
     'a tag with other characters': [{ after: releases(releaseOf({ tag_name: 'x;y-v1.2.3' })) }, /has the tag x;y-v1\.2\.3/],
-    'a tag of a longer version': [{ after: releases(releaseOf({ tag_name: 'bpmn-js-my-extension-v11.2.3' })) }, /not one of version 1\.2\.3/],
+    'a tag of a longer version': [{ after: releases(releaseOf({ tag_name: 'bpmn-js-acme-v11.2.3' })) }, /not one of version 1\.2\.3/],
     'a tag without the separator': [{ after: releases(releaseOf({ tag_name: 'xv1.2.3' })) }, /not one of version 1\.2\.3/],
     'a tag without the v': [{ after: releases(releaseOf({ tag_name: 'x1.2.3' })) }, /not one of version 1\.2\.3/],
     'a tag on another commit': [{ after: { [`GET ${R}/git/ref/tags/${TAG}`]: { body: { object: { type: 'commit', sha: 'f'.repeat(40) } } } } }, /the tag .* does not point at/],

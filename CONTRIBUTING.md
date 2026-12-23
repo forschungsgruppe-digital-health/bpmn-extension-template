@@ -11,8 +11,8 @@ in [`SECURITY.md`](SECURITY.md).
 ## Development setup
 
 Prerequisites (the [dev container](.devcontainer/devcontainer.json) provides
-all of them; details in the README under
-[Prerequisites](README.md#prerequisites)):
+all of them; details under
+[Prerequisites](docs/using-the-template.md#prerequisites)):
 
 - **Node.js >= 22.12** with npm. The `engines` field declares it and `.npmrc`
   sets `engine-strict=true`, so `npm ci` and `npm install` fail with
@@ -28,48 +28,35 @@ all of them; details in the README under
 ```bash
 npm ci             # Node 22.12+ (24 in .nvmrc); installs package-lock.json, workspaces included (lint plugin + demo)
 npm run validate   # full gate, the same one CI runs
-npm run demo       # optional: interactive modeler playground at http://localhost:5173
+npm run demo
 ```
+
+`npm run demo` is optional: the interactive modeler playground at
+<http://localhost:5173>.
 
 `package-lock.json` is committed, and `npm ci` installs exactly the tree it
 pins, the same one CI, the Pages build and the dev container install. To add,
 remove or update a dependency, see [Lockfile](#lockfile).
 
-`npm run validate` chains every check CI enforces, in this order: positive lint,
-negative lint, round-trip, XSD core, extension-XSD drift guard, XSD core +
-extension, conventions, the version check, the tool smoke tests, the lint rule
-tests, the `extension/src/` syntax check, the demo build, and the package smoke
-test. It stops at the first failure. CI runs it on Node 22 and 24 and then
-also runs `npm audit --audit-level=high` (see
-[npm audit in CI](#npm-audit-in-ci)).
-Individual checks:
+`npm run validate` runs every check CI enforces and stops at the first failure.
+CI runs it on Node 22 and 24 and then also runs
+`npm audit --audit-level=high` (see [npm audit in CI](#npm-audit-in-ci)).
+[Validation pipeline](docs/validation.md) lists each check, its command and what
+it fails on. These commands are not part of it:
 
 | Command | Purpose |
 |---------|---------|
-| `npm run lint:valid` | `examples/valid/` must pass lint; fails if it holds no diagram |
-| `npm run lint:invalid:expect-fail` | every fixture in `examples/invalid/<rule id>/`, linted on its own, must be rejected by exactly that rule (set to `error`) and reported by no other; a crash, parse error or import warning counts as a failure, and so does a rule of the lint plugin without a fixture (negative test) |
-| `npm run lint:invalid` | raw lint run over all of `examples/invalid/` at once; exits non-zero (for debugging the negative test) |
-| `npm run roundtrip` | extension data round-trips through `bpmn-moddle` unchanged: no warning, no value moddle converts lossily on read, no difference after `toXML` and a second `fromXML`; no registered prefix bound to another URI; every positive fixture holds data of a descriptor, and every descriptor is used by one |
-| `npm run xsd` | BPMN core validates against `BPMN20.xsd`; fails if `examples/` holds no diagram |
 | `npm run xsd:gen` | regenerate `extension/model/*.xsd` from every registered descriptor; commit the result |
-| `npm run xsd:gen:check` | every committed extension XSD is up to date and compiles, and the generator raised no warning (drift guard, `--strict`) |
-| `npm run xsd:ext` | examples validate against BPMN core + each extension XSD, use no extension element or attribute the XSD does not declare, and bind no extension prefix to another URI |
-| `npm run conventions` | both published packages (root `package.json` and the lint plugin) follow the bpmn.io naming and packaging rules: names, `license` and LICENSE file, the `repository.url` npm provenance needs, the bpmn.io UI stack as peers only, an entry point (`exports` with a `.` entry, or `main`) whose targets are in the tarball (`npm pack --dry-run`), and a declaration for every package a shipped script imports. `npm run conventions -- --publish` (run by `npm run publish:check`) also fails on the template's placeholders |
-| `npm run versions` | every file that carries the release version carries the one in `.release-please-manifest.json`: `version` in the root `package.json`, the root and root-package versions in `package-lock.json`, and every `extra-files` entry of `release-please-config.json` (the lint-plugin `package.json`, the lint-plugin workspace entry in `package-lock.json`, the descriptor's `version`, the XSD line marked `x-release-please-version`). Also fails on an `extra-files` path that does not exist, on a registered descriptor, its XSD or the published lint plugin (`package.json` and lockfile entry) that `extra-files` does not list, and on an entry it cannot read the way Release Please does (no `type`, a glob, another updater, a path Release Please rejects). Read-only (see *How a release happens*) |
-| `npm run test:tools` | smoke tests for the checkers in `tools/` (`tools/test/**/*.test.mjs`, `node --test`), plus five repository guards: the skill links, that every action under `.github/` is pinned to a full commit SHA (see [Pinned actions](#pinned-actions)), that the Node.js versions agree (see [Node.js versions](#nodejs-versions)), that the publish jobs of `release-please.yml` keep their layout and behave (no job that can publish runs repository code or installs dependencies, each publishes only the packed tarballs and waits for `attest`; the plan reader and the run steps of `attest` and the publish jobs are run, each with its own `env:` and `if:`, with a stand-in for npm; see [Publishing to npm and GitHub Packages](#publishing-to-npm-and-github-packages)), and that the JSON files Release Please rewrites are already in the layout it writes them in (see [How a release happens](#how-a-release-happens)) |
-| `npm run test:lint` | RuleTester tests for the lint plugin's rules (`extension/lint/**/test/**/*.test.mjs`, `node --test`) |
-| `npm run src:syntax` | every script under `extension/src/` parses (`node --check`), imported or not |
-| `npm run demo:build` | the demo bundles `extension/src/` against the real bpmn-js / properties-panel stack, so broken imports and removed exports fail |
-| `npm run package:smoke` | packs the package, installs the tarball into a scratch consumer with only the required peers, resolves every `exports` entry and bundles the main entry with Vite (then `./properties-panel` with the optional peers). Then packs the lint plugin, installs it with the main package and bpmnlint (npm's linked strategy) and lints the examples with the consumer `.bpmnlintrc`; the reports must equal the repo's. Needs the npm registry or a warm npm cache |
-| `npm run publish:check` | not part of `npm run validate`: whether a release can reach the registries the repository variables `NPM_PUBLISH` and `GITHUB_PACKAGES_PUBLISH` turn on, and where each package goes. Fails on an unknown value of either variable, a template placeholder (`conventions -- --publish`), a version without a usable dist-tag, packages with different versions, a name with capital letters, a package marked `"private": true`, a `repository.url` of another repository, npmjs.com in a private repository, a main package outside the owner's scope with GitHub Packages on, a lint plugin that would reach no registry, a lifecycle script npm would run when packing or publishing, a `publishConfig` other than `"access": "public"` and a host other than github.com. CI runs it in the gate whenever one of the variables is set; to try a setting before you set it, pass it: `npm run publish:check -- --npm stage --github-packages true --repository <owner>/<repo> --private false`. See [Publishing to npm and GitHub Packages](#publishing-to-npm-and-github-packages) |
-| `npm run demo` | (optional) interactive modeler playground — not a pass/fail gate |
+| `npm run lint:invalid` | raw lint run over all of `examples/invalid/` at once; exits non-zero (for debugging the negative test) |
+| `npm run publish:check` | whether a release can reach the registries `NPM_PUBLISH` and `GITHUB_PACKAGES_PUBLISH` turn on, and where each package goes (see [What is checked, and when](#what-is-checked-and-when)). To try a setting before you set it, pass it: `npm run publish:check -- --npm stage --github-packages true --repository <owner>/<repo> --private false` |
+| `npm run version:reset` | once, in a repository created from this template: start its own version history (see [How a release happens](#how-a-release-happens)) |
+| `npm run demo` | the interactive modeler playground |
 
-Without arguments, the checks above read the diagrams under `examples/` only,
-which is what the gate runs. To check a diagram anywhere else, name it: `node tools/lint.mjs <file>...`,
-`npm run roundtrip -- <file>...`, `npm run xsd -- <file>...` and
+The gate reads the diagrams under `examples/` only. To check a diagram anywhere
+else, name it: `node tools/lint.mjs <file>...`, `npm run roundtrip -- <file>...`, `npm run xsd -- <file>...` and
 `npm run xsd:ext -- <file>...` take files or directories and fail on a path
 that does not exist or a directory without a diagram (see
-[Checking your own diagrams](README.md#checking-your-own-diagrams)).
+[Checking your own diagrams](docs/validation.md#checking-your-own-diagrams)).
 
 bpmnlint, the round-trip, the XSD generator (and its drift guard),
 `xsd:ext`, the version check, the tests and the demo read the descriptors from
@@ -82,7 +69,7 @@ with one rule (any `.bpmn` file under `examples/`, in any letter case and at
 any depth), and fails instead of passing when there is none. Each positive fixture must hold data of
 your types, in the descriptor's own namespace URI: one without it, or with data
 in another format version of the namespace, fails the round-trip. See
-[Fixtures](README.md#fixtures) in the README.
+[Fixtures](docs/validation.md#fixtures).
 
 For every lint rule you add, add a positive fixture in `examples/valid/` **and**
 a deliberately broken one in `examples/invalid/<rule id>/`, the rule's id as
@@ -93,7 +80,7 @@ fixture must violate that rule and nothing else: `npm run lint:invalid:expect-fa
 lints each fixture on its own and fails if its rule reports nothing, if any
 other rule reports anything, and if a rule under the plugin's `rules/` has no
 fixture. It must also be structurally sound, since the round-trip, `xsd` and
-`xsd:ext` check `examples/invalid/` too (see [Fixtures](README.md#fixtures));
+`xsd:ext` check `examples/invalid/` too (see [Fixtures](docs/validation.md#fixtures));
 tests of the structural checks against broken diagrams go in `tools/test/`.
 The fixtures prove the rule fires in a real diagram; the test pins down each
 valid and invalid case and the exact report (`id`, `message`, `path`). Copy
@@ -120,7 +107,7 @@ and fails on any other `require` and on a file missing from the tarball.
 When you bump a peer (`bpmn-js`, `diagram-js`, `@bpmn-io/properties-panel`,
 `bpmn-js-properties-panel`), change its range in the root `devDependencies` and,
 where it is listed, in `demo/package.json` together, then update the peer table
-under [Versioning & publishing](README.md#versioning--publishing). Matching
+under [Supported bpmn.io versions](docs/packaging.md#supported-bpmnio-versions). Matching
 ranges keep a single installed copy for `extension/src/` and the demo. Run
 `npm run demo:build` and `npm run package:smoke` afterwards: they are the steps
 that bundle `extension/src/` against the bpmn-js stack.
@@ -426,12 +413,12 @@ CI runs the full gate on every Dependabot PR; review it like any other. When
 an update raises the major of a peer (`bpmn-js`, `diagram-js`, the properties
 panels) or of `bpmnlint`, follow the peer-bump steps under
 [Development setup](#development-setup): root and `demo/package.json` ranges
-must still match, and the peer table in the README must be updated. Decide the
+must still match, and the peer table in `docs/packaging.md` must be updated. Decide the
 `peerDependencies` ranges of the package and of the lint plugin yourself: they
 are a promise to consumers.
 
 Dependabot **security** updates are a repository setting (see
-[Repository security settings](README.md#repository-security-settings)), not
+[Repository security settings](docs/using-the-template.md#repository-security-settings)), not
 part of `dependabot.yml`. They ignore `target-branch` and open against the
 default branch, `main`: change such a PR's base branch to `dev` before you
 merge it. They skip the `commit-message` settings too, so make sure the PR
@@ -492,7 +479,7 @@ gh api repos/actions/checkout/git/tags/<sha from above> --jq '.object.sha'
 
 Update every reference of the action in the same change, and give the job only
 the permissions the action needs (see
-[Continuous integration](README.md#continuous-integration)).
+[Continuous integration](docs/continuous-integration.md)).
 
 ### Node.js versions
 
@@ -524,8 +511,8 @@ The plan:
 1. Until 2027-04-30, the floor stays `>=22.12`, and the matrix tests 22 and
    24.
 2. Then one PR drops `'22'` from the matrix and raises `engines.node` to
-   `>=24`, and updates the Node version stated in `.npmrc`, `README.md`, this
-   file and `AGENTS.md`. The published package then declares Node 22
+   `>=24`, and updates the Node version stated in `.npmrc`, `README.md`,
+   `docs/`, this file and `AGENTS.md`. The published package then declares Node 22
    unsupported: npm warns consumers on Node 22 (`EBADENGINE`), and an install
    with `engine-strict` refuses the package (this repository's `.npmrc` is not
    published, so it does not decide that for them). That is a breaking
@@ -699,6 +686,12 @@ older commit, and that version would then reach no registry.
 
 Never hand-edit any of these versions or `CHANGELOG.md`; let Release Please
 own them (the one exception, a file an updater missed, is described below).
+A repository created from this template resets them once, before its first
+release, with `npm run version:reset` (see
+[Start your own version history](docs/using-the-template.md#start-your-own-version-history)):
+at `0.0.0` Release Please proposes the `initial-version` of
+`release-please-config.json` for the first release, whatever the commits say.
+After the first release that option has no effect.
 `npm run xsd:gen` copies the descriptor's `version` into the XSD, so
 regenerating the XSD keeps its line in step. If you add a file that carries the
 release version, list it under `extra-files` and in the list above;
@@ -714,9 +707,11 @@ Two checks in the gate make sure the files agree
 see a missed descriptor or lint-plugin updater.
 Release Please only logs an `extra-files` path it cannot find, so
 `npm run versions` fails on such a path on the PR that renames or moves the
-file (see *Renaming the placeholder* in `README.md`), and on a registered
-descriptor, its XSD or the published lint plugin (its `package.json` and its
-`package-lock.json` entry) that `extra-files` does not list. An updater that
+file (see
+[Renaming the placeholder](docs/using-the-template.md#renaming-the-placeholder)),
+and on a registered descriptor, its XSD or the published lint plugin (its
+`package.json` and its `package-lock.json` entry) that `extra-files` does not
+list. An updater that
 still misses a file is caught by the version comparison, at the latest on the
 release PR's merge commit, where `verify` then fails and nothing is tagged or
 published. In that case, fix the `extra-files` entry and, in the same PR, set
@@ -766,8 +761,8 @@ of `release-please.yml`, before Release Please tags anything. It fails on
   error, as the jobs' `if:` would not read it as `true`);
 - a template placeholder or a packaging convention
   (`npm run conventions -- --publish`): `<year>`/`<your name>` in a
-  `LICENSE`, a `my-extension`/`myext` package name, the descriptor's `prefix`
-  `myext` or `name` `MyExtension`, an `example.com` URI;
+  `LICENSE`, a package name, descriptor `prefix` or descriptor `name` that is
+  still the template's, an `example.com` URI;
 - a version that is not SemVer, has build metadata (`+build.1`, which npm
   drops), or is a prerelease whose first identifier is not a word of letters
   and hyphens that npm can take as a dist-tag (`1.0.0-rc.1` is fine;
@@ -974,7 +969,7 @@ GitHub Packages takes only scoped packages, in the scope of the repository
 owner in lowercase: `@<owner>/<name>` for the user or organization
 `<owner>`. To publish one name to both registries, give the main package that
 scope, `@<owner>/bpmn-js-<name>` (in step 1 of
-[Renaming the placeholder](README.md#renaming-the-placeholder)), and make sure
+[Renaming the placeholder](docs/using-the-template.md#renaming-the-placeholder)), and make sure
 the scope is yours on npmjs.com too: an npm organization (or user) of that
 name, which your npm account belongs to. A scoped package is private on
 npmjs.com by default; `publish-npm` passes `--access public`.
@@ -984,7 +979,7 @@ needs the `NPM_TOKEN` for its first publish and then a trusted publisher of
 its own (steps 4 and 6 of [Setting up npmjs.com](#setting-up-npmjscom)).
 Any rename also changes the workspace, so run `npm install` on the `.nvmrc`
 Node and commit the `package-lock.json` it rewrites, as in step 3 of
-[Renaming the placeholder](README.md#renaming-the-placeholder); `npm ci`
+[Renaming the placeholder](docs/using-the-template.md#renaming-the-placeholder); `npm ci`
 fails until then.
 
 For the lint plugin there are two ways. Decide before its first release:
@@ -1148,18 +1143,19 @@ To stop publishing, set a variable to `false` or delete it.
 
 ### CI on release PRs (optional `RELEASE_PLEASE_TOKEN`)
 
-By default Release Please opens the release PR with `GITHUB_TOKEN`. Events
-made with `GITHUB_TOKEN` start no workflow, so `validate.yml` never runs on the
-release PR and its `validate` check never reports. This repository's ruleset
-on `main` requires that check, so it blocks the merge; until a token is set, an
-admin merges the release PR through the ruleset's admin bypass. The release
-itself is still gated: `verify` runs on the merge commit before anything is
-tagged or published.
+By default Release Please opens the release PR with `GITHUB_TOKEN`. GitHub then
+creates the `validate` and `pr-title` runs, but holds them until someone with
+write access presses *Approve workflows to run* on the PR
+([GitHub's rules for `GITHUB_TOKEN`](https://docs.github.com/en/actions/concepts/security/github_token)).
+Approve them, again after each update by Release Please, and merge once
+`validate` is green; its title, `chore(main): release …` from
+`pull-request-title-pattern` in `release-please-config.json`, passes `pr-title`.
+Where a ruleset on `main` requires `validate`, the merge is blocked until then;
+an admin can still merge through the ruleset's bypass if the checks cannot run.
+Either way the release itself is gated: `verify` runs on the merge commit before
+anything is tagged or published.
 
-To get the `validate` check on release PRs, give Release Please its own token
-(the release PR then gets the `pr-title` check as well; its title,
-`chore(main): release …` from `pull-request-title-pattern` in
-`release-please-config.json`, passes it):
+To run the checks without that click, give Release Please its own token:
 
 - **Fine-grained personal access token:** limit it to this repository, give it
   an expiry, and grant only *Contents*, *Pull requests* and *Issues* (labels)

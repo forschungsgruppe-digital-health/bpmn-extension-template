@@ -34,7 +34,7 @@ fails on the template itself by design.
   `dependencies` or `optionalDependencies`.
 - Every peer also has a root `devDependencies` entry. Where `demo/package.json`
   lists the same package, both ranges are identical. The peer table in
-  `README.md` (*Versioning & publishing*) matches both files.
+  `docs/packaging.md` (*Supported bpmn.io versions*) matches both files.
 - A change to the dependencies of any `package.json` (root, lint plugin,
   demo) comes with the `package-lock.json` that `npm install` wrote for it,
   on the `.nvmrc` Node (`CONTRIBUTING.md`, *Lockfile*). CI installs with
@@ -78,12 +78,19 @@ fails on the template itself by design.
   the plugin's `directory`. `npm run package:smoke` must pass: it installs
   the packed plugin and lints the examples with it.
 - In a repo created from this template, no placeholder name is left
-  (*Renaming the placeholder* in `README.md` lists every place):
-  `git grep -n -I -i -E 'my-?ext' -- . ':!tools/check-package-conventions.mjs' ':!tools/test/check-package-conventions.test.mjs'`
+  (*Where the names are* in `docs/using-the-template.md` lists every place; that
+  page itself keeps them):
+  `git grep -n -I -i -E 'my-?ext' -- . ':!docs/using-the-template.md' ':!tools/check-package-conventions.mjs' ':!tools/test/check-package-conventions.test.mjs'`
   and `git ls-files | grep -i -E 'my-?ext'` print nothing. After a rename,
   `npm run versions` must pass (every `extra-files` path exists and the list
   covers the descriptor, its XSD and the plugin) and `npm run test:tools` too
   (its tests read the plugin's key from its name).
+- In a repo created from this template that has not released yet,
+  `npm run version:reset` has run once, after the rename
+  (`docs/using-the-template.md`, *Start your own version history*).
+  `npm run versions` fails while `CHANGELOG.md` holds only the template's
+  releases, but without a `CHANGELOG.md` it only prints a note and exits 0, so
+  read its output.
 - In a repo created from this template, `LICENSE` and its copy
   `extension/lint/bpmnlint-plugin-myext/LICENSE` name your own copyright
   holder and year, and the `author` field in `package.json` names your own
@@ -95,10 +102,10 @@ fails on the template itself by design.
 - In a repo created from this template, `SECURITY.md` sends reporters to your
   own repository's private vulnerability reporting (or another private
   contact), not to `forschungsgruppe-digital-health/bpmn-extension-template`,
-  and the repo's security settings are on (`README.md`, *Repository security
-  settings*).
+  and the repo's security settings are on (`docs/using-the-template.md`,
+  *Repository security settings*).
 - The repository allows only squash merges, with the PR title as the squash
-  commit title (`README.md`, *Merge settings*; check with
+  commit title (`docs/using-the-template.md`, *Merge settings*; check with
   `gh api repos/<owner>/<repo> --jq '{allow_squash_merge, allow_merge_commit, allow_rebase_merge, squash_merge_commit_title}'`:
   `true`, `false`, `false`, `PR_TITLE`). Release Please reads those titles,
   and `.github/workflows/pr-title.yml` checks them. When preparing a release,
@@ -123,8 +130,8 @@ fails on the template itself by design.
   never publish the placeholder names. Recommend turning one on only once
   the package names, both `repository` fields and `LICENSE` no longer carry
   the template's values and `npm run publish:check` passes with that value.
-  It also rejects the descriptor's placeholder `prefix` (`myext`), `name`
-  (`MyExtension`) and an `example.com` namespace `uri`, a version without a
+  It also rejects a descriptor that still has the template's `prefix` or `name`
+  or an `example.com` namespace `uri`, a version without a
   usable dist-tag (build metadata, a prerelease like `1.0.0-1`), npmjs.com
   in a private repository and a `prepack`/`prepublishOnly`-style script
   (the release packs with `--ignore-scripts`). Never set either variable or

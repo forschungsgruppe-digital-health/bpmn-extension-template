@@ -15,7 +15,8 @@ npm install --save-dev bpmnlint bpmnlint-plugin-myext bpmn-js-my-extension
 
 A package from GitHub Packages has the scope of its owner (`@<owner>/…`) and
 installs only with that scope's registry and a token with `read:packages` in
-`.npmrc`, as the main package's README describes.
+`.npmrc` (see
+[Install](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/usage.md#install)).
 
 `.bpmnlintrc`:
 
@@ -31,9 +32,11 @@ installs only with that scope's registry and a token with `read:packages` in
 }
 ```
 
+Lint every diagram under `diagrams/`, or a single file:
+
 ```bash
-npx bpmnlint "diagrams/**/*.bpmn"    # every diagram under diagrams/
-npx bpmnlint diagrams/order.bpmn     # a single file
+npx bpmnlint "diagrams/**/*.bpmn"
+npx bpmnlint diagrams/order.bpmn
 ```
 
 bpmnlint lints nothing and exits 0 when a path or glob matches no file, and
@@ -54,4 +57,4 @@ recognised.
 | `no-unrecognized-extension-elements` | `error` | `myext:` data that bpmnlint could not type: the descriptor is not registered (`moddleExtensions`), or the diagram uses another namespace URI, e.g. another format version |
 
 More in
-[Linting diagrams with the plugin](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template#linting-diagrams-with-the-plugin).
+[Linting diagrams with the plugin](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/usage.md#linting-diagrams-with-the-plugin).

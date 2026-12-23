@@ -228,9 +228,9 @@ jobs:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           # Optional RELEASE_PLEASE_TOKEN secret (a fine-grained PAT): a release
-          # PR opened with it starts validate.yml, so it gets the required
-          # `validate` check. Without it, GITHUB_TOKEN is used and the release
-          # PR gets no CI (events made with GITHUB_TOKEN start no workflow).
+          # PR opened with it gets its checks at once. Without it, GITHUB_TOKEN
+          # is used, and the checks wait until someone with write access
+          # approves them on the release PR.
           # The job permissions above apply to GITHUB_TOKEN only, so scope the
           # PAT itself. For a GitHub App instead, mint its token in a step
           # before this one, in both jobs, and pass that here (see
@@ -548,7 +548,7 @@ jobs:
             if url=$(npm view "$name" repository.url 2> "$RUNNER_TEMP/npm-view.log"); then
               url=${url#git+}; url=${url%/}; url=${url%.git}
               if [ -n "$url" ] && [ "$url" != "$REPO_URL" ]; then
-                echo "::warning::$name is on npmjs.com already, and its latest version names the repository $url, not $REPO_URL. After a rename or transfer of this repository that is expected. Otherwise the name belongs to another package, and npm will refuse to publish it (E403): rename yours (README.md, Renaming the placeholder)."
+                echo "::warning::$name is on npmjs.com already, and its latest version names the repository $url, not $REPO_URL. After a rename or transfer of this repository that is expected. Otherwise the name belongs to another package, and npm will refuse to publish it (E403): rename yours (docs/using-the-template.md, Renaming the placeholder)."
               fi
             elif grep -q E404 "$RUNNER_TEMP/npm-view.log"; then
               if [ "$HAS_NPM_TOKEN" != true ]; then

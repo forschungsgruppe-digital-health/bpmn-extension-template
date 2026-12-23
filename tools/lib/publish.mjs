@@ -197,7 +197,7 @@ export function publishPlan({ packages, settings, repository, isPrivate = false,
       } else if (label === main.label) {
         errors.push(`${label}: GitHub Packages accepts only packages in the scope of the repository owner, ` +
           `but the name is "${name}"; name it ${scope ?? '@<owner>/'}${name.replace(/^@[^/]+\//, '')} ` +
-          '(README.md, Renaming the placeholder)');
+          '(docs/using-the-template.md, Renaming the placeholder)');
       } else if (settings.npm !== 'off') {
         notices.push(`${label}: "${name}" is not in the scope ${scope ?? '@<owner>/'}, so it goes to npmjs.com ` +
           'only; GitHub Packages accepts only scoped packages');
