@@ -1,6 +1,6 @@
 ---
 name: bpmn-naming-publishing
-description: Check npm packaging and naming conventions before publishing a bpmn.io extension. Use when preparing a release, editing package.json, or publishing to npm.
+description: Check npm packaging and naming conventions before publishing a bpmn.io extension to npmjs.com or GitHub Packages. Use when preparing a release, editing package.json, or turning publishing on.
 ---
 
 # Naming & publishing conventions
@@ -9,11 +9,25 @@ Run `npm run conventions` and `npm run versions`, then confirm the points
 below. `npm run conventions` checks both packages (the root `package.json` and
 every lint plugin under `extension/lint/`) against their manifest and the files
 `npm pack --dry-run` lists. Before a release, or before turning publishing
-on, also run `npm run conventions -- --publish`: the `publish` job runs it and
-stops on any template placeholder left. It fails on the template itself by
-design.
+on, also run `npm run publish:check` with the values the repository variables
+have or will have:
+`npm run publish:check -- --npm <true|stage> --github-packages <true|false> --repository <owner>/<repo> --private <true|false>`.
+It runs `npm run conventions -- --publish` (any template placeholder left
+stops it) and checks where each package goes; the gate runs it on every PR
+once a variable is set, and the `pack` job of the release runs it again. It
+fails on the template itself by design.
 
 - Package name starts with `bpmn-js-` (modules) or `bpmnlint-plugin-` (lint plugins); scoped names like `@org/bpmn-js-foo` are fine.
+  To publish to GitHub Packages, the main package must be in the scope of
+  the repository owner in lowercase (`@<owner>/bpmn-js-<name>`), and the
+  scope must exist on npmjs.com too if npmjs.com is on (an npm organization
+  or user of that name). A lint plugin may stay unscoped and then goes to
+  npmjs.com only; a scoped one (`@<owner>/bpmnlint-plugin-<key>`) changes its
+  rule ids to `@<owner>/<key>/<rule>`, its config to
+  `plugin:@<owner>/<key>/recommended` and its fixture directory to
+  `examples/invalid/@<owner>/<key>/` (`CONTRIBUTING.md`, *Package names and
+  the scope*). Decide before the first release: renaming a published
+  package or its rule ids is breaking.
 - `bpmn-js` / `diagram-js` are declared as (non-optional) `peerDependencies`,
   not `dependencies`. `npm run conventions` enforces this and also rejects
   `bpmn-js`, `diagram-js` and both properties-panel packages in
@@ -32,8 +46,9 @@ design.
   created from this template, your own), and `homepage` and `bugs` point
   there too. npm provenance rejects a publish (E422) without a matching URL.
   `npm run conventions` fails only if the URL is missing (in either package);
-  whether it names the right repository is checked by the `publish` job, for
-  both packages.
+  whether it names the right repository is checked by
+  `npm run publish:check`, for both packages. GitHub Packages links a new
+  package to the repository this URL names.
 - `exports` in `package.json` lists every public import path (`.`,
   `./properties-panel`, `./moddle`, `./xsd`, `./package.json`), and
   `npm run package:smoke` passes. `npm run conventions` fails if there is
@@ -68,7 +83,7 @@ design.
   and `git ls-files | grep -i -E 'my-?ext'` print nothing. After a rename,
   `npm run versions` must pass (every `extra-files` path exists and the list
   covers the descriptor, its XSD and the plugin) and `npm run test:tools` too
-  (`PLUGIN_DIR` in the publish job is the plugin's workspace).
+  (its tests read the plugin's key from its name).
 - In a repo created from this template, `LICENSE` and its copy
   `extension/lint/bpmnlint-plugin-myext/LICENSE` name your own copyright
   holder and year, and the `author` field in `package.json` names your own
@@ -96,41 +111,76 @@ design.
   them.
 - Publishing runs inside `.github/workflows/release-please.yml` when the Release
   Please PR is merged — **not** on a tag push (a tag pushed by `GITHUB_TOKEN`
-  starts no second workflow). It publishes the main package and then the lint
-  plugin (`npm publish --workspace extension/lint/bpmnlint-plugin-myext`), both
-  with the release version.
-- Publishing is opt-in: the `publish` job runs only if the repository variable
-  `NPM_PUBLISH` is `true`. The template and fresh copies leave it unset, so
-  they never publish the placeholder names. Recommend turning it on only once
+  starts no second workflow). `pack` runs the publish check and packs both
+  packages once (`npm pack --ignore-scripts`), `attest` signs the tarballs,
+  `publish-npm` and `publish-github-packages` publish those tarballs, with
+  the release version and its dist-tag (`latest` for a stable version, the
+  first word of a prerelease otherwise, e.g. `rc`).
+- Publishing is opt-in, per registry: `NPM_PUBLISH` (`true`, or `stage` for
+  npm's staged publishing, approved with 2FA on npmjs.com) and
+  `GITHUB_PACKAGES_PUBLISH` (`true`); unset or `false` is off, any other
+  value fails the gate. The template and fresh copies set neither, so they
+  never publish the placeholder names. Recommend turning one on only once
   the package names, both `repository` fields and `LICENSE` no longer carry
-  the template's values and `npm run conventions -- --publish` passes. That
-  check also rejects the descriptor's placeholder `prefix` (`myext`), `name`
-  (`MyExtension`) and an `example.com` namespace `uri`.
-- Authentication is npm trusted publishing (OIDC): the job upgrades npm to
-  11.5.1 or later if needed and keeps `id-token: write`, and each package on
-  npmjs.com lists `release-please.yml` of this repository as its trusted
-  publisher. A package that is not on npm yet cannot have a trusted
-  publisher, so its first publish needs the `NPM_TOKEN` repository secret (a
-  granular token with a short expiry); after that, the secret should be
+  the template's values and `npm run publish:check` passes with that value.
+  It also rejects the descriptor's placeholder `prefix` (`myext`), `name`
+  (`MyExtension`) and an `example.com` namespace `uri`, a version without a
+  usable dist-tag (build metadata, a prerelease like `1.0.0-1`), npmjs.com
+  in a private repository and a `prepack`/`prepublishOnly`-style script
+  (the release packs with `--ignore-scripts`). Never set either variable or
+  any secret yourself without an explicit request.
+- npmjs.com: authentication is npm trusted publishing (OIDC). `publish-npm`
+  runs in the environment `npm`, upgrades npm (11.5.1, or 11.15.0 to stage)
+  if needed and keeps `id-token: write`; each package on npmjs.com lists
+  `release-please.yml` of this repository with the environment `npm` as its
+  trusted publisher, allowing `npm publish` (for `true`) or `npm stage
+  publish` (for `stage`). A package that is not on npm yet cannot have a
+  trusted publisher, so its first publish needs the `NPM_TOKEN` secret of the
+  environment `npm`, not a repository secret (a granular token with a short
+  expiry); after that, the secret should be
   deleted and tokens disallowed on the package. Add the trusted publishers
   and delete the secret only right before the next release: a new trusted
   publisher that has not published within 2 days expires, and with the
   secret still set npm falls back to it without using the trusted publisher.
-  The steps are in `CONTRIBUTING.md`, *Publishing to npm*. Before it
-  publishes anything, the job checks that the repository is public (npm
-  provenance accepts no private one), both `repository.url` values and,
-  without `NPM_TOKEN`, that both packages are already on npm.
+  Without `NPM_TOKEN`, the job stops before publishing if a package is not
+  on npm yet. A name whose latest version on npm names another repository
+  only gets a warning (expected after a rename or transfer of the
+  repository; npm itself refuses someone else's name). A name changed after
+  its first publish is a new package on npm: it needs `NPM_TOKEN` and a
+  trusted publisher again.
+- GitHub Packages: `publish-github-packages` publishes with the job's
+  `GITHUB_TOKEN` (`packages: write`), in the environment `github-packages`;
+  no secret. With `stage`, GitHub Packages does not wait for the approval on
+  npmjs.com; required reviewers on that environment are its only review. A
+  new package may start
+  private; its visibility is set on the package page, and a public package
+  can never become private again. Consumers always need a token with
+  `read:packages` and an `.npmrc` that sends the scope there.
+- The steps for both registries are in `CONTRIBUTING.md`, *Publishing to npm
+  and GitHub Packages*.
 - Both the tag and the publish wait for the `verify` job, which runs the full
-  `npm run validate` gate (via `validate.yml`) on the commit pushed to `main`;
-  `publish` packs exactly that commit. Keep `publish` listing `verify` in its
-  `needs:`.
-- The `publish` job installs no dependencies and restores no npm cache
-  (`package-manager-cache: false`): none of its steps needs `node_modules`,
-  and no install script should run in the job that can get npm credentials.
-  Keep it so. Neither package has a `prepare`, `prepack` or
-  `prepublishOnly` script, so `npm publish` packs the files as committed; a
-  package that gains one may need packages there, and then they come from
-  `npm ci --ignore-scripts`.
+  `npm run validate` gate (via `validate.yml`), plus `npm run publish:check`
+  once a publish variable is set, on the commit pushed to `main`; `pack`
+  packs exactly that commit. Keep `verify` and `release-please` in the
+  `needs:` of `pack`, `pack` in those of `attest` and the publish jobs, and
+  `attest` in those of the publish jobs (in a public repository every
+  published tarball has its attestation; a private one has none). `attest`
+  and the publish jobs check the plan against the `plan-sha256` output of
+  `pack` and each tarball against the plan, so they sign and publish only
+  what `pack` wrote.
+- No job that can publish (`id-token: write` or `packages: write`) checks out
+  more than `.nvmrc`, installs dependencies or runs a script of the
+  repository; they publish only the tarballs of `pack`. `pack` itself
+  installs nothing and restores no npm cache (`package-manager-cache: false`).
+  Keep it so; `npm run test:tools` fails otherwise
+  (`tools/test/release-workflow.test.mjs`). Neither package has a build
+  step: the tarballs hold the files as committed (`npm pack
+  --ignore-scripts`), and `npm run publish:check` fails on a `prepare`,
+  `prepack` or `prepublishOnly`-style script and on any `publishConfig` but
+  `"access": "public"` (`tools/lib/publish.mjs`, tested in
+  `tools/test/check-publish.test.mjs`). A package that needs a build commits
+  its output; changing that means changing the `pack` job, the publish check
+  and their tests together, and asking first.
 
 Report violations with the exact field to change.
 Do not bump versions or publish unless asked.

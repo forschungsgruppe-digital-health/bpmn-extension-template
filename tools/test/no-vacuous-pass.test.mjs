@@ -24,11 +24,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDescriptors } from '../lib/config.mjs';
+import { ownLintPlugin } from '../lib/lint-plugins.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const VALID = join('examples', 'valid', 'minimal-valid.bpmn');
 const validFixture = readFileSync(join(repoRoot, VALID), 'utf8');
-const invalidFixture = readFileSync(join(repoRoot, 'examples', 'invalid', 'myext', 'annotation-requires-category', 'missing-category.bpmn'), 'utf8');
+const invalidFixture = readFileSync(join(repoRoot, 'examples', 'invalid', ownLintPlugin().key, 'annotation-requires-category', 'missing-category.bpmn'), 'utf8');
 
 const OTHER_URI = 'http://example.com/schema/other/1.0';
 const otherDescriptor = {

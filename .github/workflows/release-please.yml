@@ -56,26 +56,48 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # Publish runs in the SAME workflow, gated on a release being created.
+  # Publishing runs in the SAME workflow, gated on a release being created.
   # A tag pushed by GITHUB_TOKEN does not trigger a separate workflow, so a
   # tag-triggered publish would never fire.
   #
-  # Publishing is opt-in: the job runs only if the repository variable
-  # NPM_PUBLISH is 'true' (Settings > Secrets and variables > Actions >
-  # Variables). The template and fresh copies of it leave it unset, so they
-  # never publish the placeholder package names; their releases exist on
-  # GitHub only. The condition sits on the job, so it gates every step,
-  # including steps added later. See CONTRIBUTING.md, Publishing to npm.
-  publish:
+  # Publishing is opt-in, per registry, through repository variables
+  # (Settings > Secrets and variables > Actions > Variables):
+  #   NPM_PUBLISH              "true" publishes to npmjs.com, "stage" stages
+  #                            the version there for an approval with 2FA;
+  #   GITHUB_PACKAGES_PUBLISH  "true" publishes to GitHub Packages.
+  # The template and fresh copies of it set neither, so they never publish
+  # the placeholder package names; their releases exist on GitHub only. Each
+  # condition sits on a job, so it gates every step, including steps added
+  # later. The gate (validate.yml, the `verify` job above) already runs
+  # `npm run publish:check` whenever one of the variables is set, so a
+  # placeholder, a wrong repository.url, a missing scope or a version without
+  # a usable dist-tag stops the release before Release Please tags it. See
+  # CONTRIBUTING.md, Publishing to npm and GitHub Packages.
+  #
+  # The jobs split the work so that no job both runs repository code and can
+  # publish:
+  #   pack                     runs the publish check again and packs each
+  #                            package once (contents: read only);
+  #   attest                   signs an attestation of the tarballs;
+  #   publish-npm              publishes or stages them on npmjs.com
+  #                            (environment npm);
+  #   publish-github-packages  publishes them to GitHub Packages
+  #                            (environment github-packages).
+  # The publish jobs check out nothing but .nvmrc, install nothing and run no
+  # script of the repository: they hand npm the tarballs of `pack`, so both
+  # registries get the same bytes, the ones the gate checked.
+  pack:
     needs: [verify, release-please]
-    if: ${{ needs.release-please.outputs.release_created == 'true' && vars.NPM_PUBLISH == 'true' }}
+    if: ${{ needs.release-please.outputs.release_created == 'true' && (vars.NPM_PUBLISH == 'true' || vars.NPM_PUBLISH == 'stage' || vars.GITHUB_PACKAGES_PUBLISH == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write   # npm trusted publishing (OIDC) and provenance
-    env:
-      # The lint plugin's workspace, published as a package of its own.
-      PLUGIN_DIR: extension/lint/bpmnlint-plugin-myext
+    # The sha256 of publish-plan.json, which names the sha512 of each
+    # tarball. Job outputs can be set only by this job, so the jobs below
+    # check the artifact they download against it: whatever replaced the
+    # artifact after this job, they would neither sign nor publish it.
+    outputs:
+      plan-sha256: ${{ steps.pack.outputs.plan-sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,11 +105,11 @@ jobs:
           # a later step could read it.
           persist-credentials: false
 
-      # This job publishes the commit `verify` checked (github.sha). Release
+      # This job packs the commit `verify` checked (github.sha). Release
       # Please always tags a release PR's own merge commit, so the two differ
       # when the tag is created by a run for a later push: the merge commit's
       # own run failed the gate, or a newer push replaced its queued run. The
-      # npm package then does not match the tag; make that visible.
+      # packages then do not match the tag; make that visible.
       - name: Warn if the tag points at another commit
         if: ${{ needs.release-please.outputs.sha != github.sha }}
         env:
@@ -95,152 +117,452 @@ jobs:
           TAG_SHA: ${{ needs.release-please.outputs.sha }}
         run: >-
           echo "::warning title=Tag and package differ::$TAG_NAME points at
-          $TAG_SHA, but this job publishes $GITHUB_SHA, the commit the verify
+          $TAG_SHA, but this run publishes $GITHUB_SHA, the commit the verify
           job checked. See CONTRIBUTING.md, How a release happens."
 
-      # The Node version in .nvmrc (CONTRIBUTING.md, Node.js versions).
+      # The Node version in .nvmrc (CONTRIBUTING.md, Node.js versions). No
+      # npm cache: nothing is installed here.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          # setup-node turns caching on by itself once package.json names npm
+          # in "packageManager"; this keeps it off even then.
+          package-manager-cache: false
+
+      # No dependency install, on purpose: the check imports only Node
+      # built-ins and reads `npm pack`, and it refuses a package with a
+      # prepare, prepack or prepublishOnly-style script, so the tarballs hold
+      # the files as committed (packed with --ignore-scripts as well). An
+      # install would run the install scripts of the whole dependency tree
+      # (demo and Vite included).
+      #
+      # The same check as in the gate, now on the commit being released: the
+      # conventions with --publish (no template placeholder left), SemVer
+      # and the dist-tag ("latest" for a stable version, "rc" for
+      # 1.0.0-rc.1), one version for all packages, repository.url, a public
+      # repository for npmjs.com, the owner's scope for GitHub Packages.
+      # Then it writes one tarball per package and publish-plan.json (which
+      # package goes where, with which tag, and the sha512 of each tarball),
+      # and the plan's sha256 as the step output plan-sha256.
+      - name: Check and pack the packages (npm run publish:check -- --pack)
+        id: pack
+        env:
+          NPM_PUBLISH: ${{ vars.NPM_PUBLISH }}
+          GITHUB_PACKAGES_PUBLISH: ${{ vars.GITHUB_PACKAGES_PUBLISH }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: node tools/check-publish.mjs --pack "$RUNNER_TEMP/packages"
+
+      # Last, so that a failure above uploads nothing and "Re-run failed
+      # jobs" can upload under the same name.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages/
+          if-no-files-found: error
+          # GitHub lets you re-run a failed job for 30 days.
+          retention-days: 30
+
+  # A build provenance attestation of each tarball, signed with the job's
+  # OIDC token (Sigstore) and stored with the repository. Anyone can check a
+  # tarball from either registry against it:
+  #   gh attestation verify <file>.tgz --repo <owner>/<repo>
+  # npmjs.com gets its own provenance statement from the publish job; GitHub
+  # Packages has none, so this is its proof of origin, and both publish jobs
+  # wait for it. GitHub offers attestations for private repositories only on
+  # GitHub Enterprise Cloud, so the job skips a private one; packages from a
+  # private repository (GitHub Packages only) then have no attestation.
+  attest:
+    needs: [release-please, pack]
+    if: ${{ needs.release-please.outputs.release_created == 'true' && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write       # sign the attestation
+      attestations: write   # store it with the repository
+    steps:
+      # The artifact's digest is checked on download (digest-mismatch:
+      # error is the default).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+
+      # Sign only what `pack` wrote: the plan must have the sha256 pack
+      # reported, and each tarball the sha512 the plan names (the same
+      # reader as in the publish jobs, for all packages).
+      - name: Check the tarballs against the plan
+        id: plan
+        shell: bash
+        env:
+          PLAN: ${{ runner.temp }}/packages/publish-plan.json
+          PLAN_SHA256: ${{ needs.pack.outputs.plan-sha256 }}
+          LIST: ${{ runner.temp }}/publish-list.tsv
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const { createHash } = require("node:crypto");
+            const { basename, dirname, join } = require("node:path");
+            const [file, registry, list] = process.argv.slice(1);
+            const raw = fs.readFileSync(file);
+            const digest = createHash("sha256").update(raw).digest("hex");
+            if (digest !== process.env.PLAN_SHA256) {
+              throw new Error(`publish-plan.json has the sha256 ${digest}, but pack wrote ${process.env.PLAN_SHA256}`);
+            }
+            const plan = JSON.parse(raw);
+            const on = registry === "npm" ? ["publish", "stage"].includes(plan.npm)
+              : registry === "github-packages" ? plan.githubPackages === true : registry === "all";
+            if (!on) throw new Error(`the plan does not turn ${registry} on`);
+            if (!/^[a-z][a-z-]*$/i.test(plan.tag ?? "") || /^x$/i.test(plan.tag)) {
+              throw new Error(`the plan has no usable dist-tag: ${plan.tag}`);
+            }
+            const mine = (plan.packages ?? []).filter((p) => registry === "all" || (p.registries ?? []).includes(registry));
+            if (!mine.length) throw new Error(`the plan names no package for ${registry}`);
+            for (const p of mine) {
+              if (![p.file, p.name, p.version].every((v) => typeof v === "string" && /^[^\t\n]+$/.test(v)) ||
+                basename(p.file) !== p.file) {
+                throw new Error(`incomplete plan entry: ${JSON.stringify(p)}`);
+              }
+              const integrity = "sha512-" + createHash("sha512").update(fs.readFileSync(join(dirname(file), p.file))).digest("base64");
+              if (integrity !== p.integrity) throw new Error(`${p.file} is not the tarball pack wrote: ${integrity}, plan: ${p.integrity}`);
+            }
+            fs.writeFileSync(list, mine.map((p) => [p.file, p.name, p.version].join("\t")).join("\n") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${plan.tag}\nmode=${plan.npm}\n`);
+            for (const p of mine) console.log(`${p.name}@${p.version} (${p.file}, ${p.integrity}), dist-tag ${plan.tag}`);
+          ' "$PLAN" all "$LIST"
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/packages/*.tgz
+
+  # npmjs.com, with npm trusted publishing: npm (>= 11.5.1) trades the job's
+  # OIDC token (id-token: write) for a short-lived publish token, which works
+  # once the package's settings on npmjs.com name this repository, the
+  # workflow file release-please.yml and the environment `npm` as its
+  # trusted publisher, and allow `npm publish` (NPM_PUBLISH "true") or
+  # `npm stage publish` ("stage"). The environment is part of that match, so
+  # no other job of this workflow (`attest` gets an OIDC token too) can
+  # publish. Give the environment a deployment rule for `main` only and keep
+  # the NPM_TOKEN secret, which the first publish of a package needs, as a
+  # secret of that environment (CONTRIBUTING.md); delete it once the trusted
+  # publishers are set up. Until then npm falls back to it.
+  #
+  # NPM_PUBLISH "stage" uses staged publishing (npm >= 11.15.0): the version
+  # waits on npmjs.com, not public, until a maintainer approves it there with
+  # 2FA. No workflow can approve it.
+  #
+  # The job waits for `attest`; `!cancelled()` and the results spelled out
+  # keep it from being skipped when `attest` is (a private repository).
+  publish-npm:
+    name: publish (npmjs.com)
+    needs: [release-please, pack, attest]
+    if: ${{ !cancelled() && needs.release-please.outputs.release_created == 'true' && needs.pack.result == 'success' && needs.attest.result != 'failure' && (vars.NPM_PUBLISH == 'true' || vars.NPM_PUBLISH == 'stage') }}
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read    # the checkout of .nvmrc
+      id-token: write   # npm trusted publishing (OIDC) and provenance
+    steps:
+      # .nvmrc only: this job runs nothing from the repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .nvmrc
+          sparse-checkout-cone-mode: false
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           registry-url: 'https://registry.npmjs.org'
-          # No npm cache in the publishing job (see "No dependency install"
-          # below). setup-node turns caching on by itself once package.json
-          # names npm in "packageManager"; this keeps it off even then.
           package-manager-cache: false
 
-      # Trusted publishing needs npm >= 11.5.1. The npm bundled with the
-      # newest Node 24 is newer, but Node 22 bundles npm 10 and Node 24
-      # before 24.5.0 an older npm 11. Upgrade within npm 11, from the npm
-      # registry, unless the bundled npm is new enough already.
-      - name: Use npm >= 11.5.1 (trusted publishing)
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+
+      # The plan `pack` wrote decides, not the variables now: publish or
+      # stage, the dist-tag and the packages for this registry. It must be
+      # complete, or the step fails: a plan that cannot be read must never
+      # end in a green job that published nothing.
+      - name: Read the publish plan
+        id: plan
+        shell: bash
+        env:
+          PLAN: ${{ runner.temp }}/packages/publish-plan.json
+          PLAN_SHA256: ${{ needs.pack.outputs.plan-sha256 }}
+          LIST: ${{ runner.temp }}/publish-list.tsv
         run: |
+          node -e '
+            const fs = require("node:fs");
+            const { createHash } = require("node:crypto");
+            const { basename, dirname, join } = require("node:path");
+            const [file, registry, list] = process.argv.slice(1);
+            const raw = fs.readFileSync(file);
+            const digest = createHash("sha256").update(raw).digest("hex");
+            if (digest !== process.env.PLAN_SHA256) {
+              throw new Error(`publish-plan.json has the sha256 ${digest}, but pack wrote ${process.env.PLAN_SHA256}`);
+            }
+            const plan = JSON.parse(raw);
+            const on = registry === "npm" ? ["publish", "stage"].includes(plan.npm)
+              : registry === "github-packages" ? plan.githubPackages === true : registry === "all";
+            if (!on) throw new Error(`the plan does not turn ${registry} on`);
+            if (!/^[a-z][a-z-]*$/i.test(plan.tag ?? "") || /^x$/i.test(plan.tag)) {
+              throw new Error(`the plan has no usable dist-tag: ${plan.tag}`);
+            }
+            const mine = (plan.packages ?? []).filter((p) => registry === "all" || (p.registries ?? []).includes(registry));
+            if (!mine.length) throw new Error(`the plan names no package for ${registry}`);
+            for (const p of mine) {
+              if (![p.file, p.name, p.version].every((v) => typeof v === "string" && /^[^\t\n]+$/.test(v)) ||
+                basename(p.file) !== p.file) {
+                throw new Error(`incomplete plan entry: ${JSON.stringify(p)}`);
+              }
+              const integrity = "sha512-" + createHash("sha512").update(fs.readFileSync(join(dirname(file), p.file))).digest("base64");
+              if (integrity !== p.integrity) throw new Error(`${p.file} is not the tarball pack wrote: ${integrity}, plan: ${p.integrity}`);
+            }
+            fs.writeFileSync(list, mine.map((p) => [p.file, p.name, p.version].join("\t")).join("\n") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${plan.tag}\nmode=${plan.npm}\n`);
+            for (const p of mine) console.log(`${p.name}@${p.version} (${p.file}, ${p.integrity}), dist-tag ${plan.tag}`);
+          ' "$PLAN" npm "$LIST"
+
+      # Trusted publishing needs npm >= 11.5.1, staged publishing >= 11.15.0.
+      # Node 22 bundles npm 10, and older releases of Node 24 an older npm 11.
+      # Upgrade within npm 11, from the npm registry, unless the bundled npm
+      # is new enough already.
+      - name: Use an npm that can publish this way
+        shell: bash
+        env:
+          MODE: ${{ steps.plan.outputs.mode }}
+        run: |
+          need=11.5.1
+          if [ "$MODE" = stage ]; then need=11.15.0; fi
           if ! node -e '
-            const [major, minor, patch] = process.argv[1].split(".").map(Number);
-            process.exit(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))) ? 0 : 1);
-          ' "$(npm --version)"; then
-            npm install --global "npm@^11.5.1" --no-audit --no-fund
+            const [have, need] = process.argv.slice(1).map((v) => v.split(".").map(Number));
+            const newer = have[0] - need[0] || have[1] - need[1] || have[2] - need[2];
+            process.exit(newer >= 0 ? 0 : 1);
+          ' "$(npm --version)" "$need"; then
+            npm install --global "npm@^$need" --ignore-scripts --no-audit --no-fund
           fi
           echo "Using npm $(npm --version)"
 
-      # No dependency install, on purpose. Nothing this job runs needs
-      # node_modules: the conventions check imports only Node built-ins and
-      # reads `npm pack --dry-run`, the steps below read package.json with
-      # node and npm, and neither package has a prepare, prepack or
-      # prepublishOnly script, so `npm publish` packs the files as they are.
-      # An install would run the install scripts of the whole dependency tree
-      # (demo and Vite included) in the one job that can get an OIDC token
-      # for npm, where a compromised package could change extension/ or add a
-      # publish script that then runs with NODE_AUTH_TOKEN set. For the same
-      # reason this job restores no npm cache (package-manager-cache: false
-      # above). If a step here ever needs packages, install them with
-      # `npm ci --ignore-scripts` (exactly package-lock.json, no scripts).
-
-      # The conventions check of the gate (both packages), plus --publish: it
-      # also stops on any template placeholder left in what would be
-      # published ("<year>"/"<your name>" in a LICENSE, a my-extension/myext
-      # package name or descriptor prefix, an example.com namespace URI). The
-      # gate itself runs without the flag, because the template consists of
-      # such placeholders on purpose.
-      - name: Enforce naming & publishing conventions, no template placeholders
-        run: npm run conventions -- --publish
-
-      # Check both packages before publishing either, so that neither reaches
-      # npm while the other one would fail:
-      # - npm provenance accepts only a public source repository; a publish
-      #   from a private repository is rejected.
-      # - npm provenance rejects a publish (E422) whose repository.url does
-      #   not name the repository this workflow runs in. A copy of the
-      #   template that still names the template repository stops here.
-      # - Trusted publishing can only be set up for a package that is already
-      #   on npm. Without the NPM_TOKEN secret, a package that is not on npm
-      #   yet cannot be published.
-      - name: Check that both packages can be published
+      # Before anything is published: a package that is not on npm yet needs
+      # the NPM_TOKEN secret (trusted publishing can only be set up for a
+      # package that is), and an answer of the registry other than the
+      # package or E404 stops the job. A package whose latest version names
+      # another repository gets a warning, not an error: after a rename or
+      # transfer of this repository that is expected, and only a publish
+      # could change it; a name of someone else's package npm refuses itself
+      # (E403). A staged placeholder (0.0.0-stage) names no repository.
+      - name: Check that every package can be published
+        shell: bash
         env:
           HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
-          REPO_PRIVATE: ${{ github.event.repository.private }}
+          LIST: ${{ runner.temp }}/publish-list.tsv
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           failed=0
-          if [ "$REPO_PRIVATE" = 'true' ]; then
-            echo "::error::$GITHUB_REPOSITORY is private, and npm provenance accepts only a public source repository. Make the repository public, or turn publishing off (NPM_PUBLISH)."
-            failed=1
-          fi
-          for file in package.json "$PLUGIN_DIR/package.json"; do
-            name=$(node -p "require('./$file').name")
-            url=$(node -p "require('./$file').repository?.url ?? ''")
-            normalized=${url#git+}
-            normalized=${normalized%.git}
-            if [ "$normalized" != "$repo" ]; then
-              echo "::error file=$file::$name: repository.url is '$url', but npm provenance accepts only this repository: git+$repo.git"
+          while IFS=$'\t' read -r -u 3 file name version; do
+            if url=$(npm view "$name" repository.url 2> "$RUNNER_TEMP/npm-view.log"); then
+              url=${url#git+}; url=${url%/}; url=${url%.git}
+              if [ -n "$url" ] && [ "$url" != "$REPO_URL" ]; then
+                echo "::warning::$name is on npmjs.com already, and its latest version names the repository $url, not $REPO_URL. After a rename or transfer of this repository that is expected. Otherwise the name belongs to another package, and npm will refuse to publish it (E403): rename yours (README.md, Renaming the placeholder)."
+              fi
+            elif grep -q E404 "$RUNNER_TEMP/npm-view.log"; then
+              if [ "$HAS_NPM_TOKEN" != true ]; then
+                echo "::error::$name is not on npmjs.com yet, and trusted publishing can only be set up for a package that is. Add the NPM_TOKEN secret to the environment npm for its first publish (CONTRIBUTING.md, Publishing to npm and GitHub Packages)."
+                failed=1
+              fi
+            else
+              echo "::error::npm view $name failed: $(tr '\n' ' ' < "$RUNNER_TEMP/npm-view.log")"
               failed=1
             fi
-            if [ "$HAS_NPM_TOKEN" != 'true' ]; then
-              view=$(npm view "$name" name 2>&1 || true)
-              case "$view" in
-                *E404*)
-                  echo "::error file=$file::$name is not on npm yet, and trusted publishing can only be set up for a package that is. Add the NPM_TOKEN secret for its first publish (see CONTRIBUTING.md, Publishing to npm)."
-                  failed=1
-                  ;;
-              esac
-            fi
-          done
+          done 3< "$LIST"
           exit "$failed"
 
-      # Authentication: npm (>= 11.5.1, see above) first tries trusted
-      # publishing. It trades the job's OIDC token (id-token: write) for a
-      # short-lived publish token, which works once the package's settings on
-      # npmjs.com name this repository and workflow file as its trusted
-      # publisher. Otherwise npm falls back to NODE_AUTH_TOKEN, the NPM_TOKEN
-      # secret. The first publish of each package needs that secret; delete it
-      # when you add the trusted publishers, right before the next release (a
-      # new trusted publisher that has not published within 2 days expires).
-      # See CONTRIBUTING.md, Publishing to npm.
+      # Each package skips a version that is already on npm, and a failure of
+      # one does not stop the other. Fix the cause and re-run the failed jobs:
+      # that publishes only what is still missing. A staged version is not on
+      # npm yet, and npm refuses to stage the same version twice: with
+      # "stage", approve what this run staged before a re-run, which then
+      # skips it. After a rejection the fix gets the next version instead.
       #
-      # Both publish steps skip a version that is already on npm. If the job
-      # fails after the main package was published (e.g. the lint plugin has
-      # no trusted publisher yet), fix the cause and re-run the failed job: it
-      # then publishes only what is still missing, instead of failing on the
-      # main package's existing version and never reaching the plugin.
-      - name: Publish to npm
-        run: |
-          name=$(node -p "require('./package.json').name")
-          version=$(node -p "require('./package.json').version")
-          if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
-            echo "::notice::$name@$version is already on npm, not publishing it again."
-          else
-            npm publish --provenance --access public
-          fi
+      # A stable version gets no --tag: npm then gives it `latest`, and
+      # refuses to move `latest` to a version lower than the one it names. A
+      # prerelease names its tag (npm refuses a prerelease without one).
+      - name: Publish or stage on npmjs.com
+        shell: bash
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      # The lint plugin is a package of its own: bpmnlint loads
-      # "plugin:myext/recommended" only from an installed package named
-      # bpmnlint-plugin-myext, never from a folder inside the main package.
-      # Release Please bumps its version together with the root package
-      # ("extra-files" in release-please-config.json), so both are published
-      # with the same version from the same release.
-      - name: Publish the lint plugin to npm
+          DIR: ${{ runner.temp }}/packages
+          LIST: ${{ runner.temp }}/publish-list.tsv
+          TAG: ${{ steps.plan.outputs.tag }}
+          MODE: ${{ steps.plan.outputs.mode }}
         run: |
-          name=$(node -p "require('./$PLUGIN_DIR/package.json').name")
-          version=$(node -p "require('./$PLUGIN_DIR/package.json').version")
-          if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
-            echo "::notice::$name@$version is already on npm, not publishing it again."
-          else
-            npm publish --workspace "$PLUGIN_DIR" --provenance --access public
-          fi
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          tag=()
+          if [ "$TAG" != latest ]; then tag=(--tag "$TAG"); fi
+          failed=0
+          while IFS=$'\t' read -r -u 3 file name version; do
+            if [ "$(npm view "$name@$version" version 2> /dev/null)" = "$version" ]; then
+              echo "::notice::$name@$version is already on npmjs.com, not publishing it again."
+            elif [ "$MODE" = stage ]; then
+              if ! npm stage publish "$DIR/$file" "${tag[@]}" --access public --provenance --json |
+                tee -a "$RUNNER_TEMP/npm-stage.json"; then
+                echo "::error::npm could not stage $name@$version. The trusted publisher of $name must name this repository, release-please.yml and the environment npm and allow npm stage publish; npm does not stage a version twice, so approve one staged before, or release the fix as the next version after a rejection (CONTRIBUTING.md, Setting up npmjs.com)."
+                failed=1
+              fi
+            elif ! npm publish "$DIR/$file" "${tag[@]}" --access public --provenance; then
+              echo "::error::npm could not publish $name@$version. The trusted publisher of $name must name this repository, release-please.yml and the environment npm and allow npm publish; for a first publish, NPM_TOKEN must be allowed to publish new packages and, if your account requires 2FA, to bypass it (CONTRIBUTING.md, Setting up npmjs.com)."
+              failed=1
+            fi
+          done 3< "$LIST"
+          exit "$failed"
 
-  # Without the opt-in, say why the release did not reach npm.
+      # What a maintainer approves, and how. The job never approves.
+      - name: List the staged versions in the job summary
+        if: ${{ !cancelled() && steps.plan.outputs.mode == 'stage' }}
+        shell: bash
+        run: |
+          if [ ! -s "$RUNNER_TEMP/npm-stage.json" ]; then
+            echo 'Nothing was staged on npmjs.com in this run.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo '## Staged on npmjs.com, not public yet'
+            echo
+            echo 'Each version below waits for a maintainer, who reviews it and approves or rejects it with 2FA:'
+            echo 'on npmjs.com under *Staged Packages* in the avatar menu, or with `npm stage list <package>`,'
+            echo '`npm stage approve <stage-id>` and `npm stage reject <stage-id>`'
+            echo '(CONTRIBUTING.md, Publishing to npm and GitHub Packages). What npm reported, one JSON per package:'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/npm-stage.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # GitHub Packages, with the job's GITHUB_TOKEN (packages: write). It takes
+  # only packages in the scope of the repository owner (@<owner>/...); the
+  # plan of `pack` names them. A new package is linked to this repository
+  # through repository.url; check its visibility after the first publish
+  # (CONTRIBUTING.md, Publishing to npm and GitHub Packages).
+  #
+  # It runs in the environment `github-packages`, which holds no secret: give
+  # it required reviewers to have a release reviewed before it goes there.
+  # With NPM_PUBLISH "stage" that is the only review GitHub Packages gets:
+  # the approval on npmjs.com does not hold this job back. While a run waits
+  # for a reviewer, it holds the concurrency group above.
+  publish-github-packages:
+    name: publish (GitHub Packages)
+    needs: [release-please, pack, attest]
+    if: ${{ !cancelled() && needs.release-please.outputs.release_created == 'true' && needs.pack.result == 'success' && needs.attest.result != 'failure' && vars.GITHUB_PACKAGES_PUBLISH == 'true' }}
+    runs-on: ubuntu-latest
+    environment: github-packages
+    permissions:
+      contents: read    # the checkout of .nvmrc
+      packages: write   # publish to GitHub Packages
+    steps:
+      # .nvmrc only: this job runs nothing from the repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .nvmrc
+          sparse-checkout-cone-mode: false
+
+      # With this registry, setup-node points the scope of the repository
+      # owner (lowercase) at it and leaves every other name on npmjs.com.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: 'https://npm.pkg.github.com'
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+
+      # As in publish-npm: the plan decides, and it must be complete.
+      - name: Read the publish plan
+        id: plan
+        shell: bash
+        env:
+          PLAN: ${{ runner.temp }}/packages/publish-plan.json
+          PLAN_SHA256: ${{ needs.pack.outputs.plan-sha256 }}
+          LIST: ${{ runner.temp }}/publish-list.tsv
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const { createHash } = require("node:crypto");
+            const { basename, dirname, join } = require("node:path");
+            const [file, registry, list] = process.argv.slice(1);
+            const raw = fs.readFileSync(file);
+            const digest = createHash("sha256").update(raw).digest("hex");
+            if (digest !== process.env.PLAN_SHA256) {
+              throw new Error(`publish-plan.json has the sha256 ${digest}, but pack wrote ${process.env.PLAN_SHA256}`);
+            }
+            const plan = JSON.parse(raw);
+            const on = registry === "npm" ? ["publish", "stage"].includes(plan.npm)
+              : registry === "github-packages" ? plan.githubPackages === true : registry === "all";
+            if (!on) throw new Error(`the plan does not turn ${registry} on`);
+            if (!/^[a-z][a-z-]*$/i.test(plan.tag ?? "") || /^x$/i.test(plan.tag)) {
+              throw new Error(`the plan has no usable dist-tag: ${plan.tag}`);
+            }
+            const mine = (plan.packages ?? []).filter((p) => registry === "all" || (p.registries ?? []).includes(registry));
+            if (!mine.length) throw new Error(`the plan names no package for ${registry}`);
+            for (const p of mine) {
+              if (![p.file, p.name, p.version].every((v) => typeof v === "string" && /^[^\t\n]+$/.test(v)) ||
+                basename(p.file) !== p.file) {
+                throw new Error(`incomplete plan entry: ${JSON.stringify(p)}`);
+              }
+              const integrity = "sha512-" + createHash("sha512").update(fs.readFileSync(join(dirname(file), p.file))).digest("base64");
+              if (integrity !== p.integrity) throw new Error(`${p.file} is not the tarball pack wrote: ${integrity}, plan: ${p.integrity}`);
+            }
+            fs.writeFileSync(list, mine.map((p) => [p.file, p.name, p.version].join("\t")).join("\n") + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${plan.tag}\nmode=${plan.npm}\n`);
+            for (const p of mine) console.log(`${p.name}@${p.version} (${p.file}, ${p.integrity}), dist-tag ${plan.tag}`);
+          ' "$PLAN" github-packages "$LIST"
+
+      # Skips a version that is already there, and a failure of one package
+      # does not stop the other, so "Re-run failed jobs" publishes only what
+      # is missing. No --tag for a stable version, as in publish-npm.
+      - name: Publish to GitHub Packages
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIR: ${{ runner.temp }}/packages
+          LIST: ${{ runner.temp }}/publish-list.tsv
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          tag=()
+          if [ "$TAG" != latest ]; then tag=(--tag "$TAG"); fi
+          failed=0
+          published=0
+          while IFS=$'\t' read -r -u 3 file name version; do
+            if [ "$(npm view "$name@$version" version 2> /dev/null)" = "$version" ]; then
+              echo "::notice::$name@$version is already on GitHub Packages, not publishing it again."
+            elif npm publish "$DIR/$file" "${tag[@]}"; then
+              echo "- \`$name@$version\` (dist-tag \`$TAG\`): $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pkgs/npm/${name#*/}" >> "$GITHUB_STEP_SUMMARY"
+              published=1
+            else
+              echo "::error::npm could not publish $name@$version to GitHub Packages. A package that exists already must give this repository the role Write under Package settings, Manage Actions access (CONTRIBUTING.md, Setting up GitHub Packages)."
+              failed=1
+            fi
+          done 3< "$LIST"
+          if [ "$published" = 1 ]; then
+            echo "A new package on GitHub Packages may start private. Check its visibility (CONTRIBUTING.md, Setting up GitHub Packages)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$failed"
+
+  # Without any opt-in, say why the release reached no registry.
   publish-disabled:
     needs: release-please
-    if: ${{ needs.release-please.outputs.release_created == 'true' && vars.NPM_PUBLISH != 'true' }}
+    if: ${{ needs.release-please.outputs.release_created == 'true' && vars.NPM_PUBLISH != 'true' && vars.NPM_PUBLISH != 'stage' && vars.GITHUB_PACKAGES_PUBLISH != 'true' }}
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
-      - name: Report that npm publishing is off
+      - name: Report that publishing is off
         env:
           TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
         run: >-
-          echo "::notice title=Not published to npm::$TAG_NAME was released on
-          GitHub only, because the repository variable NPM_PUBLISH is not
-          'true'. See CONTRIBUTING.md, Publishing to npm."
+          echo "::notice title=Not published::$TAG_NAME was released on
+          GitHub only, because neither NPM_PUBLISH ('true' or 'stage') nor
+          GITHUB_PACKAGES_PUBLISH ('true') is set. See CONTRIBUTING.md,
+          Publishing to npm and GitHub Packages."

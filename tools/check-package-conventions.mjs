@@ -30,7 +30,8 @@
 //   - "main" (default index.js) is in the tarball;
 //   - every package a shipped rule or helper requires is declared, and every
 //     relative require resolves to a file in the tarball.
-// With --publish (the release workflow's publish job), also
+// With --publish (run by `npm run publish:check`, in the gate once publishing
+// is on and in the release workflow's pack job), also
 //   - no template placeholder is left: "<year>"/"<your name>" in a LICENSE,
 //     a "my-extension"/"myext" package name, the descriptor prefix "myext" or
 //     name "MyExtension", or an example.com (RFC 2606) URI in a descriptor or
@@ -42,14 +43,14 @@
 // import in a JSDoc block does not count); a specifier built at run time is
 // not seen. Whether the packages resolve, bundle and lint for a consumer is
 // `npm run package:smoke`'s job; whether repository.url names the repository
-// the release runs in is checked by the publish job.
+// the release runs in is checked by `npm run publish:check`.
 //
 // Usage: node tools/check-package-conventions.mjs [--publish]
 // Run from the repository root. Exit 0 = conforms, 1 = violations, 2 = usage.
-import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
+import { runNpm } from './lib/npm.mjs';
 
 const USAGE = 'usage: node tools/check-package-conventions.mjs [--publish]';
 const args = process.argv.slice(2);
@@ -88,17 +89,12 @@ const toPosix = (p) => p.split('\\').join('/');
 // --- npm pack ----------------------------------------------------------------
 
 // Run `npm pack --dry-run --json` in `cwd` and return its package entries.
-// Runs npm with the CLI that runs this script (`npm run` sets npm_execpath),
-// so it also works where `npm` is a .cmd shim (Windows).
+// --ignore-scripts, as the release packs (tools/check-publish.mjs): the file
+// list is then the one of the tarball, and no prepare or prepack script runs
+// where no dependency is installed (the release's pack job).
 function npmPack(cwd, extraArgs, labels) {
-  const cli = process.env.npm_execpath;
-  const viaNode = cli && /npm-cli\.[cm]?js$/.test(cli);
-  const npmArgs = ['pack', '--dry-run', '--json', '--loglevel=error', ...extraArgs];
-  const res = spawnSync(viaNode ? process.execPath : 'npm', viaNode ? [cli, ...npmArgs] : npmArgs, {
-    cwd,
-    encoding: 'utf8',
-    shell: !viaNode && process.platform === 'win32'
-  });
+  const npmArgs = ['pack', '--dry-run', '--json', '--ignore-scripts', '--loglevel=error', ...extraArgs];
+  const res = runNpm(npmArgs, { cwd });
   let why;
   if (res.error || res.status !== 0) {
     why = res.error ? res.error.message : `exit ${res.status}: ${(res.stderr || res.stdout).trim()}`;
@@ -602,4 +598,4 @@ const checked = [`package.json (${pkg.name})`, ...plugins.map((p) => `${p.label}
 console.log(`package conventions OK: ${checked.join(', ')}`);
 console.log(PUBLISH
   ? 'publish mode: no template placeholder left'
-  : 'template placeholders not checked (the publish job runs this check with --publish)');
+  : 'template placeholders not checked (npm run publish:check runs this check with --publish)');

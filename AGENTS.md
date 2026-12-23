@@ -7,7 +7,7 @@ it. Point other agents at it too.
 ## Project
 A template for a custom BPMN 2.0 / bpmn.io extension with automated conformance
 checks. Node 22.12+ (`engines`); CI tests Node 22 and 24, and the dev container,
-the Pages build and the npm publish run on Node 24 (`.nvmrc`). ES modules.
+the Pages build and the release's pack and publish jobs run on Node 24 (`.nvmrc`). ES modules.
 
 - `extension/` — the custom extension you author (moddle model descriptor, lint plugin, optional bpmn-js modules).
 - `examples/valid/` and `examples/invalid/` — abstract diagrams used as positive and negative validation fixtures.
@@ -16,7 +16,7 @@ the Pages build and the npm publish run on Node 24 (`.nvmrc`). ES modules.
 - `.claude/skills/`, `.agents/skills/` — relative symlinks to `skills/<name>`, where Claude Code and Codex discover project skills.
 - `demo/` — private (non-published) bpmn-js modeler playground for trying the extension by hand; an npm workspace. Using it is NOT a pass/fail gate, but its production build (`npm run demo:build`) is part of `npm run validate`: it bundles `extension/src/` from source against bpmn-js (`npm run package:smoke` bundles the packed package's entry points).
 - `.devcontainer/` + `.github/workflows/pages.yml` — reproducible dev/Codespaces env and the GitHub Pages deploy for `demo/`.
-- `.nvmrc` — the Node.js major the dev container, `pages.yml` and the publish job use. Change it together with the dev container image and the `node:` matrix in `validate.yml`; `npm run test:tools` fails if they disagree (*Node.js versions* in `CONTRIBUTING.md`).
+- `.nvmrc` — the Node.js major the dev container, `pages.yml` and the release's pack and publish jobs use. Change it together with the dev container image and the `node:` matrix in `validate.yml`; `npm run test:tools` fails if they disagree (*Node.js versions* in `CONTRIBUTING.md`).
 - `.github/dependabot.yml` — weekly Dependabot update PRs against `dev` for the npm dependencies and the GitHub Actions.
 - `package-lock.json` — the committed lockfile of the whole workspace; CI, the Pages build and the dev container install it with `npm ci`.
 
@@ -72,9 +72,17 @@ Use [Conventional Commits](https://www.conventionalcommits.org/). Below
 `test:`, `ci:`, `build:` and `style:` alone produce no release. Release Please
 turns these into a release PR and tags the release on merge, but only after the
 full gate (`validate.yml`, called as the `verify` job) passes on that commit.
-Publishing to npm is opt-in (repository variable `NPM_PUBLISH`) and uses npm
-trusted publishing; never turn it on, or add or change `NPM_TOKEN`, without an
-explicit request. See `CONTRIBUTING.md` (*Publishing to npm*).
+Publishing is opt-in per registry: npmjs.com (repository variable
+`NPM_PUBLISH`: `true`, or `stage` for a 2FA approval on npmjs.com; npm trusted
+publishing in the environment `npm`) and GitHub Packages
+(`GITHUB_PACKAGES_PUBLISH`: `true`; the main package must then be scoped to
+the repository owner; the job runs in the environment `github-packages`).
+Never set either variable, add or change `NPM_TOKEN`, or create or change the
+environments `npm` and `github-packages` without an explicit request. Keep
+the publish jobs of `release-please.yml` free of repository code: no job that
+can publish checks out more than `.nvmrc`, installs dependencies or runs a
+script; they publish only the tarballs of the `pack` job. See
+`CONTRIBUTING.md` (*Publishing to npm and GitHub Packages*).
 
 PRs are squash-merged with the PR title as the commit title, so the **PR
 title** is the Conventional Commit Release Please reads; branch commits only
@@ -110,7 +118,8 @@ Prerequisites: Node >= 22.12 (`engines`; `.npmrc` sets `engine-strict=true`, so 
 - A diagram outside `examples/` (the commands above, `npm run validate` included, never read it): `node tools/lint.mjs <file>...`, `npm run roundtrip -- <file>...`, `npm run xsd -- <file>...`, `npm run xsd:ext -- <file>...`, from the repository root; a path may also be a directory. Each fails on a path that does not exist or a directory without a diagram. Do not decide with `npx bpmnlint <file>`: it exits 0 on a path that matches no file
 - Conventions (both packages): `npm run conventions`; publish guard against the template's placeholders: `npm run conventions -- --publish` (fails on the template by design)
 - Version check (read-only; every file that carries the release version, `package-lock.json` included, agrees with `.release-please-manifest.json`, and every `extra-files` path in `release-please-config.json` exists and the list covers each registered descriptor, its XSD and the published lint plugin with its `package-lock.json` entry): `npm run versions`
-- Tool smoke tests, plus the skill-link, action-pin, Node-version, `PLUGIN_DIR` (publish job) and release-JSON-layout guards: `npm run test:tools`
+- Tool smoke tests, plus the skill-link, action-pin, Node-version, publish-job-layout and release-JSON-layout guards: `npm run test:tools`
+- Publish check (not part of `validate`; the gate runs it once `NPM_PUBLISH` or `GITHUB_PACKAGES_PUBLISH` is set; fails on the template by design): `npm run publish:check -- --npm <true|stage> --github-packages <true|false> --repository <owner>/<repo> --private false`
 - Lint rule tests (bpmnlint RuleTester, one file per rule under `extension/lint/bpmnlint-plugin-myext/test/rules/`): `npm run test:lint`
 - Editor module (`extension/src/`): syntax `npm run src:syntax`, bundle via the demo `npm run demo:build`
 - Package smoke test (pack, install as a consumer, resolve `exports`, bundle the entry points, then lint the examples with the packed lint plugin; needs the npm registry or a warm cache): `npm run package:smoke`

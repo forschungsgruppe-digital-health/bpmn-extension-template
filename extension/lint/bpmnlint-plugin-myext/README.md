@@ -13,6 +13,10 @@ The rules need the extension's moddle descriptor. The main package,
 npm install --save-dev bpmnlint bpmnlint-plugin-myext bpmn-js-my-extension
 ```
 
+A package from GitHub Packages has the scope of its owner (`@<owner>/…`) and
+installs only with that scope's registry and a token with `read:packages` in
+`.npmrc`, as the main package's README describes.
+
 `.bpmnlintrc`:
 
 ```json

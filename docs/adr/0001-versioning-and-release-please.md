@@ -65,9 +65,10 @@ the XSD, applied automatically by Release Please — and we leave the namespace
     It only reads; it never repairs a value. This is the check that catches
     any missed updater, including a missed descriptor updater, which leaves
     the descriptor and the XSD in step with each other but behind the
-    package, and a missed lint-plugin updater, after which the `publish` job
-    would find the plugin's old version already on npm and publish no new
-    plugin.
+    package, and a missed lint-plugin updater, after which the plugin would
+    lag behind the package (`npm run publish:check`, which the gate runs
+    once publishing is on, also refuses to publish packages of different
+    versions).
   - The drift guard `npm run xsd:gen:check` ties only the XSD to the
     descriptor: the committed XSD, version line included, must equal what
     `tools/moddle-to-xsd.mjs` generates from the descriptor. It reads no other
@@ -76,7 +77,7 @@ the XSD, applied automatically by Release Please — and we leave the namespace
 - Both checks are part of `npm run validate`, so they run on every PR, on every
   push to `main` and `dev`, and in the release path: `release-please.yml` runs
   the full gate (`validate.yml`) on the commit pushed to `main` before Release
-  Please may tag a release and before `npm publish`, and `publish` packs
+  Please may tag a release and before `npm publish`, and `pack` packs
   exactly the commit the gate checked. So a release run tags and publishes
   only when the commit it checked carries one version in all eight places, and
   npm never gets the package or the lint plugin from a commit whose files
@@ -88,8 +89,8 @@ the XSD, applied automatically by Release Please — and we leave the namespace
   optional `RELEASE_PLEASE_TOKEN` moves the failure onto the release PR; see
   `CONTRIBUTING.md`). The tag is not covered either: a release PR whose merge
   commit failed stays pending, and the next passing run tags that merge
-  commit, whose files still differ, while `publish` packs the fixed commit
-  the gate checked (`CONTRIBUTING.md`, *How a release happens*; the `publish`
+  commit, whose files still differ, while `pack` packs the fixed commit
+  the gate checked (`CONTRIBUTING.md`, *How a release happens*; the `pack`
   job warns about it). Only the manifest, `package.json`, the two root
   versions in `package-lock.json` and the `extra-files` entries are compared
   (in the template, the eight places above): a file other than a descriptor,
