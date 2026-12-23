@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDescriptors } from '../lib/config.mjs';
+import { ownLintPlugin } from '../lib/lint-plugins.mjs';
 import { generateXsd } from '../moddle-to-xsd.mjs';
 import { declaredGlobals, namespaceDeclarations, scanXml, undeclaredNames, validateXsdExt } from '../validate-xsd-ext.mjs';
 
@@ -201,7 +202,7 @@ describe('validateXsdExt', () => {
   });
 
   test('accepts another prefix bound to another format version (the lint plugin rejects that data)', () => {
-    const xml = readFileSync(join(repoRoot, 'examples', 'invalid', 'myext', 'no-unrecognized-extension-elements', 'other-namespace-version.bpmn'), 'utf8');
+    const xml = readFileSync(join(repoRoot, 'examples', 'invalid', ownLintPlugin().key, 'no-unrecognized-extension-elements', 'other-namespace-version.bpmn'), 'utf8');
     const r = run({ diagrams: { 'v2.bpmn': xml } });
     assert.equal(r.code, 0, r.out);
   });

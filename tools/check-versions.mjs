@@ -21,9 +21,10 @@
 // Release Please only logs an extra-files path it cannot find and carries on,
 // so a stale entry (a file renamed or moved, the entry left behind) leaves that
 // file at the old version without any error. For the lint plugin that is worse
-// than a wrong number: the publish job publishes it with the version in its
-// own package.json and skips a version that is already on npm, so no new
-// plugin would be published at all. This check therefore fails
+// than a wrong number: `npm run publish:check` stops a release whose plugin
+// has another version than the main package, and the publish jobs skip a
+// version that is already in a registry, so no new plugin would be published
+// at all. This check therefore fails
 //   - on an extra-files path that does not exist, and
 //   - on a file that carries the release version but is not in extra-files:
 //     every descriptor of this repository that .bpmnlintrc registers under

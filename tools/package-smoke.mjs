@@ -48,6 +48,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { DiagramsError, findDiagrams } from './lib/diagrams.mjs';
 import { LINT_PLUGIN_NAME, lintPluginWorkspaces } from './lib/lint-plugins.mjs';
+import { runNpm } from './lib/npm.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const KEEP = process.argv.includes('--keep');
@@ -79,16 +80,9 @@ function isInside(parent, child) {
 
 // --- npm ---------------------------------------------------------------------
 
-// Run npm with the same CLI that runs this script (`npm run` sets
-// npm_execpath), so it also works where `npm` is a .cmd shim (Windows).
+// Run npm (tools/lib/npm.mjs: the CLI that runs this script, else PATH).
 function npm(args, cwd) {
-  const cli = process.env.npm_execpath;
-  const viaNode = cli && /npm-cli\.[cm]?js$/.test(cli);
-  const res = spawnSync(viaNode ? process.execPath : 'npm', viaNode ? [cli, ...args] : args, {
-    cwd,
-    encoding: 'utf8',
-    shell: !viaNode && process.platform === 'win32'
-  });
+  const res = runNpm(args, { cwd });
   if (res.error) fail(`could not run npm ${args[0]}: ${res.error.message}`);
   if (res.status !== 0) {
     fail(`npm ${args.join(' ')} exited ${res.status}:\n${(res.stderr || res.stdout).trim()}`);

@@ -10,8 +10,13 @@
 // the `rules` map its main module exports, and every rules/<rule>.js.
 //
 // Used by the negative lint (tools/lint-expect-fail.mjs: every rule needs a
-// negative fixture) and the package smoke test (tools/package-smoke.mjs: every
-// published plugin is packed and installed).
+// negative fixture), the version check (tools/check-versions.mjs: every
+// plugin carries the release version), the package smoke test
+// (tools/package-smoke.mjs: every published plugin is packed and installed),
+// the publish check (tools/check-publish.mjs: every published plugin is
+// released with the main package) and the tool tests, which take the key of
+// the repository's plugin from ownLintPlugin(), so they hold after a rename,
+// for a scoped plugin and for one kept private.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -66,4 +71,24 @@ export function lintPluginRules(plugin, { root = ROOT } = {}) {
   const main = createRequire(join(dir, 'package.json'))(dir);
   for (const name of Object.keys(main?.rules || {})) names.add(name);
   return [...names].sort().map((name) => `${plugin.key}/${name}`);
+}
+
+/**
+ * The lint plugin of this repository: its one workspace that is a bpmnlint
+ * plugin, published or private, or of several the one that is not private.
+ * Tests take the plugin key and the paths of its negative fixtures
+ * (examples/invalid/<key>/<rule>/) from it, so a rename, also one that gives
+ * the plugin a scope (key "@scope/<key>"), needs no change in them.
+ * @param {{ root?: string }} [options]
+ * @returns {{ dir: string, manifest: object, key: string }}
+ */
+export function ownLintPlugin({ root = ROOT } = {}) {
+  const plugins = lintPluginWorkspaces({ root });
+  const published = plugins.filter(({ manifest }) => !manifest.private);
+  const own = plugins.length === 1 ? plugins : published;
+  if (own.length !== 1) {
+    throw new Error(`expected one bpmnlint-plugin-* workspace, or one that is not private; found ${plugins.length}, ` +
+      `${published.length} of them not private`);
+  }
+  return own[0];
 }

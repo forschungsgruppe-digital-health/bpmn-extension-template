@@ -28,10 +28,14 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ownLintPlugin } from '../lib/lint-plugins.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-const CATEGORY_RULE = 'myext/annotation-requires-category';
-const NAMESPACE_RULE = 'myext/no-unrecognized-extension-elements';
+// The plugin key as bpmnlint reports it ("myext", or "@scope/myext" for a scoped plugin).
+const { key: PLUGIN_KEY, dir: PLUGIN_DIR, manifest: { name: PLUGIN_NAME } } = ownLintPlugin();
+const CATEGORY_RULE = `${PLUGIN_KEY}/annotation-requires-category`;
+const NAMESPACE_RULE = `${PLUGIN_KEY}/no-unrecognized-extension-elements`;
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const MISSING_CATEGORY = `examples/invalid/${CATEGORY_RULE}/missing-category.bpmn`;
 const OTHER_VERSION = `examples/invalid/${NAMESPACE_RULE}/other-namespace-version.bpmn`;
 const missingCategory = readFileSync(join(repoRoot, MISSING_CATEGORY), 'utf8');
@@ -103,7 +107,7 @@ describe('the negative lint', () => {
     passes(r, 'lint:invalid:expect-fail');
     assert.match(r.out, ok(MISSING_CATEGORY, CATEGORY_RULE));
     assert.match(r.out, ok(OTHER_VERSION, NAMESPACE_RULE));
-    assert.match(r.out, /every rule of bpmnlint-plugin-myext has one/);
+    assert.match(r.out, new RegExp(`every rule of ${esc(PLUGIN_NAME)} has one`));
   });
 
   test('issue example: a switched-off rule fails its fixture while another fixture still fails lint', () => {
@@ -117,7 +121,7 @@ describe('the negative lint', () => {
     assert.equal(node(dir, 'lint.mjs', 'examples/invalid').code, 1);
     const r = negativeLint(dir);
     fails(r, 'lint:invalid:expect-fail', /1 of 3 fixture\(s\) not rejected by exactly the rule their directory names/);
-    assert.match(failure(r.out, MISSING_CATEGORY), /myext\/annotation-requires-category is switched off in \.bpmnlintrc/);
+    assert.match(failure(r.out, MISSING_CATEGORY), new RegExp(`${esc(CATEGORY_RULE)} is switched off in \\.bpmnlintrc`));
     assert.match(r.out, ok(extra, 'label-required'));
     assert.match(r.out, ok(OTHER_VERSION, NAMESPACE_RULE));
   });
@@ -137,8 +141,8 @@ describe('the negative lint', () => {
     const misplaced = `examples/invalid/${NAMESPACE_RULE}/missing-category.bpmn`;
     write(dir, misplaced, missingCategory);
     const block = failure(negativeLint(dir).out, misplaced);
-    assert.match(block, /also reported by myext\/annotation-requires-category/);
-    assert.match(block, /myext\/no-unrecognized-extension-elements reported nothing: the rule does not fire on it/);
+    assert.match(block, new RegExp(`also reported by ${esc(CATEGORY_RULE)}`));
+    assert.match(block, new RegExp(`${esc(NAMESPACE_RULE)} reported nothing: the rule does not fire on it`));
   });
 
   test('a fixture that a second rule rejects as well fails', () => {
@@ -146,21 +150,22 @@ describe('the negative lint', () => {
     write(dir, MISSING_CATEGORY, withoutTaskName(missingCategory));
     const r = negativeLint(dir);
     fails(r, 'lint:invalid:expect-fail');
-    assert.match(failure(r.out, MISSING_CATEGORY), /also reported by label-required\. A negative fixture must violate only the rule its directory names \(myext\/annotation-requires-category\)/);
+    assert.match(failure(r.out, MISSING_CATEGORY), new RegExp('also reported by label-required\\. A negative fixture must violate only ' +
+      `the rule its directory names \\(${esc(CATEGORY_RULE)}\\)`));
   });
 
   test('a fixture outside a rule directory, or in one that names no rule, fails', () => {
     const dir = copy();
     write(dir, 'examples/invalid/top-level.bpmn', missingCategory);
-    write(dir, 'examples/invalid/myext/no-such-rule/x.bpmn', missingCategory);
+    write(dir, `examples/invalid/${PLUGIN_KEY}/no-such-rule/x.bpmn`, missingCategory);
     const r = negativeLint(dir);
     fails(r, 'lint:invalid:expect-fail', /2 of 4 fixture\(s\)/);
     const top = failure(r.out, 'examples/invalid/top-level.bpmn');
     assert.match(top, /it is not in a rule directory\. Move it to examples\/invalid\/<rule id>\/top-level\.bpmn/);
-    assert.match(top, /belongs in examples\/invalid\/myext\/annotation-requires-category\//);
+    assert.match(top, new RegExp(`belongs in examples/invalid/${esc(CATEGORY_RULE)}/`));
     assert.match(
-      failure(r.out, 'examples/invalid/myext/no-such-rule/x.bpmn'),
-      /its directory names no rule that \.bpmnlintrc configures: "myext\/no-such-rule"/
+      failure(r.out, `examples/invalid/${PLUGIN_KEY}/no-such-rule/x.bpmn`),
+      new RegExp(`its directory names no rule that \\.bpmnlintrc configures: "${esc(PLUGIN_KEY)}/no-such-rule"`)
     );
   });
 
@@ -222,11 +227,12 @@ describe('the negative lint', () => {
 
   test('a rule of the lint plugin without a fixture fails', () => {
     const dir = copy();
-    write(dir, 'extension/lint/bpmnlint-plugin-myext/rules/new-rule.js', 'module.exports = () => ({ check() {} });\n');
+    write(dir, `${PLUGIN_DIR}/rules/new-rule.js`, 'module.exports = () => ({ check() {} });\n');
     fails(
       negativeLint(dir),
       'lint:invalid:expect-fail',
-      /FAIL myext\/new-rule \(lint plugin bpmnlint-plugin-myext, extension\/lint\/bpmnlint-plugin-myext\/\) has no negative fixture: add one in examples\/invalid\/myext\/new-rule\//,
+      new RegExp(`FAIL ${esc(PLUGIN_KEY)}/new-rule \\(lint plugin ${esc(PLUGIN_NAME)}, ${esc(PLUGIN_DIR)}/\\) ` +
+        `has no negative fixture: add one in examples/invalid/${esc(PLUGIN_KEY)}/new-rule/`),
       /1 plugin rule\(s\) without a fixture/
     );
   });

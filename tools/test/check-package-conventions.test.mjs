@@ -2,7 +2,7 @@
 //
 // The conventions check is the bpmn.io naming and packaging gate for both
 // published packages (the main package and the lint plugin), and with
-// --publish the publish job's guard against the template's placeholders.
+// --publish the guard of `npm run publish:check` against the template's placeholders.
 // Each case copies the package files of this repository into a scratch
 // directory, changes them and runs the checker there. Every change in a case
 // breaks a different rule, so each expected violation can only come from its
@@ -133,7 +133,7 @@ test('passes on the repository', async () => {
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, new RegExp(`^package conventions OK: package\\.json \\(${esc(rootPkg.name)}\\), ` +
     'extension/lint/[^/]+/package\\.json \\(', 'm'));
-  assert.match(r.out, /^template placeholders not checked \(the publish job runs this check with --publish\)$/m);
+  assert.match(r.out, /^template placeholders not checked \(npm run publish:check runs this check with --publish\)$/m);
 });
 
 test('the copies hold the files the cases change', () => {

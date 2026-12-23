@@ -47,6 +47,7 @@
     "test:lint": "node --test \"extension/lint/**/test/**/*.test.mjs\"",
     "src:syntax": "node tools/check-src-syntax.mjs",
     "package:smoke": "node tools/package-smoke.mjs",
+    "publish:check": "node tools/check-publish.mjs",
     "validate": "npm run lint:valid && npm run lint:invalid:expect-fail && npm run roundtrip && npm run xsd && npm run xsd:gen:check && npm run xsd:ext && npm run conventions && npm run versions && npm run test:tools && npm run test:lint && npm run src:syntax && npm run demo:build && npm run package:smoke",
     "demo": "npm --prefix demo run dev",
     "demo:build": "npm --prefix demo run build"

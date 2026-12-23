@@ -30,7 +30,7 @@ concurrency:
 jobs:
   # The gate, once per Node.js major the package supports: 22, the major of
   # the `engines` floor (>=22.12), and 24, the version in .nvmrc that the dev
-  # container, pages.yml and the publish job run on. setup-node installs the
+  # container, pages.yml and the release's pack and publish jobs run on. setup-node installs the
   # newest release of each. Node 22 reaches end-of-life on 2027-04-30; then
   # drop it here and raise `engines` (CONTRIBUTING.md, Node.js versions). The
   # list cannot read .nvmrc, so `npm run test:tools` checks that it holds the
@@ -94,6 +94,29 @@ jobs:
       # above leaves every package it needs in the npm cache).
       - name: Full gate (npm run validate)
         run: npm run validate
+
+      # The publish check, once a repository variable turns publishing on
+      # (CONTRIBUTING.md, Publishing to npm and GitHub Packages, What is
+      # checked, and when). It fails on an unknown value of either variable,
+      # a template placeholder, a repository.url other than this repository,
+      # a private repository with npmjs.com on, a main package outside the
+      # owner's scope with GitHub Packages on, a lint plugin that would reach
+      # no registry, a version without a usable dist-tag, mixed versions,
+      # capital letters in a name, a package marked "private", a lifecycle
+      # script npm would run when packing or publishing, a publishConfig
+      # other than "access": "public" and a host other than github.com
+      # (tools/check-publish.mjs). As part of the `verify` job of
+      # release-please.yml it runs before Release Please tags anything, so a
+      # run in which it fails tags nothing. The template sets neither
+      # variable, so the step is skipped there. Like the audit below, it runs
+      # even when the gate failed, so one run reports both.
+      - name: Publish check (npm run publish:check)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (vars.NPM_PUBLISH != '' || vars.GITHUB_PACKAGES_PUBLISH != '') }}
+        env:
+          NPM_PUBLISH: ${{ vars.NPM_PUBLISH }}
+          GITHUB_PACKAGES_PUBLISH: ${{ vars.GITHUB_PACKAGES_PUBLISH }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: npm run publish:check
 
       # Known vulnerabilities in the installed tree (root, lint plugin, demo):
       # fails on any advisory rated high or critical. It is not part of
