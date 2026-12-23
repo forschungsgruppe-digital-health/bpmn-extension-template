@@ -51,7 +51,7 @@
 │   ├── valid/                  # positive fixtures — must pass lint
 │   └── invalid/<rule id>/      # negative fixtures — each rejected by exactly that rule
 ├── tools/
-│   ├── lib/                    # shared by the checks: descriptors from .bpmnlintrc, diagram discovery, lint plugin rules, release version, leftovers of the template, publish plan, npm runner
+│   ├── lib/                    # shared by the checks: descriptors from .bpmnlintrc, diagram discovery, lint plugin rules, release version, leftovers and changes of the template, protection of a repository, publish plan, npm runner
 │   ├── lint.mjs                # bpmnlint over the diagrams of the paths given (lint:valid, lint:invalid)
 │   ├── validate-xsd.sh         # BPMN-core XSD validation (xmllint)
 │   ├── moddle-roundtrip.mjs    # fromXML -> toXML -> fromXML; fails on lossy reads or changes
@@ -61,6 +61,9 @@
 │   ├── check-package-conventions.mjs # bpmn.io packaging rules, both packages (--publish: nothing left of the template)
 │   ├── check-versions.mjs      # one release version in every file that carries it; extra-files exist and are complete
 │   ├── reset-version.mjs       # version:reset — once, in a new copy: own version history
+│   ├── template-status.mjs     # template:status — what the template has changed since this repository was created
+│   ├── template-update.mjs     # template:update — merges those changes on a new branch
+│   ├── template-issue.mjs      # keeps the issue of template-status.yml
 │   ├── check-src-syntax.mjs    # node --check over every script in extension/src/
 │   ├── package-smoke.mjs       # pack + install + import + bundle the package as a consumer
 │   ├── check-publish.mjs       # publish:check — where a release goes, and --pack for the release
@@ -81,5 +84,6 @@
         ├── validate.yml        # `npm run validate` + `npm audit` on Node 22 + 24, push / PR (and for releases)
         ├── pr-title.yml        # the PR title (= squash commit) is a Conventional Commit
         ├── pages.yml           # builds demo/ → GitHub Pages
+        ├── template-status.yml # weekly issue about changes in the template (not in the template itself)
         └── release-please.yml  # full gate → SemVer release PR + publish to npm / GitHub Packages (opt-in)
 ```
