@@ -12,8 +12,14 @@ permissions:
 # Run one release-please workflow at a time so two quick pushes to main cannot
 # race on the release PR, tag or npm publish. Never cancel a run in progress:
 # an interrupted run could leave a tag without its publish. If a newer push
-# replaces a queued run, nothing is lost: release-please is idempotent and the
-# newer run works from a main that already contains the older push.
+# replaces a queued run, the newer run does its work from a main that already
+# contains the older push; only a release PR whose merge commit lost its run
+# is then tagged there while `pack` packs the newer commit. A re-run keeps
+# its own, older commit and can replace a queued run too, and a run in
+# progress reaches Release Please first, so re-run only while no other run
+# is queued or in progress, and re-run Release Please of an older run only
+# while no release PR merged since is still to be tagged (CONTRIBUTING.md,
+# Re-running a run).
 concurrency:
   group: release-please
   cancel-in-progress: false
@@ -30,20 +36,196 @@ jobs:
   verify:
     uses: ./.github/workflows/validate.yml
 
+  # Release Please runs in two jobs, in the order the action itself would run
+  # its two phases: this one tags a merged release PR and creates its GitHub
+  # Release (the outputs below), `release-pr` then opens or updates the next
+  # release PR. Run as one step, a failure while opening the PR would fail
+  # the job after the release exists: `pack` and every publish job would be
+  # skipped, and a re-run creates no release again, so that release could
+  # never reach a registry. Split, a failure of `release-pr` holds nothing
+  # back; let the next push to main update the PR, or re-run it.
+  #
+  # Within this job the same can happen on a smaller scale: after creating
+  # the release, Release Please comments on the merged release PR and swaps
+  # its label `autorelease: pending` for `autorelease: tagged`, and only then
+  # reports the release. If one of those calls fails, the step `recover`
+  # hands the release on in the action's place and swaps the labels itself,
+  # but only when it can prove the release is this commit's (see there).
+  # Otherwise, and after any other failure of Release Please, this job fails
+  # as before (CONTRIBUTING.md, A release that was not published).
   release-please:
     needs: verify
     runs-on: ubuntu-latest
     # Job-level permissions replace the workflow-level block for this job.
     permissions:
-      contents: write        # push the release branch, create the tag and GitHub release
-      pull-requests: write   # open and update the release PR
+      contents: write        # create the tag and the GitHub Release
+      pull-requests: write   # comment on the merged release PR and relabel it
+    # From Release Please, or from `recover` after Release Please failed; one
+    # of the two is empty.
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
-      sha: ${{ steps.release.outputs.sha }}   # the commit the tag points at
+      release_created: ${{ steps.release.outputs.release_created || steps.recover.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name || steps.recover.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha || steps.recover.outputs.sha }}   # the commit the tag points at
     steps:
+      # Which release PR merged as github.sha Release Please has still to
+      # tag (`autorelease: pending`) as this attempt begins: only a release
+      # of that PR can be one this attempt's Release Please met, so only such
+      # a release may `recover` hand on. Without this, a re-run of a release
+      # already handed on, in which Release Please fails for another reason,
+      # would hand it on again. It only reads, with GITHUB_TOKEN, and never
+      # fails the job: `pr` is the number of that PR, `none` when the PR
+      # merged as github.sha is no release PR still to be tagged, and unset
+      # when it cannot tell (no answer, or GitHub lists no PR merged as
+      # github.sha yet); `recover` then refuses.
+      - name: Note the release PR still to be tagged
+        id: pending
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Three tries, each to a fresh file: on an HTTP error gh writes the
+          # error body to stdout.
+          api() {
+            local out=$1 i
+            shift
+            for i in 1 2 3; do
+              if gh api "$@" > "$out"; then return 0; fi
+              if [ "$i" != 3 ]; then sleep $((i * 15)); fi
+            done
+            return 1
+          }
+          dir=$RUNNER_TEMP/pending
+          mkdir -p "$dir"
+          if api "$dir/pulls.json" "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" &&
+            pr=$(node -e '
+              const { GITHUB_SHA: sha, GITHUB_REF_NAME: branch } = process.env;
+              const merged = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).filter((p) =>
+                p.merged_at && p.merge_commit_sha === sha && p.base?.ref === branch);
+              if (merged.length === 0) throw new Error(`GitHub lists no pull request merged as ${sha}`);
+              const prs = merged.filter((p) => String(p.head?.ref).startsWith(`release-please--branches--${branch}`) &&
+                p.labels.some((l) => l.name === "autorelease: pending"));
+              console.log(prs.length === 1 && Number.isInteger(prs[0].number) ? prs[0].number : "none");
+            ' "$dir/pulls.json"); then
+            echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Release PR not read::Could not tell which pull request was merged as $GITHUB_SHA. If Release Please fails after creating a release, this run cannot hand that release on."
+          fi
+
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
+        # `recover` decides the job's result after a failure: it fails the
+        # job unless it proves the release of this commit.
+        continue-on-error: true
+        with:
+          # The same token as in `release-pr` (see there): a release created
+          # with RELEASE_PLEASE_TOKEN starts workflows that listen for it.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          # Without the PR phase, the action ends right after it reports the
+          # releases, so it cannot fail after reporting one.
+          skip-github-pull-request: true
+
+      # Only after Release Please failed, in any attempt. A release counts
+      # only with all the evidence that it is the release this attempt's
+      # Release Please met for this commit, the one `verify` checked: the
+      # release PR merged as github.sha and still to be tagged when the
+      # attempt began (step `pending`), one GitHub Release (no draft) made
+      # for github.sha, its tag pointing at github.sha and ending in the
+      # version of .release-please-manifest.json there (which the gate's
+      # `npm run versions` ties to every package). Then it sets the outputs
+      # Release Please would have set and the labels it would have set, and
+      # warns; the job is green and `pack` packs github.sha as for any
+      # release. Otherwise, or when a read fails three times, it fails the
+      # job as the failed step would have. It uses GITHUB_TOKEN, never
+      # RELEASE_PLEASE_TOKEN (which may be what failed), and writes nothing
+      # but those two labels. It mirrors Release Please's default labels and
+      # tags (`<component>-v<version>` or `v<version>`), no drafts and the
+      # single package ".": npm run test:tools fails if
+      # release-please-config.json changes any of them.
+      - name: Recover a release created before Release Please failed
+        id: recover
+        if: ${{ steps.release.outcome == 'failure' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PENDING_PR: ${{ steps.pending.outputs.pr }}
+        run: |
+          fail() {
+            echo "::error title=Release Please failed::$1 If this run created a GitHub Release, it is not published: see CONTRIBUTING.md, A release that was not published."
+            exit 1
+          }
+          # Three tries, each to a fresh file: on an HTTP error gh writes the
+          # error body to stdout.
+          api() {
+            local out=$1 i
+            shift
+            for i in 1 2 3; do
+              if gh api "$@" > "$out"; then return 0; fi
+              if [ "$i" != 3 ]; then sleep $((i * 15)); fi
+            done
+            return 1
+          }
+          case $PENDING_PR in
+            '') fail "Could not tell which release PR was still to be tagged when this attempt began (see the first step)." ;;
+            none) fail "Nothing to recover: no release PR merged as $GITHUB_SHA was still to be tagged when this attempt began." ;;
+          esac
+          dir=$RUNNER_TEMP/recover
+          mkdir -p "$dir"
+          api "$dir/pulls.json" "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" ||
+            fail "Could not list the pull requests of $GITHUB_SHA."
+          api "$dir/manifest.json" "repos/$GITHUB_REPOSITORY/contents/.release-please-manifest.json?ref=$GITHUB_SHA" ||
+            fail "Could not read .release-please-manifest.json at $GITHUB_SHA."
+          api "$dir/releases.json" --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" ||
+            fail "Could not list the GitHub Releases."
+          if ! found=$(node -e '
+            const fs = require("node:fs");
+            const read = (f) => JSON.parse(fs.readFileSync(`${process.argv[1]}/${f}`, "utf8"));
+            const { GITHUB_SHA: sha, GITHUB_REF_NAME: branch, PENDING_PR: pending } = process.env;
+            const prs = read("pulls.json").filter((p) => p.merged_at && p.merge_commit_sha === sha &&
+              p.base?.ref === branch && String(p.head?.ref).startsWith(`release-please--branches--${branch}`));
+            if (prs.length !== 1 || String(prs[0].number) !== pending) {
+              throw new Error(`${sha} is not the merge commit of the release PR ${pending}`);
+            }
+            const version = JSON.parse(Buffer.from(read("manifest.json").content, "base64").toString("utf8"))["."];
+            const releases = read("releases.json").flat().filter((r) => !r.draft && r.target_commitish === sha);
+            if (releases.length !== 1) throw new Error(`${releases.length} GitHub Releases were made for ${sha}, not one`);
+            const tag = releases[0].tag_name;
+            if (!/^[\w.-]+$/.test(tag) || !(tag === `v${version}` || tag.endsWith(`-v${version}`))) {
+              throw new Error(`the GitHub Release of ${sha} has the tag ${tag}, not one of version ${version}`);
+            }
+            const labels = prs[0].labels.map((l) => l.name);
+            console.log([prs[0].number, tag, labels.includes("autorelease: pending"), labels.includes("autorelease: tagged")].join("\t"));
+          ' "$dir" 2> "$dir/why.log"); then
+            fail "Nothing to recover: $(sed -n 's/^[A-Za-z]*Error: //p' "$dir/why.log" | head -n 1)."
+          fi
+          IFS=$'\t' read -r pr tag pending tagged <<< "$found"
+          api "$dir/ref.json" "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" || fail "Could not read the tag $tag."
+          node -e '
+            const { object } = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+            process.exit(object?.type === "commit" && object.sha === process.env.GITHUB_SHA ? 0 : 1);
+          ' "$dir/ref.json" || fail "Nothing to recover: the tag $tag does not point at $GITHUB_SHA."
+          { echo release_created=true; echo "tag_name=$tag"; echo "sha=$GITHUB_SHA"; } >> "$GITHUB_OUTPUT"
+          echo "::warning title=Release recovered::The release $tag of $GITHUB_SHA exists, but Release Please failed before reporting it (see the step above). This step hands it to pack and the publish jobs; it posts no release comment, so #$pr may lack the one Release Please posts."
+          # What Release Please would have done last, so that the next run
+          # does not take #$pr for a release still to be tagged.
+          if [ "$pending" = true ] && ! api /dev/null -X DELETE "repos/$GITHUB_REPOSITORY/issues/$pr/labels/autorelease%3A%20pending"; then
+            echo "::warning title=Label not removed::Remove the label autorelease: pending from #$pr by hand. Until then a re-run of this job hands the release on again, and the next run of release-please fails once (Duplicate release tag) and opens no release PR."
+          fi
+          if [ "$tagged" != true ] && ! api /dev/null "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f 'labels[]=autorelease: tagged'; then
+            echo "::warning title=Label not added::Add the label autorelease: tagged to #$pr by hand."
+          fi
+
+  # The release PR, after `release-please` (which it needs, so it runs only
+  # when no release failed). Nothing waits for this job.
+  release-pr:
+    needs: release-please
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # push the release branch
+      pull-requests: write   # open and update the release PR
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           # Optional RELEASE_PLEASE_TOKEN secret (a fine-grained PAT): a release
           # PR opened with it starts validate.yml, so it gets the required
@@ -51,10 +233,12 @@ jobs:
           # PR gets no CI (events made with GITHUB_TOKEN start no workflow).
           # The job permissions above apply to GITHUB_TOKEN only, so scope the
           # PAT itself. For a GitHub App instead, mint its token in a step
-          # before this one and pass that here (see CONTRIBUTING.md).
+          # before this one, in both jobs, and pass that here (see
+          # CONTRIBUTING.md).
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          skip-github-release: true
 
   # Publishing runs in the SAME workflow, gated on a release being created.
   # A tag pushed by GITHUB_TOKEN does not trigger a separate workflow, so a

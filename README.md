@@ -841,7 +841,17 @@ green by accident:
   `validate.yml` as a reusable workflow (`workflow_call`), so the pushed
   commit must pass the full `npm run validate` gate first. Only then does
   Release Please maintain a release PR from your Conventional Commits and, once
-  that PR is merged, tag the release. Publishing is opt-in, per registry
+  that PR is merged, tag the release, in two jobs: `release-please` tags and
+  creates the GitHub Release, `release-pr` then opens or updates the next
+  release PR. Publishing waits only for the first, so a failure while opening
+  the release PR cannot keep a created release from the registries. If one
+  of Release Please's last calls fails after it created the release, the
+  first job hands that release on itself once it has proved that it is the
+  one GitHub Release of the commit the gate checked, of the release PR
+  merged there and still to be tagged when the attempt began, with the
+  manifest's version; otherwise the job fails and the release stays on
+  GitHub only (*A release that was not published* in `CONTRIBUTING.md`).
+  Publishing is opt-in, per registry
   (repository variables `NPM_PUBLISH` and `GITHUB_PACKAGES_PUBLISH`); without
   them the `publish-disabled` job only reports that the release was not
   published. With them, the gate also runs `npm run publish:check`, so a run
@@ -879,18 +889,18 @@ need other scopes declare them: `pr-title` in `pr-title.yml`
 (`pull-requests: read` only, to read the PR's current title; it checks out
 nothing), `build` in `pages.yml` (`pages: read`, so
 `actions/configure-pages` can read the site's URL), `deploy` in `pages.yml`
-(`pages: write`, `id-token: write`), `release-please` (`contents: write`,
-`pull-requests: write`), `attest` (`id-token: write`, `attestations: write`,
-to sign the attestation), `publish-npm` (`id-token: write`, for trusted
-publishing and provenance, in the environment `npm`) and
-`publish-github-packages` (`packages: write`, in the environment
-`github-packages`); `pack` keeps
-`contents: read`. The `validate` job in `validate.yml` drops even
+(`pages: write`, `id-token: write`), `release-please` and `release-pr`
+(`contents: write`, `pull-requests: write`), `attest` (`id-token: write`,
+`attestations: write`, to sign the attestation), `publish-npm`
+(`id-token: write`, for trusted publishing and provenance, in the
+environment `npm`) and `publish-github-packages` (`packages: write`, in the
+environment `github-packages`); `pack` keeps `contents: read`. The `validate` job in `validate.yml` drops even
 `contents: read` (`permissions: {}`): it only reads its gate jobs' result.
 Every `actions/checkout` step sets `persist-credentials: false`, since no job
 pushes with git. Keep both rules when you add jobs or steps. Secrets stay
 where they are used: the `verify` call passes none to `validate.yml`, the
-optional `RELEASE_PLEASE_TOKEN` reaches only the `release-please` job, and the
+optional `RELEASE_PLEASE_TOKEN` reaches only the `release-please` and
+`release-pr` jobs, and the
 optional `NPM_TOKEN`, a secret of the environment `npm`, only the two steps
 of `publish-npm` that use it.
 
