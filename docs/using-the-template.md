@@ -259,14 +259,38 @@ changes its rule ids to `@<owner>/<prefix>/<rule>`, its config to
 [Where the names are](#where-the-names-are) lists the places, for reviewing the
 diff or renaming by hand.
 
+### Your README
+
+`README.md` is the front page of your repository and the npm page of the main
+package. The template's own describes the template, so replace it with the
+skeleton in `docs/templates/`, which the rename has
+already given your names:
+
+```sh
+cp docs/templates/README.md README.md
+```
+
+Then fill in every `{{…}}`, and delete the notes that start with `template:`
+as you follow them. The skeleton fits both kinds of project:
+
+- **Community project:** delete the *research block* (funding and citation).
+- **Research project:** keep that block and state the funding as your funder
+  requires. To make the software citable, also run
+  `cp docs/templates/CITATION.cff CITATION.cff` and fill that file in; GitHub
+  then shows *Cite this repository*. If the project works with health data, say
+  in the status line what the software must not be used for. A separate
+  `DISCLAIMER.md` is a legal text: add one only if your institution provides or
+  has reviewed it.
+
+`npm run conventions -- --publish` fails while a `{{…}}` or a note is left.
+
 ### Values only you know
 
-The rename covers names. These say who you are and what you built, so set them
+These say who you are and what you built, so no rename can set them. Change them
 by hand:
 
 | File | Set |
 |------|-----|
-| `README.md` | Your own text. It is the front page of your repository and the npm page of the main package; the template's README describes the template. [Using the extension](usage.md) has the install and usage text. |
 | `package.json` | `description` (it still describes the template), `keywords`, `author`; `repository.url`, `homepage` and `bugs` with your repository |
 | `extension/lint/bpmnlint-plugin-myext/package.json` | `repository.url`; keep `directory` |
 | `extension/lint/bpmnlint-plugin-myext/README.md` | The two links to the template's `docs/usage.md` |
@@ -274,6 +298,12 @@ by hand:
 | `SECURITY.md` | The reporting link (or another private contact if your repository is private), the supported versions, the response times you can commit to and who you are ("small research group"). Remove the scope line on repositories created from this template. |
 | `AGENTS.md` | The first sentence under *Project*: coding agents read it as what this repository is. Remove the rule on renaming the placeholder. |
 | `.devcontainer/devcontainer.json` | `name` |
+
+Once `repository.url` names your repository, `npm run conventions` (part of
+`npm run validate`) lists most of what still describes the template.
+`npm run conventions -- --publish` fails on it, and the gate runs that once
+publishing is on. Neither reads `AGENTS.md` or `devcontainer.json`, and in
+`SECURITY.md` they check only the links, so go through the table by hand.
 
 npm provenance rejects a `repository.url` other than the repository the release
 runs in, and `npm run publish:check` compares both. Choose the namespace `uri`

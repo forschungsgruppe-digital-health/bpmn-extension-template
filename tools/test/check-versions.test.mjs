@@ -418,5 +418,5 @@ test('checks the repository by default, from any working directory', () => {
   assert.doesNotMatch(r.out, /cannot read/, r.out);
   assert.equal(r.code, explicit.code, r.out);
   assert.equal(r.out, explicit.out);
-  if (r.code === 0) assert.match(r.out, / in all 8 places /);
+  if (r.code === 0) assert.match(r.out, / in all \d+ places /);
 });

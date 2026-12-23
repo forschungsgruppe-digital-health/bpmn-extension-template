@@ -37,7 +37,12 @@
 //     name "MyExtension", or an example.com (RFC 2606) URI in a descriptor or
 //     in "homepage", "bugs" or "repository". The template itself is made of
 //     such placeholders on purpose, so `npm run validate` runs without the
-//     flag.
+//     flag;
+//   - nothing else still describes the template or names its holder
+//     (tools/lib/template-leftovers.mjs): description, author, copyright,
+//     "homepage", "bugs", and what README.md, SECURITY.md, CITATION.cff and a
+//     plugin's README.md say. Without the flag, a repository created from the
+//     template gets these as a note, long before its first release.
 //
 // Imports are found by a static scan with comments blanked out (an example
 // import in a JSDoc block does not count); a specifier built at run time is
@@ -51,6 +56,8 @@ import { existsSync, globSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
 import { runNpm } from './lib/npm.mjs';
+import { templateLeftovers } from './lib/template-leftovers.mjs';
+import { TEMPLATE_REPOSITORY, repositoryOf } from './lib/versions.mjs';
 
 const USAGE = 'usage: node tools/check-package-conventions.mjs [--publish]';
 const args = process.argv.slice(2);
@@ -584,12 +591,14 @@ const plugins = lintPlugins(pkg);
 const packed = packedFiles(pkg, plugins);
 checkMainPackage(pkg, packed.get('package.json'));
 for (const plugin of plugins) checkLintPlugin(plugin, packed.get(plugin.label));
+const leftovers = templateLeftovers({ pkg, plugins });
+if (PUBLISH) for (const [file, message] of leftovers) report(file, message);
 
 if (errors.length) {
   console.error('package convention violations:');
   errors.forEach((e) => console.error(' - ' + e));
-  if (PUBLISH && errors.some((e) => /placeholder/.test(e))) {
-    console.error('Rename the template\'s placeholders before publishing: docs/using-the-template.md, "Make it yours".');
+  if (PUBLISH && (leftovers.length || errors.some((e) => /placeholder/.test(e)))) {
+    console.error('Replace what is left of the template before publishing: docs/using-the-template.md, "Make it yours".');
   }
   process.exit(1);
 }
@@ -599,3 +608,8 @@ console.log(`package conventions OK: ${checked.join(', ')}`);
 console.log(PUBLISH
   ? 'publish mode: no template placeholder left'
   : 'template placeholders not checked (npm run publish:check runs this check with --publish)');
+if (!PUBLISH && leftovers.length && repositoryOf(pkg) !== TEMPLATE_REPOSITORY) {
+  console.log('note: this still describes the template; publishing fails until it is yours ' +
+    '(docs/using-the-template.md, "Make it yours"):');
+  for (const [file, message] of leftovers) console.log(` - ${file}: ${message}`);
+}

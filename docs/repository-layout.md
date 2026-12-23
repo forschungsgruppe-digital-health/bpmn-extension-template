@@ -4,7 +4,7 @@
 .
 ├── AGENTS.md                  # canonical agent context (read by 30+ tools)
 ├── CLAUDE.md                  # imports AGENTS.md
-├── README.md                  # front page: replace it in your copy
+├── README.md                  # front page: in your copy, replace it with docs/templates/README.md
 ├── CONTRIBUTING.md            # dev workflow + Conventional Commits + releases
 ├── LICENSE                    # MIT
 ├── SECURITY.md                # how to report vulnerabilities, supported versions
@@ -23,6 +23,7 @@
 │   ├── packaging.md           # the two packages, naming rules, supported bpmn.io versions
 │   ├── continuous-integration.md # workflows and their permissions
 │   ├── repository-layout.md   # this page
+│   ├── templates/             # README.md and CITATION.cff for your repository, to copy to the root
 │   └── adr/                   # architecture decision records (TEMPLATE.md)
 ├── extension/                 # >>> YOUR extension goes here <<<
 │   ├── README.md               # descriptor conventions, lint rules, editor modules
@@ -50,14 +51,14 @@
 │   ├── valid/                  # positive fixtures — must pass lint
 │   └── invalid/<rule id>/      # negative fixtures — each rejected by exactly that rule
 ├── tools/
-│   ├── lib/                    # shared by the checks: descriptors from .bpmnlintrc, diagram discovery, lint plugin rules, release version, publish plan, npm runner
+│   ├── lib/                    # shared by the checks: descriptors from .bpmnlintrc, diagram discovery, lint plugin rules, release version, leftovers of the template, publish plan, npm runner
 │   ├── lint.mjs                # bpmnlint over the diagrams of the paths given (lint:valid, lint:invalid)
 │   ├── validate-xsd.sh         # BPMN-core XSD validation (xmllint)
 │   ├── moddle-roundtrip.mjs    # fromXML -> toXML -> fromXML; fails on lossy reads or changes
 │   ├── moddle-to-xsd.mjs       # generate extension XSD from the descriptor
 │   ├── validate-xsd-ext.mjs    # validate examples (or the paths given) vs BPMN core + extension XSD
 │   ├── lint-expect-fail.mjs    # negative lint: each fixture fails at exactly the rule its directory names
-│   ├── check-package-conventions.mjs # bpmn.io packaging rules, both packages (--publish: no placeholders)
+│   ├── check-package-conventions.mjs # bpmn.io packaging rules, both packages (--publish: nothing left of the template)
 │   ├── check-versions.mjs      # one release version in every file that carries it; extra-files exist and are complete
 │   ├── reset-version.mjs       # version:reset — once, in a new copy: own version history
 │   ├── check-src-syntax.mjs    # node --check over every script in extension/src/

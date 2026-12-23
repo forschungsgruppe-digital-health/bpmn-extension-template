@@ -264,7 +264,7 @@ describe('check-publish.mjs', () => {
   function copy({ placeholders = false } = {}) {
     const dir = join(scratch, `repo-${++count}`);
     mkdirSync(dir);
-    for (const file of ['package.json', 'LICENSE', 'README.md']) cpSync(join(ROOT, file), join(dir, file));
+    for (const file of ['package.json', 'LICENSE']) cpSync(join(ROOT, file), join(dir, file));
     const skip = (src) => relative(ROOT, src).split(sep).some((p) => p === 'node_modules' || p === 'test');
     cpSync(join(ROOT, 'extension'), join(dir, 'extension'), { recursive: true, filter: (src) => !skip(src) });
     mkdirSync(join(dir, 'demo'));
@@ -273,6 +273,8 @@ describe('check-publish.mjs', () => {
     editJson(dir, 'package.json', (pkg) => {
       pkg.name = placeholders ? PLACEHOLDER.main : '@acme-org/bpmn-js-acme-flow';
       pkg.version = '1.2.3';
+      pkg.description = 'Acme flow annotations for bpmn-js.';
+      pkg.author = 'Acme Inc.';
       pkg.homepage = `https://github.com/${REPO}#readme`;
       pkg.bugs = { url: `https://github.com/${REPO}/issues` };
       pkg.repository = repository;
@@ -292,6 +294,7 @@ describe('check-publish.mjs', () => {
       const text = readFileSync(join(dir, file), 'utf8');
       writeFileSync(join(dir, file), text.replace(/^Copyright .*$/m, 'Copyright (c) 2026 Acme Inc.'));
     }
+    for (const file of ['README.md', `${PLUGIN}/README.md`]) writeFileSync(join(dir, file), '# Acme flow\n');
     return dir;
   }
 
