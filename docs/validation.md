@@ -124,6 +124,12 @@ Release Please knows `package.json` and the first two places in the lockfile. Th
 others are in the list `extra-files` in `release-please-config.json`. If a path
 there is wrong, Release Please goes on, and that file keeps its old version.
 
+If the released package is a workspace (`"extension"` instead of `"."` in
+`release-please-config.json`), the check starts there, as Release Please does: a
+path in `extra-files` counts from that directory, and one with a leading `/` from
+the root. The workspace's entry in the root `package-lock.json` must then be
+listed too. A YAML file such as `CITATION.cff` is compared by its `version` line.
+
 If the check fails, **never just edit a version to make it pass.** Find the cause:
 
 - **You renamed or moved a file, or added a descriptor:** correct `extra-files`.
@@ -148,6 +154,8 @@ Most of them test the checkers. The others fail if
 - the [Node.js versions](continuous-integration.md#nodejs-versions) do not agree;
 - the publish jobs do not
   [work as described](continuous-integration.md#how-a-release-is-published);
+- `validate.yml` lacks something
+  [every gate must have](continuous-integration.md#what-a-copy-may-change);
 - a JSON file that Release Please writes has another layout than it uses, such as
   a list on one line;
 - a link in the documentation leads to nothing, or to a heading of the front page

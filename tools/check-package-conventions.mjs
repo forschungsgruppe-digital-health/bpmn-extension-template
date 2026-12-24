@@ -5,6 +5,10 @@
 // manifests and the files that `npm pack --dry-run` reports, which are exactly those
 // that `npm publish` would upload.
 //
+// The main package is the one Release Please releases: the root, or the workspace
+// release-please-config.json names, such as extension/ under a private root. A lint
+// plugin with "private": true is not published, so it is named and not checked.
+//
 // With --publish, it also fails on what is left of the template: placeholder names
 // and example.com addresses, and texts that describe the template or name its holder
 // (tools/lib/template-leftovers.mjs). The template itself has them on purpose, so
@@ -23,7 +27,7 @@ import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
 import { runNpm } from './lib/npm.mjs';
 import { templateLeftovers } from './lib/template-leftovers.mjs';
-import { TEMPLATE_REPOSITORY, repositoryOf } from './lib/versions.mjs';
+import { TEMPLATE_REPOSITORY, releasePackagePath, repositoryOf } from './lib/versions.mjs';
 
 const USAGE = 'usage: node tools/check-package-conventions.mjs [--publish]';
 const args = process.argv.slice(2);
@@ -54,6 +58,7 @@ const DESCRIPTOR_PLACEHOLDERS = { prefix: /^myext$/i, name: /^my-?extension$/i }
 
 const errors = [];
 const report = (file, message) => errors.push(`${file}: ${message}`);
+const notes = [];
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj || {}, key);
@@ -85,9 +90,9 @@ function npmPack(cwd, extraArgs, labels) {
 
 // The files `npm publish` would upload for the main package and each lint
 // plugin, as tarball-relative paths, keyed by the package.json they belong to.
-// One npm run packs the main package and every plugin that is a workspace;
-// a plugin outside the workspaces is packed in its own directory.
-function packedFiles(pkg, plugins) {
+// One npm run packs the root package and every package that is a workspace;
+// a package outside the workspaces is packed in its own directory.
+function packedFiles(main, plugins) {
   const byLabel = new Map();
   const collect = (entries, packages) => {
     for (const { label, name } of packages) {
@@ -98,16 +103,18 @@ function packedFiles(pkg, plugins) {
       byLabel.set(label, entry ? new Set(entry.files.map((f) => toPosix(f.path))) : null);
     }
   };
-  const workspaces = plugins.filter((p) => p.workspace);
-  const rootArgs = workspaces.length
-    ? ['--include-workspace-root', ...workspaces.flatMap((p) => ['--workspace', p.dir])]
-    : [];
-  const rootPackages = [
-    { label: 'package.json', name: pkg.name },
-    ...workspaces.map((p) => ({ label: p.label, name: p.manifest.name }))
-  ];
-  collect(npmPack('.', rootArgs, rootPackages.map((p) => p.label)), rootPackages);
-  for (const p of plugins.filter((q) => !q.workspace)) {
+  const all = [main, ...plugins];
+  const isRoot = (p) => p.dir === '.';
+  const together = all.filter((p) => isRoot(p) || p.workspace);
+  if (together.length) {
+    const workspaces = together.filter((p) => !isRoot(p));
+    const rootArgs = workspaces.length
+      ? [...(together.some(isRoot) ? ['--include-workspace-root'] : []), ...workspaces.flatMap((p) => ['--workspace', p.dir])]
+      : [];
+    const packages = together.map((p) => ({ label: p.label, name: p.manifest.name }));
+    collect(npmPack('.', rootArgs, packages.map((p) => p.label)), packages);
+  }
+  for (const p of all.filter((q) => !together.includes(q))) {
     collect(npmPack(p.dir, [], [p.label]), [{ label: p.label, name: p.manifest.name }]);
   }
   return byLabel;
@@ -438,8 +445,9 @@ function checkPlaceholders(dir, label, manifest, files) {
   }
 }
 
-function checkDescriptorPlaceholders(files) {
-  for (const file of [...files].filter((f) => f.endsWith('.json') && posix.basename(f) !== 'package.json')) {
+function checkDescriptorPlaceholders(dir, files) {
+  for (const packed of [...files].filter((f) => f.endsWith('.json') && posix.basename(f) !== 'package.json')) {
+    const file = posix.join(dir, packed);
     let descriptor;
     try {
       descriptor = readJson(file);
@@ -464,10 +472,13 @@ function checkDescriptorPlaceholders(files) {
 // The lint plugins this repository publishes: every package directly under
 // extension/lint/ (whatever its name, so a misnamed plugin is still checked)
 // and every workspace named bpmnlint-plugin-*.
-function lintPlugins(rootPkg) {
+const workspacesOf = (rootPkg) => {
   const patterns = Array.isArray(rootPkg.workspaces) ? rootPkg.workspaces : rootPkg.workspaces?.packages || [];
-  const workspaces = new Set(patterns.flatMap((p) => globSync(p)).map((d) => posix.normalize(toPosix(d)))
+  return new Set(patterns.flatMap((p) => globSync(p)).map((d) => posix.normalize(toPosix(d)))
     .filter((d) => existsSync(posix.join(d, 'package.json'))));
+};
+
+function lintPlugins(workspaces) {
   const dirs = new Set(globSync('extension/lint/*/package.json').map((f) => posix.dirname(toPosix(f))));
   for (const dir of workspaces) {
     if (PLUGIN_NAME.test(readJson(posix.join(dir, 'package.json')).name || '')) dirs.add(dir);
@@ -480,10 +491,13 @@ function lintPlugins(rootPkg) {
   }));
 }
 
-function checkMainPackage(pkg, files) {
-  const label = 'package.json';
-  if (!NAME_RE.test(pkg.name || '')) {
-    report(label, `name "${pkg.name}" should start with "bpmn-js-" or "bpmnlint-plugin-"`);
+// A name in the scope of the repository's owner says whose package it is, as
+// GitHub Packages requires; any other name follows the convention of bpmn.io.
+function checkMainPackage({ dir, label, manifest: pkg }, files) {
+  const owner = repositoryOf(pkg)?.split('/')[0];
+  if (!NAME_RE.test(pkg.name || '') && !(owner && String(pkg.name).startsWith(`@${owner}/`))) {
+    report(label, `name "${pkg.name}" should start with "bpmn-js-" or "bpmnlint-plugin-", or be in the scope of ` +
+      `the repository owner (${owner ? `@${owner}/...` : '@<owner>/..., with "repository" set'})`);
   }
   if (pkg.type !== 'module') {
     report(label, '"type" should be "module" (extensions ship ES modules)');
@@ -513,10 +527,10 @@ function checkMainPackage(pkg, files) {
   // own manifest.
   const nested = [...files].filter((f) => f.endsWith('/package.json')).map((f) => `${posix.dirname(f)}/`);
   const scripts = [...files].filter((f) => SCRIPT.test(f) && !nested.some((d) => f.startsWith(d))).sort();
-  checkImports({ dir: '.', label, manifest: pkg, files, scripts, uiStackAsPeers: true });
+  checkImports({ dir, label, manifest: pkg, files, scripts, uiStackAsPeers: true });
   if (PUBLISH) {
-    checkPlaceholders('.', label, pkg, files);
-    checkDescriptorPlaceholders(files);
+    checkPlaceholders(dir, label, pkg, files);
+    checkDescriptorPlaceholders(dir, files);
   }
 }
 
@@ -552,12 +566,29 @@ function checkLintPlugin({ dir, label, manifest }, files) {
 
 // --- main --------------------------------------------------------------------
 
-const pkg = readJson('package.json');
-const plugins = lintPlugins(pkg);
-const packed = packedFiles(pkg, plugins);
-checkMainPackage(pkg, packed.get('package.json'));
+const released = releasePackagePath({ root: '.' });
+if (released.problem) {
+  console.error(`package conventions: ${released.problem}`);
+  process.exit(1);
+}
+const mainDir = released.path;
+const workspaces = workspacesOf(mainDir === '.' || existsSync('package.json') ? readJson('package.json') : {});
+const main = {
+  dir: mainDir,
+  label: posix.join(mainDir, 'package.json'),
+  manifest: readJson(posix.join(mainDir, 'package.json')),
+  workspace: workspaces.has(mainDir)
+};
+const pkg = main.manifest;
+// A private lint plugin is not published: nothing of it reaches a consumer.
+const plugins = lintPlugins(workspaces).filter((plugin) => {
+  if (plugin.manifest.private) notes.push(`${plugin.label}: ${plugin.manifest.name} is private, so it is not published and not checked`);
+  return !plugin.manifest.private;
+});
+const packed = packedFiles(main, plugins);
+checkMainPackage(main, packed.get(main.label));
 for (const plugin of plugins) checkLintPlugin(plugin, packed.get(plugin.label));
-const leftovers = templateLeftovers({ pkg, plugins });
+const leftovers = templateLeftovers({ pkg, plugins, dir: mainDir });
 if (PUBLISH) for (const [file, message] of leftovers) report(file, message);
 
 if (errors.length) {
@@ -569,8 +600,9 @@ if (errors.length) {
   process.exit(1);
 }
 
-const checked = [`package.json (${pkg.name})`, ...plugins.map((p) => `${p.label} (${p.manifest.name})`)];
+const checked = [main, ...plugins].map((p) => `${p.label} (${p.manifest.name})`);
 console.log(`package conventions OK: ${checked.join(', ')}`);
+for (const note of notes) console.log(`note: ${note}`);
 console.log(PUBLISH
   ? 'publish mode: no template placeholder left'
   : 'template placeholders not checked (npm run publish:check runs this check with --publish)');

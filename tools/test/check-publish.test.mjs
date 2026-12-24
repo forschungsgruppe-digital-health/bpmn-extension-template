@@ -367,6 +367,63 @@ describe('check-publish.mjs', () => {
     assert.match(again.out, /is not empty \(.*\.tgz.*\); pack into an empty directory/);
   });
 
+  // A private root whose released package is the workspace extension/, with a
+  // lint plugin that stays private.
+  function workspaceCopy() {
+    const dir = copy();
+    const { workspaces, scripts, devDependencies, ...main } = readJson(dir, 'package.json');
+    const inPackage = (target) => target.replace(/^\.\/extension\//, './');
+    writeFileSync(join(dir, 'extension/package.json'), `${JSON.stringify({
+      ...main,
+      name: '@acme-org/flow-annotations',
+      main: inPackage(main.main),
+      exports: Object.fromEntries(Object.entries(main.exports).map(([key, target]) => [key, inPackage(target)])),
+      files: ['src', 'model'],
+      repository: { ...main.repository, directory: 'extension' }
+    }, null, 2)}\n`);
+    writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: 'acme-workspace', private: true, workspaces: ['extension', ...workspaces] }, null, 2)}\n`);
+    cpSync(join(dir, 'LICENSE'), join(dir, 'extension/LICENSE'));
+    writeFileSync(join(dir, 'extension/README.md'), '# Acme flow\n');
+    writeFileSync(join(dir, 'release-please-config.json'), `${JSON.stringify({ packages: { extension: { 'release-type': 'node' } } })}\n`);
+    editJson(dir, `${PLUGIN}/package.json`, (pkg) => {
+      pkg.private = true;
+      pkg.version = '0.0.0';
+    });
+    return dir;
+  }
+
+  test('releases the workspace release-please-config.json names, and leaves a private lint plugin out', () => {
+    const dir = workspaceCopy();
+    const out = join(scratch, 'workspace-packages');
+    const r = run(['--npm', 'stage', '--github-packages', 'true', '--repository', REPO, '--private', 'false', '--pack', out], dir);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^OK {3}publish: release 1\.2\.3 with the dist-tag "latest"/m);
+    assert.match(r.out, /^ {5}@acme-org\/flow-annotations@1\.2\.3 -> npmjs\.com and GitHub Packages$/m);
+    assert.match(r.out, new RegExp(`^note publish: ${PLUGIN}/package\\.json: bpmnlint-plugin-acmeflow is private, so it is not published$`, 'm'));
+    assert.match(r.out, /^package conventions OK: extension\/package\.json \(@acme-org\/flow-annotations\)$/m);
+    const plan = readJson(out, 'publish-plan.json');
+    assert.equal(plan.version, '1.2.3');
+    assert.deepEqual(plan.packages.map((p) => [p.name, p.version, p.file, p.registries]), [
+      ['@acme-org/flow-annotations', '1.2.3', 'acme-org-flow-annotations-1.2.3.tgz', ['npm', 'github-packages']]
+    ]);
+    assert.ok(existsSync(join(out, 'acme-org-flow-annotations-1.2.3.tgz')));
+
+    // The checks read the workspace's manifest, not the private root's.
+    editJson(dir, 'extension/package.json', (pkg) => {
+      pkg.repository.url = 'git+https://github.com/someone/else.git';
+      pkg.scripts = { prepack: 'node build.js' };
+    });
+    const bad = run(['--npm', 'true', '--repository', REPO], dir);
+    assert.equal(bad.code, 1, bad.out);
+    assert.match(bad.out, /^FAIL publish: extension\/package\.json: repository\.url is "git\+https:\/\/github\.com\/someone\/else\.git"/m);
+    assert.match(bad.out, /^FAIL publish: extension\/package\.json: script "prepack" would not run/m);
+
+    writeFileSync(join(dir, 'release-please-config.json'), JSON.stringify({ packages: { '.': {}, extension: {} } }));
+    const two = run(['--npm', 'true', '--repository', REPO], dir);
+    assert.equal(two.code, 1, two.out);
+    assert.match(two.out, /^FAIL publish: release-please-config\.json must have exactly one entry under "packages"/m);
+  });
+
   test('a visibility other than true or false fails; an unknown one is named', () => {
     const dir = copy();
     const bad = run(['--npm', 'true', '--repository', REPO, '--private', 'yes'], dir);

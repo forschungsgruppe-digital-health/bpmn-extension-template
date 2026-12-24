@@ -13,22 +13,39 @@
 // block: outside of one, Release Please can take a `type!:` line for a part of
 // the change before it. A `BREAKING CHANGE:` paragraph goes with its change.
 //
+// With --release-as <version>, the block ends with one more entry, `chore:
+// release <version>` with the footer `Release-As: <version>`. Release Please then
+// proposes exactly that version, whatever the changes say: the way to a release
+// candidate such as 1.0.0-rc.1 (docs/releasing.md#release-candidates). It reads
+// the footer of a nested entry like that of a commit.
+//
 // The block goes to stdout, everything else to stderr.
 //
-// Usage: node tools/release-changes.mjs [--root <dir>]
+// Usage: node tools/release-changes.mjs [--root <dir>] [--release-as <version>]
 //        npm run -s release:changes > <file>
+//        npm run -s release:changes -- --release-as 1.0.0-rc.1 > <file>
 //
 // Exit code: 0 if the block was printed, 1 if not, 2 for a wrong argument.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { DEV, MAIN, ReleaseError, contains, fetched, lastPullRequest } from './lib/dev-and-main.mjs';
+import { distTag } from './lib/publish.mjs';
 import { TemplateError } from './lib/template-changes.mjs';
 
+const USAGE = 'usage: node tools/release-changes.mjs [--root <dir>] [--release-as <version>]';
 let options;
 try {
-  options = parseArgs({ options: { root: { type: 'string', default: fileURLToPath(new URL('..', import.meta.url)) } } }).values;
+  options = parseArgs({
+    options: { root: { type: 'string', default: fileURLToPath(new URL('..', import.meta.url)) }, 'release-as': { type: 'string' } }
+  }).values;
 } catch (err) {
-  console.error(`error: ${err.message}\nusage: node tools/release-changes.mjs [--root <dir>]`);
+  console.error(`error: ${err.message}\n${USAGE}`);
+  process.exit(2);
+}
+// A version the publish jobs can tag: 1.2.3, or a prerelease that starts with a word.
+const releaseAs = options['release-as'];
+if (releaseAs !== undefined && distTag(releaseAs).error) {
+  console.error(`error: --release-as: ${distTag(releaseAs).error}\n${USAGE}`);
   process.exit(2);
 }
 
@@ -85,7 +102,8 @@ try {
   }
   if (!changes.length) throw new ReleaseError(`${dev} has no change that ${MAIN} lacks.`);
 
-  const [first, ...others] = changes.map(({ text }) => text);
+  const forced = releaseAs === undefined ? [] : [`chore: release ${releaseAs}\n\nRelease-As: ${releaseAs}`];
+  const [first, ...others] = [...changes.map(({ text }) => text), ...forced];
   console.log([
     'BEGIN_COMMIT_OVERRIDE', first, ...(others.length ? [''] : []),
     ...others.flatMap((text) => ['BEGIN_NESTED_COMMIT', text, 'END_NESTED_COMMIT']),
@@ -96,6 +114,9 @@ try {
     ['feat', 'fix', 'perf'].map((type) => changes.find((c) => c.type === type)).find(Boolean) ?? changes[0];
   console.error(`${changes.length} ${changes.length === 1 ? 'change' : 'changes'} since ${last ? `#${last.number}` : main}. ` +
     `Start the title of the pull request with "${largest.type}${largest.breaking ? '!' : ''}: ".`);
+  if (forced.length) {
+    console.error(`The last entry asks Release Please for ${releaseAs}. Merge the release pull request only if its title names that version.`);
+  }
 } catch (err) {
   if (!(err instanceof ReleaseError || err instanceof TemplateError)) throw err;
   console.error(`FAIL release:changes: ${err.message}`);

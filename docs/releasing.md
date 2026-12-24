@@ -79,9 +79,32 @@ with every push to `main`. If no change
    `npm run validate && git push origin dev`. If a version conflicts, keep the
    one from `main`.
 
-**For a certain version, such as `1.0.0`:** on a new branch from `main`, run
-`git commit --allow-empty -m "chore: release 1.0.0" -m "Release-As: 1.0.0"`. Open a
-pull request into `main` with only this commit and the title `chore: release 1.0.0`.
+## Release candidates
+
+To choose the version yourself, for a candidate such as `1.0.0-rc.1` or for
+`1.0.0` itself, name it in step 2 of [Bringing `dev` into `main`](#bringing-dev-into-main):
+
+```bash
+npm run -s release:changes -- --release-as 1.0.0-rc.1 > ../changes.md
+```
+
+The block then ends with the entry `chore: release 1.0.0-rc.1` and its footer
+`Release-As: 1.0.0-rc.1`, which Release Please follows instead of counting the
+changes. Merge the release pull request only if its title names that version.
+
+- **Every release after a candidate needs the option again,** the next candidate
+  (`1.0.0-rc.2`) and the final version (`1.0.0`). By itself Release Please would
+  go on to `1.0.1-rc.1`.
+- **If `dev` has nothing new,** there is nothing to list. On a new branch from
+  `main`, run
+  `git commit --allow-empty -m "chore: release 1.0.0" -m "Release-As: 1.0.0"`, and
+  open a pull request into `main` with only this commit and the title
+  `chore: release 1.0.0`.
+- **On the registries** a candidate gets a tag of its own, never `latest`: see
+  [Good to know](publishing.md#good-to-know).
+- **On GitHub** a candidate is shown as the latest release. To have it marked as
+  a pre-release, add `"prerelease": true` to `release-please-config.json`, next to
+  `"packages"`. Every `0.x` release is then marked too.
 
 ## Before you release 1.0.0
 

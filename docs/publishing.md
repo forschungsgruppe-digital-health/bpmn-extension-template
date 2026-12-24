@@ -25,9 +25,10 @@ Unset or `false` means off; any other value fails the checks.
 Do this before the first release. For npm, a renamed package is a new package,
 and its users have to change their code.
 
-- **Main package:** `bpmn-js-<name>`. GitHub Packages accepts only
-  `@<owner>/bpmn-js-<name>`, with the owner of the repository in lowercase. For
-  npmjs.com you then need an npm organization or user of that name.
+- **Main package:** `bpmn-js-<name>`. GitHub Packages accepts only a name in the
+  scope of the owner of the repository, in lowercase: `@<owner>/bpmn-js-<name>`,
+  or any other `@<owner>/<name>`. For npmjs.com you then need an npm organization
+  or user of that name.
 - **Lint plugin:** without a scope (`bpmnlint-plugin-<key>`) it goes to npmjs.com
   only, so it reaches no registry if you turn on just GitHub Packages. With a
   scope (`@<owner>/bpmnlint-plugin-<key>`) it goes to both, but its rules are then
@@ -68,8 +69,10 @@ The repository must be public, and your npm account needs 2FA.
 1. **Create the environment `npm`** (*Settings → Environments*) and allow only
    the branch `main` to deploy. Do not skip this: GitHub would create the
    environment by itself, without that limit. With *Required reviewers*, a person
-   must also approve each run; do not merge anything into `main` while it waits.
-2. **Add a token for the first publish.** If both packages are on npm already,
+   must also approve each run.
+2. **Add a token for the first publish.** A trusted publisher can only be added
+   to a package that exists, so a new package needs the token first, and the
+   trusted publisher after it (step 4). If both packages are on npm already,
    skip this: set `NPM_PUBLISH` and go on with step 4. On npmjs.com, create a
    granular access token for *All Packages* with *Read and write (publish and
    stage)* and a short expiry. Leave *Bypass two-factor authentication* off. Save
@@ -77,8 +80,9 @@ The repository must be public, and your npm account needs 2FA.
    repository, where a workflow on any branch could read it.
 3. **Set `NPM_PUBLISH` to `stage`,** even if you want `true` later: npm ends
    direct publishing with such a token in January 2027. Merge the next release
-   pull request and [approve](#approve-a-staged-version) each package. npm also
-   publishes an empty version `0.0.0-stage` of each new package.
+   pull request and [approve](#approve-a-staged-version) each package. For a new
+   package, npm publishes an empty version `0.0.0-stage` at once, before any
+   approval: from then on the name is taken and everybody can see it.
 4. **Right before the next release, replace the token.** If you want `true`, set
    it now. On npmjs.com, open the settings of **each** package and add a trusted
    publisher:
@@ -134,8 +138,9 @@ because the tag and the release on GitHub exist already.
 1. In an organization, check under its *Settings → Packages* that members may
    create packages.
 2. Create the environment `github-packages`, for the branch `main` only and
-   without a secret. Add *Required reviewers* if a person should approve each
-   release: GitHub Packages does not wait for the approval on npmjs.com.
+   without a secret. Add *Required reviewers*, at least with `stage`: this job
+   does not wait for the approval on npmjs.com, so without a reviewer the
+   version is on GitHub Packages before anybody has looked at it.
 3. Set `GITHUB_PACKAGES_PUBLISH` to `true` and merge the next release pull
    request.
 4. Open the new package on GitHub, then its *Package settings*:
@@ -150,9 +155,14 @@ because the tag and the release on GitHub exist already.
 
 - **To stop publishing,** delete the variable.
 - **Never publish by hand,** not even to fix a mistake: release the next version.
+- **While a release run waits for a reviewer,** merge nothing into `main`, as
+  for any run that is [not finished](releasing.md#the-release-pull-request).
+- **To see what is set:** `npm run template:status -- --settings` reads the two
+  variables and both environments, and lists what is left to do. It changes
+  nothing.
 - **Prereleases** get a tag of their own: `1.0.0-rc.1` is installed with
-  `npm install <package>@rc`, never by a plain `npm install`. How to ask for a
-  certain version is under [The release pull request](releasing.md#the-release-pull-request).
+  `npm install <package>@rc`, never by a plain `npm install`. How to release one
+  is under [Release candidates](releasing.md#release-candidates).
 - **To check where a package comes from:**
   `gh attestation verify <file>.tgz --repo <owner>/<repo>` (public repositories
   only).

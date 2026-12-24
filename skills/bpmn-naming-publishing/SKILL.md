@@ -48,7 +48,7 @@ description: Check npm packaging and naming conventions before publishing a bpmn
 **Before publishing is turned on**
 
 - GitHub Packages needs the main package in the scope of the repository's owner, in
-  lowercase: `@<owner>/bpmn-js-<name>`. A scope for the lint plugin changes the ids of
+  lowercase: `@<owner>/bpmn-js-<name>`, or another name in that scope. A scope for the lint plugin changes the ids of
   its rules. A new name after the first release breaks the users of the package.
 - Publishing is off until `NPM_PUBLISH` is `true` or `stage`, or
   `GITHUB_PACKAGES_PUBLISH` is `true`. Recommend a value only after the publish check

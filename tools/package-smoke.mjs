@@ -3,7 +3,9 @@
 // Package smoke test: use the packages the way an application does. The other checks
 // read the sources; this one tests what is published.
 //
-//   1. Pack the main package. Every target of `exports` must be in the tarball.
+//   1. Pack the main package: the one Release Please releases, the root or the
+//      workspace release-please-config.json names. Every target of `exports` must
+//      be in the tarball.
 //   2. Install the tarball in a project outside the repository, with the required
 //      peers only, in the versions installed here.
 //   3. Resolve every entry of `exports` there, and import "./moddle" as JSON.
@@ -29,6 +31,7 @@ import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { DiagramsError, findDiagrams } from './lib/diagrams.mjs';
 import { LINT_PLUGIN_NAME, lintPluginWorkspaces } from './lib/lint-plugins.mjs';
 import { runNpm } from './lib/npm.mjs';
+import { releasePackagePath } from './lib/versions.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const KEEP = process.argv.includes('--keep');
@@ -226,8 +229,8 @@ async function bundle(vite, consumer, label, entry, expectedFiles) {
 // The workspaces that are published bpmnlint plugins, i.e. packages of their
 // own. bpmnlint loads "plugin:<key>/<config>" only from an installed package
 // named bpmnlint-plugin-<key> (@scope/bpmnlint-plugin-<key> for "@scope/<key>").
-function publishedLintPlugins(pkg) {
-  return lintPluginWorkspaces({ root: ROOT, pkg }).filter(({ manifest }) => !manifest.private);
+function publishedLintPlugins() {
+  return lintPluginWorkspaces({ root: ROOT }).filter(({ manifest }) => !manifest.private);
 }
 
 // Plugin keys a bpmnlint config uses: "myext" for an extends entry
@@ -279,7 +282,7 @@ function ruleLoadHint(consumer, stderr) {
 // The repo's .bpmnlintrc as a consumer writes it: a "moddleExtensions" path
 // into this repo becomes the package specifier that exports the same file
 // ("./extension/model/myExtension.json" -> "bpmn-js-my-extension/moddle").
-function consumerLintConfig(pkg, subpaths, config) {
+function consumerLintConfig(pkg, packageDir, subpaths, config) {
   const moddleExtensions = {};
   for (const [prefix, ref] of Object.entries(config.moddleExtensions || {})) {
     if (!/^\.\.?\//.test(ref)) {
@@ -288,7 +291,7 @@ function consumerLintConfig(pkg, subpaths, config) {
     }
     const file = resolve(ROOT, ref);
     const subpath = Object.keys(subpaths).find((s) => !s.includes('*') &&
-      exportTargets(subpaths[s]).some((target) => resolve(ROOT, target) === file));
+      exportTargets(subpaths[s]).some((target) => resolve(packageDir, target) === file));
     if (!subpath) {
       fail(`.bpmnlintrc: moddleExtensions["${prefix}"] -> ${ref} is not exported by ${pkg.name}, ` +
         'so a consumer of the lint plugin cannot register it. Add it to "exports".');
@@ -303,7 +306,7 @@ function consumerLintConfig(pkg, subpaths, config) {
 // every package sees only its own declared dependencies (as under pnpm), so a
 // rule that requires a package the plugin does not declare fails to load.
 // The result must equal the repo's own lint run, report for report.
-function smokeLintPlugin({ scratch, packDir, pkg, subpaths, tarball, plugin }) {
+function smokeLintPlugin({ scratch, packDir, pkg, packageDir, subpaths, tarball, plugin }) {
   const { dir, manifest, key } = plugin;
 
   const rc = join(ROOT, '.bpmnlintrc');
@@ -350,7 +353,7 @@ function smokeLintPlugin({ scratch, packDir, pkg, subpaths, tarball, plugin }) {
   installDependencies(consumer, dependencies, ['--install-strategy=linked']);
   ok(`install ${manifest.name} + ${pkg.name} + bpmnlint@${dependencies.bpmnlint} (linked strategy)`);
 
-  const consumerConfig = consumerLintConfig(pkg, subpaths, config);
+  const consumerConfig = consumerLintConfig(pkg, packageDir, subpaths, config);
   writeFileSync(join(consumer, '.bpmnlintrc'), JSON.stringify(consumerConfig, null, 2));
   cpSync(join(ROOT, 'examples'), join(consumer, 'examples'), { recursive: true });
   const refs = Object.entries(consumerConfig.moddleExtensions).map(([k, v]) => `${k}: ${v}`).join(', ');
@@ -400,11 +403,17 @@ function smokeLintPlugin({ scratch, packDir, pkg, subpaths, tarball, plugin }) {
 // --- main --------------------------------------------------------------------
 
 async function main() {
-  const pkg = readJson(join(ROOT, 'package.json'));
+  const released = releasePackagePath({ root: ROOT });
+  if (released.problem) fail(released.problem);
+  // The main package: the root, or a workspace such as extension/.
+  const packageDir = join(ROOT, released.path);
+  const inWorkspace = released.path === '.' ? [] : ['--workspace', released.path];
+  const manifest = released.path === '.' ? 'package.json' : `${released.path}/package.json`;
+  const pkg = readJson(join(ROOT, manifest));
   console.log(`package smoke test: ${pkg.name}@${pkg.version}`);
 
   if (!pkg.exports) {
-    fail('package.json has no "exports" map, so consumers can only deep-import internal files.');
+    fail(`${manifest} has no "exports" map, so consumers can only deep-import internal files.`);
   }
   const subpaths = exportSubpaths(pkg.exports);
   for (const required of ['.', './moddle', './package.json']) {
@@ -422,10 +431,10 @@ async function main() {
     // 1. pack
     const packDir = join(scratch, 'pack');
     mkdirSync(packDir);
-    const [packed] = JSON.parse(npm(['pack', '--json', '--pack-destination', packDir, '--loglevel=error'], ROOT));
+    const [packed] = JSON.parse(npm(['pack', '--json', ...inWorkspace, '--pack-destination', packDir, '--loglevel=error'], ROOT));
     const tarball = join(packDir, basename(packed.filename));
     const packedFiles = new Set(packed.files.map((f) => posix(f.path)));
-    ok(`npm pack: ${basename(tarball)} (${packedFiles.size} files)`);
+    ok(`npm pack${inWorkspace.length ? ` ${inWorkspace.join(' ')}` : ''}: ${basename(tarball)} (${packedFiles.size} files)`);
 
     for (const subpath of concrete) {
       for (const target of exportTargets(subpaths[subpath])) {
@@ -465,7 +474,7 @@ async function main() {
       if (r.error) fail(`"${spec}" does not resolve from a consumer: ${r.error}`);
       if (!isInside(installedDir, r.path)) fail(`"${spec}" resolves outside the installed package: ${r.path}`);
       const rel = posix(relative(installedDir, r.path));
-      const repoFile = join(ROOT, rel);
+      const repoFile = join(packageDir, rel);
       if (rel === 'package.json') {
         const shipped = readJson(r.path);
         if (shipped.name !== pkg.name || !isDeepStrictEqual(shipped.exports, pkg.exports)) {
@@ -539,10 +548,10 @@ async function main() {
     }
 
     // 6. lint plugins: install each packed plugin and lint the examples with it
-    const plugins = publishedLintPlugins(pkg);
+    const plugins = publishedLintPlugins();
     if (!plugins.length) console.log('  skip no bpmnlint-plugin-* workspace to check');
     for (const plugin of plugins) {
-      smokeLintPlugin({ scratch, packDir, pkg, subpaths, tarball, plugin });
+      smokeLintPlugin({ scratch, packDir, pkg, packageDir, subpaths, tarball, plugin });
     }
 
     console.log('package smoke test OK');

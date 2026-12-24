@@ -458,6 +458,88 @@ describe('check-package-conventions', { concurrency: true }, () => {
       assert.equal(r.code, 0, r.out);
     });
 
+  test('a name in the scope of the repository owner needs no bpmn-js- prefix; another scope does', async () => {
+    const scoped = (name) => (d) => {
+      ownNames(d);
+      editJson(d, 'package.json', (p) => { p.name = name; });
+    };
+    const own = await check('owner-scope', scoped('@acme/flow-annotations'), ['--publish']);
+    assert.equal(own.code, 0, own.out);
+    const other = await check('other-scope', scoped('@someone/flow-annotations'));
+    assert.equal(other.code, 1, other.out);
+    assert.match(other.out, violation('package.json',
+      'name "@someone/flow-annotations" should start with "bpmn-js-" or "bpmnlint-plugin-", or be in the scope of the repository owner \\(@acme/\\.\\.\\.\\)'));
+  });
+
+  test('a private lint plugin is named and not checked', async () => {
+    const r = await check('private-plugin', (d) => {
+      ownNames(d);
+      editJson(d, `${PLUGIN}/package.json`, (p) => {
+        p.private = true;
+        delete p.peerDependencies;
+        delete p.repository;
+        p.dependencies = { 'bpmnlint-utils': '^1.1.1' };
+      });
+      rmSync(join(d, PLUGIN, 'LICENSE'));
+    }, ['--publish']);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^package conventions OK: package\.json \(bpmn-js-acme-flow\)$/m);
+    assert.match(r.out, new RegExp(`^note: ${esc(PLUGIN)}/package\\.json: bpmnlint-plugin-acmeflow is private, so it is not published and not checked$`, 'm'));
+  });
+
+  // A private root whose released package is the workspace extension/, as
+  // release-please-config.json names it.
+  function workspaceLayout(dir) {
+    ownNames(dir);
+    const root = readJson(dir, 'package.json');
+    const inPackage = (target) => target.replace(/^\.\/extension\//, './');
+    const { workspaces, scripts, devDependencies, ...main } = root;
+    write(dir, 'extension/package.json', JSON.stringify({
+      ...main,
+      name: '@acme/flow-annotations',
+      main: inPackage(main.main),
+      exports: Object.fromEntries(Object.entries(main.exports).map(([key, target]) => [key, inPackage(target)])),
+      files: ['src', 'model']
+    }, null, 2));
+    write(dir, 'package.json', JSON.stringify({ name: 'acme-workspace', private: true, workspaces: ['extension', ...workspaces] }, null, 2));
+    cpSync(join(dir, 'LICENSE'), join(dir, 'extension/LICENSE'));
+    write(dir, 'extension/README.md', '# Acme flow\n');
+    write(dir, 'release-please-config.json', JSON.stringify({ packages: { extension: {} } }));
+  }
+
+  test('checks the released package in a workspace, by the path of release-please-config.json', async () => {
+    const ok = await check('workspace', workspaceLayout, ['--publish']);
+    assert.equal(ok.code, 0, ok.out);
+    assert.match(ok.out, new RegExp('^package conventions OK: extension/package\\.json \\(@acme/flow-annotations\\), ' +
+      `${esc(PLUGIN)}/package\\.json \\(bpmnlint-plugin-acmeflow\\)$`, 'm'));
+
+    const broken = await check('workspace-broken', (d) => {
+      workspaceLayout(d);
+      editJson(d, 'extension/package.json', (p) => {
+        p.description = 'Template for a custom BPMN extension.';
+        p.exports['./gone'] = './src/gone.js';
+      });
+      editJson(d, DESCRIPTOR, (x) => { x.uri = 'http://example.com/schema/acme/1.0'; });
+      prepend(d, rootPkg.main.replace(/^\.\//, ''), "import 'left-pad';\n");
+      rmSync(join(d, 'extension/LICENSE'));
+    }, ['--publish']);
+    assert.equal(broken.code, 1, broken.out);
+    for (const pattern of [
+      violation('extension/package.json', 'the tarball of @acme/flow-annotations has no LICENSE file'),
+      violation('extension/package.json', '"exports" target "\\./src/gone\\.js" is not in the tarball'),
+      violation('extension/package.json', '"description" still describes the template'),
+      violation(rootPkg.main.replace(/^\.\//, ''), 'imports "left-pad", but extension/package\\.json declares no "left-pad"'),
+      violation(DESCRIPTOR, '"uri" http://example\\.com/schema/acme/1\\.0 is the template\'s placeholder')
+    ]) assert.match(broken.out, pattern);
+
+    const two = await check('workspace-two-packages', (d) => {
+      workspaceLayout(d);
+      write(d, 'release-please-config.json', JSON.stringify({ packages: { '.': {}, extension: {} } }));
+    });
+    assert.equal(two.code, 1, two.out);
+    assert.match(two.out, /must have exactly one entry under "packages"/);
+  });
+
   for (const [name, edit, expected, args = []] of failing) {
     test(`fails on ${name}`, async () => {
       const r = await check(name, edit, args);
