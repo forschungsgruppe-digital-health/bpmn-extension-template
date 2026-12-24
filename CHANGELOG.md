@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.4.0...bpmn-js-my-extension-v0.5.0) (2026-12-24)
+
+
+### Features
+
+* limit work on the repository to Node.js 22 and 24, and extend the README skeleton ([#108](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/108)) ([9f91847](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/9f918479f1d1759a268384ce10b17f6c8cdeabbb))
+
 ## [0.4.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.3.0...bpmn-js-my-extension-v0.4.0) (2026-12-24)
 
 
