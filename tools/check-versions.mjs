@@ -8,10 +8,15 @@
 // and every entry of "extra-files" in release-please-config.json. The entries are
 // read the way Release Please reads them; one that this check cannot read fails.
 //
+// The released package is the single entry of "packages" there: the root (".") or
+// a workspace such as "extension". For a workspace, package.json is the one in its
+// directory, extra-files paths start there unless they begin with "/", and its
+// entry in the root package-lock.json must be listed.
+//
 // Release Please only logs an extra-files path it cannot find. After a rename, the
 // file would keep its old version without an error. So the check also fails on a
-// path that does not exist, and on a descriptor, its XSD or a published lint
-// plugin that is not listed.
+// path that does not exist, and on a descriptor, the XSD next to it or a published
+// lint plugin that is not listed. A repository without .bpmnlintrc has no descriptor.
 //
 // In a repository made from the template, it fails too while CHANGELOG.md holds
 // only the releases of the template: `npm run version:reset` has not run yet.
@@ -38,18 +43,20 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 
-const { problems, found, reference } = releaseVersions({ root });
+const { problems, found, reference, path } = releaseVersions({ root });
 
+// The package.json of the released package.
 let pkg = {};
 try {
-  pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  pkg = JSON.parse(readFileSync(join(root, path, 'package.json'), 'utf8'));
 } catch {
   // Reported by releaseVersions().
 }
-const changelog = changelogOwner({ root, manifest: pkg });
+const changelog = changelogOwner({ root, manifest: pkg, path });
+const CHANGELOG_FILE = path === '.' ? CHANGELOG : `${path}/${CHANGELOG}`;
 if (changelog === 'template') {
   problems.push(
-    `${CHANGELOG} holds the releases of ${TEMPLATE_REPOSITORY}, the template this repository was created from, ` +
+    `${CHANGELOG_FILE} holds the releases of ${TEMPLATE_REPOSITORY}, the template this repository was created from, ` +
       'and none of its own. Release Please would continue that history: a first release above the template\'s ' +
       'version, with a link to a tag this repository does not have. Run "npm run version:reset" once, before ' +
       'the first release (docs/using-the-template.md#start-your-own-version-history).'
@@ -83,7 +90,7 @@ console.log(`OK   versions: ${reference.version} in all ${found.length} places t
 for (const f of found) console.log(`     ${f.where}`);
 console.log(
   `     ${RELEASE_CONFIG}: every extra-files path exists, and the list covers each registered descriptor, ` +
-    'its XSD and each published lint plugin'
+    `its XSD and each published lint plugin${path === '.' ? '' : `; the released package is ${path}/`}`
 );
 
 // A copy of the template made before the template's first release has no
@@ -91,7 +98,7 @@ console.log(
 const repository = repositoryOf(pkg);
 if (changelog === 'none' && repository && repository !== TEMPLATE_REPOSITORY && reference.version !== UNRELEASED) {
   console.log(
-    `     note: there is no ${CHANGELOG}, but Release Please takes ${reference.version} for your last release. ` +
+    `     note: there is no ${CHANGELOG_FILE}, but Release Please takes ${reference.version} for your last release. ` +
       'If you have not released anything yet, run "npm run version:reset" ' +
       '(docs/using-the-template.md#start-your-own-version-history).'
   );

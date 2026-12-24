@@ -20,7 +20,6 @@ import { join } from 'node:path';
 import { ROOT } from '../lib/config.mjs';
 
 const RELEASE = '.github/workflows/release-please.yml';
-const VALIDATE = '.github/workflows/validate.yml';
 
 // { name: { code, text, permissions: { scope: level }, environment, if } }
 function jobs(file) {
@@ -99,6 +98,84 @@ function releasePleaseStep(name) {
   return { step, uses, inputs };
 }
 
+// The outputs of release-please that the jobs after it read, and the
+// expression that sets one.
+const OUTPUTS = ['release_created', 'tag_name', 'sha'];
+const outputExpression = (output) =>
+  new RegExp(`^ {6}${output}: \\$\\{\\{ (.*) \\}\\}$`, 'm').exec(release['release-please'].text)?.[1];
+
+// The outputs of the job, from those of its steps `release` (as
+// release-please-action sets them) and `recover`. The expressions use only
+// what JavaScript evaluates the same way, plus three functions of GitHub.
+function jobOutputs(releaseOutputs, recoverOutputs = {}) {
+  const steps = { release: { outputs: releaseOutputs }, recover: { outputs: recoverOutputs } };
+  const format = (text, ...values) => text.replace(/\{(\d+)\}/g, (_, i) => values[i] ?? '');
+  const join = (list, separator = ',') => [].concat(list).join(separator);
+  return Object.fromEntries(OUTPUTS.map((output) => {
+    const expression = outputExpression(output);
+    assert.match(expression, /^(?:steps\.(?:release|recover)\.outputs(?:\.\w+)?|format|join|fromJSON|'[^']*'|[\s()[\],]|\|\|)+$/, expression);
+    return [output, Function('steps', 'format', 'join', 'fromJSON', `return (${expression}) || '';`)(steps, format, join, JSON.parse)];
+  }));
+}
+
+test('release-please hands on a release of the root package and of a package at any other path', () => {
+  const created = { release_created: 'true', tag_name: 'bpmn-js-acme-v1.2.3', sha: 'abc' };
+  const none = { release_created: '', tag_name: '', sha: '' };
+  // The root package: the action sets the plain outputs.
+  assert.deepEqual(jobOutputs({ releases_created: 'true', paths_released: '["."]', ...created }), created);
+  // A package in extension/: only outputs named after the path.
+  const prefixed = Object.fromEntries(Object.entries({ ...created, tag_name: 'acme-v1.2.3' }).map(([key, value]) => [`extension--${key}`, value]));
+  assert.deepEqual(jobOutputs({ releases_created: 'true', paths_released: '["extension"]', ...prefixed }), { ...created, tag_name: 'acme-v1.2.3' });
+  const nested = Object.fromEntries(Object.entries(created).map(([key, value]) => [`packages/acme--${key}`, value]));
+  assert.deepEqual(jobOutputs({ releases_created: 'true', paths_released: '["packages/acme"]', ...nested }), created);
+  // No release in this run, and a step that failed before it set anything.
+  assert.deepEqual(jobOutputs({ releases_created: 'false', paths_released: '[]' }), none);
+  assert.deepEqual(jobOutputs({}), none);
+  // Release Please failed: what recover found.
+  assert.deepEqual(jobOutputs({}, created), created);
+  // Outputs of another path than the one released are not a release.
+  assert.deepEqual(jobOutputs({ paths_released: '[]', ...prefixed }), none);
+});
+
+// Whether the step `handed` runs, and so fails the job: its if:, evaluated
+// like the outputs above.
+function notHandedOn(releaseOutputs, outcome = 'success') {
+  const steps = { release: { outputs: releaseOutputs, outcome } };
+  const format = (text, ...values) => text.replace(/\{(\d+)\}/g, (_, i) => values[i] ?? '');
+  const join = (list, separator = ',') => [].concat(list).join(separator);
+  const step = release['release-please'].text.split(/\n(?= {6}- )/).find((s) => /^ {8}id: handed$/m.test(s));
+  const expression = /^ {8}if: \$\{\{ (.*) \}\}$/m.exec(step)?.[1];
+  assert.match(expression, /^(?:steps\.release\.(?:outcome|outputs(?:\.\w+)?)|format|join|fromJSON|'[^']*'|[\s()[\],!]|==|&&|\|\|)+$/, expression);
+  return Boolean(Function('steps', 'format', 'join', 'fromJSON', `return (${expression});`)(steps, format, join, JSON.parse));
+}
+
+test('a release that Release Please created and the job does not hand on fails the job', () => {
+  const created = { release_created: 'true', tag_name: 'bpmn-js-acme-v1.2.3', sha: 'abc' };
+  const at = (path, values = created) => Object.fromEntries(Object.entries(values).map(([key, value]) => [`${path}--${key}`, value]));
+  // Handed on, or nothing to hand on: the step is skipped.
+  for (const outputs of [
+    { releases_created: 'true', paths_released: '["."]', ...created },
+    { releases_created: 'true', paths_released: '["extension"]', ...at('extension') },
+    { releases_created: 'false', paths_released: '[]' },
+    {}
+  ]) {
+    assert.equal(notHandedOn(outputs), false, JSON.stringify(outputs));
+    assert.equal(jobOutputs(outputs).release_created, outputs.releases_created === 'true' ? 'true' : '');
+  }
+  // Two packages in one run, and outputs under names this workflow does not read.
+  for (const outputs of [
+    { releases_created: 'true', paths_released: '["a","b"]', ...at('a'), ...at('b') },
+    { releases_created: 'true', paths_released: '["extension"]', ...at('extension', { created: 'true', tag: 'acme-v1.2.3' }) },
+    { releases_created: 'true', ...at('extension') },
+    { releases_created: 'true' }
+  ]) {
+    assert.equal(jobOutputs(outputs).release_created, '', JSON.stringify(outputs));
+    assert.equal(notHandedOn(outputs), true, JSON.stringify(outputs));
+  }
+  // Release Please failed: recover decides, alone.
+  assert.equal(notHandedOn({ releases_created: 'true' }, 'failure'), false);
+});
+
 const needsOf = (job) => {
   const value = /^ {4}needs:\s*(.*)$/m.exec(job.text)?.[1] ?? '';
   return value.replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -116,9 +193,9 @@ test('Release Please tags in release-please and opens the release PR in release-
     assert.equal(pr.inputs[input], tag.inputs[input], `the two jobs differ in ${input}`);
   }
   assert.match(tag.step, /^ {8}id: release$/m);
-  for (const output of ['release_created', 'tag_name', 'sha']) {
-    assert.match(release['release-please'].text, new RegExp(
-      `^ {6}${output}: \\$\\{\\{ steps\\.release\\.outputs\\.${output} \\|\\| steps\\.recover\\.outputs\\.${output} \\}\\}`, 'm'), output);
+  for (const output of OUTPUTS) {
+    assert.equal(outputExpression(output), `steps.release.outputs.${output} || steps.release.outputs[format('{0}--${output}', ` +
+      `join(fromJSON(steps.release.outputs.paths_released || '[]'), ''))] || steps.recover.outputs.${output}`, output);
   }
   for (const name of ['release-please', 'release-pr']) {
     assert.deepEqual(release[name].permissions, { contents: 'write', 'pull-requests': 'write' }, name);
@@ -212,11 +289,11 @@ test('only Release Please may fail in release-please, and only recover decides w
   const all = steps(release['release-please']);
   const ids = all.map((s) => /^ {8}id: (\S+)$/m.exec(s)?.[1]);
   const at = (id) => ids.indexOf(id);
-  const order = 'release-please runs pending, then Release Please, then recover, right after it and last';
+  const order = 'release-please runs pending, then Release Please, then recover right after it, then handed, last';
   assert.ok(at('pending') >= 0 && at('pending') < at('release'), `${order}: ${ids}`);
-  assert.ok(at('recover') === at('release') + 1 && at('recover') === ids.length - 1, `${order}: ${ids}`);
+  assert.ok(at('recover') === at('release') + 1 && at('handed') === at('recover') + 1 && at('handed') === ids.length - 1, `${order}: ${ids}`);
   all.forEach((s, i) => {
-    if (['pending', 'release', 'recover'].includes(ids[i])) return;
+    if (['pending', 'release', 'recover', 'handed'].includes(ids[i])) return;
     assert.ok(i < at('release'), `${order}; another step goes before Release Please: ${s}`);
     assert.match(s, /^ {6}- (?:name: .*\n {8})?uses: /, `a step before Release Please other than pending uses an action: ${s}`);
     assert.doesNotMatch(s, /^ {8}run:/m, s);
@@ -230,7 +307,12 @@ test('only Release Please may fail in release-please, and only recover decides w
   assert.match(recover, /^ {8}if: \$\{\{ steps\.release\.outcome == 'failure' \}\}$/m);
   assert.deepEqual(stepEnv(recover, (expr) => `<${expr}>`),
     { GH_TOKEN: '<secrets.GITHUB_TOKEN>', PENDING_PR: '<steps.pending.outputs.pr>' });
-  for (const [id, step] of [['pending', pending], ['recover', recover]]) {
+  // handed only reports: it reads the paths Release Please released, no token.
+  const handed = releaseStep('handed');
+  assert.deepEqual(stepEnv(handed, (expr) => `<${expr}>`), { PATHS: '<steps.release.outputs.paths_released>' });
+  assert.match(rawScript('handed'), /see docs\/releasing\.md#a-release-that-was-not-published\./);
+  assert.match(rawScript('handed'), /\nexit 1$/);
+  for (const [id, step] of [['pending', pending], ['recover', recover], ['handed', handed]]) {
     assert.match(step, /^ {8}shell: bash$/m, id);
     assert.doesNotMatch(step, /RELEASE_PLEASE_TOKEN|uses:/, id);
     assert.doesNotMatch(rawScript(id).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n'), /RELEASE_PLEASE_TOKEN/, id);
@@ -247,11 +329,13 @@ test('only Release Please may fail in release-please, and only recover decides w
     assert.doesNotMatch(release[name].if, /\b(?:always|cancelled|failure|success)\(\)/, `${name}: ${release[name].if}`);
   }
   // recover mirrors Release Please's default labels and tags, takes no
-  // draft and reads the version of the package ".": a config that changes
-  // any of them needs recover changed too.
+  // draft and reads the one version of the manifest: a config that changes
+  // any of them needs recover changed too. The package may be the root (".")
+  // or a workspace such as "extension".
   const config = JSON.parse(readFileSync(join(ROOT, 'release-please-config.json'), 'utf8'));
-  assert.deepEqual(Object.keys(config.packages), ['.'], 'recover reads only the version of the package "."');
-  for (const scope of [config, config.packages['.']]) {
+  const paths = Object.keys(config.packages);
+  assert.equal(paths.length, 1, `recover and the publish jobs release exactly one package, not ${paths.join(', ') || 'none'}`);
+  for (const scope of [config, config.packages[paths[0]]]) {
     for (const key of ['label', 'release-label', 'skip-labeling', 'skip-github-release']) {
       assert.ok(!(key in scope), `release-please-config.json sets "${key}": change recover in release-please.yml with it`);
     }
@@ -386,6 +470,14 @@ test('recover hands on only the release this attempt met for this commit, and sw
     [`GET ${R}/git/ref/tags/v1.2.3`]: { body: { object: { type: 'commit', sha: SHA } } }
   } });
   assert.equal(r.output, `release_created=true\ntag_name=v1.2.3\nsha=${SHA}\n`, r.out);
+  // A package in a workspace: the manifest names it by its path, the tag by its component.
+  const manifestOf = (versions) => ({ [`GET ${R}/contents/.release-please-manifest.json?ref=${SHA}`]: { body: { content: Buffer.from(JSON.stringify(versions)).toString('base64') } } });
+  r = attempt({ after: {
+    ...manifestOf({ extension: '1.2.3' }),
+    [`GET ${R}/releases?per_page=100`]: { body: [[releaseOf({ tag_name: 'terminology-v1.2.3' })]] },
+    [`GET ${R}/git/ref/tags/terminology-v1.2.3`]: { body: { object: { type: 'commit', sha: SHA } } }
+  } });
+  assert.equal(r.output, `release_created=true\ntag_name=terminology-v1.2.3\nsha=${SHA}\n`, r.out);
   for (const key of [PULLS, `GET ${R}/contents/.release-please-manifest.json?ref=${SHA}`, `GET ${R}/releases?per_page=100`, `GET ${R}/git/ref/tags/${TAG}`]) {
     r = attempt({ after: { [key]: { ...routes()[key], fail: 2 } } });
     assert.equal(r.output, handedOn, `${key} failing twice: ${r.out}`);
@@ -435,6 +527,8 @@ test('recover hands on only the release this attempt met for this commit, and sw
     'a tag without the v': [{ after: releases(releaseOf({ tag_name: 'x1.2.3' })) }, /not one of version 1\.2\.3/],
     'a tag on another commit': [{ after: { [`GET ${R}/git/ref/tags/${TAG}`]: { body: { object: { type: 'commit', sha: 'f'.repeat(40) } } } } }, /the tag .* does not point at/],
     'an annotated tag': [{ after: { [`GET ${R}/git/ref/tags/${TAG}`]: { body: { object: { type: 'tag', sha: SHA } } } } }, /the tag .* does not point at/],
+    'a manifest of two packages': [{ after: manifestOf({ '.': '1.2.3', extension: '1.2.3' }) }, /the manifest holds 2 packages, not the one this workflow releases/],
+    'a manifest without a package': [{ after: manifestOf({}) }, /the manifest holds 0 packages/],
     'a manifest that is not JSON': [{ after: { [`GET ${R}/contents/.release-please-manifest.json?ref=${SHA}`]: { body: { content: Buffer.from('not json').toString('base64') } } } }, /Nothing to recover: [^.\s]/],
     'no pull requests to read': [{ before: pulls(pr()), after: { [PULLS]: { fail: 3 } } }, /Could not list the pull requests of/],
     'no manifest to read': [{ after: { [`GET ${R}/contents/.release-please-manifest.json?ref=${SHA}`]: { fail: 3 } } }, /Could not read \.release-please-manifest\.json/],
@@ -918,16 +1012,4 @@ test('each publish job is gated on a created release and on the values the publi
   for (const name of PUBLISHERS) {
     assert.match(release[name].code.find((l) => /^ {4}needs:/.test(l)), /\battest\b/, `${name} does not wait for attest`);
   }
-});
-
-test(`the gate in ${VALIDATE} runs the publish check whenever a variable is set`, () => {
-  const { gate } = jobs(VALIDATE);
-  const step = steps(gate).find((s) => /run: npm run publish:check/.test(s));
-  assert.ok(step, `${VALIDATE}: the gate does not run npm run publish:check`);
-  assert.match(step, /vars\.NPM_PUBLISH != '' \|\| vars\.GITHUB_PACKAGES_PUBLISH != ''/);
-  assert.match(step, /NPM_PUBLISH: \$\{\{ vars\.NPM_PUBLISH \}\}/);
-  assert.match(step, /GITHUB_PACKAGES_PUBLISH: \$\{\{ vars\.GITHUB_PACKAGES_PUBLISH \}\}/);
-  assert.match(step, /REPO_PRIVATE: \$\{\{ github\.event\.repository\.private \}\}/);
-  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.scripts['publish:check'], 'node tools/check-publish.mjs');
 });

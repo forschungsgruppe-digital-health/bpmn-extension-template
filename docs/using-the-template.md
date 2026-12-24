@@ -102,7 +102,9 @@ If a command fails:
 The ruleset lets admins merge a pull request whose checks cannot run. You find
 all of this in the browser too, under *Settings*: *Advanced Security*, *General →
 Pull Requests*, *Actions → General* and *Rules → Rulesets*.
-`npm run template:status -- --settings` lists most of what is missing.
+`npm run template:status -- --settings` lists most of what is missing, and what
+is left to do for [publishing](publishing.md): it reads the settings and changes
+none.
 
 **Optional:** let GitHub refuse every action that is not pinned to a commit. The
 rule holds for all branches, so set it only when your workflows on every branch
@@ -278,9 +280,13 @@ the issue: it stays closed until the template changes again.
    This merges the changes on a new branch, under your names, and commits
    nothing. It touches only [the files the template
    maintains](../tools/lib/template-files.json), such as `tools/`, `docs/`, `demo/`,
-   `skills/` and `.github/`, and three fields of `package.json`. What you changed
-   there is kept, and a file you deleted stays deleted. Your extension (except
-   `extension/README.md`), your examples and your README stay as they are.
+   `skills/` and the release workflow, and three fields of `package.json`. What
+   you changed there is kept, and a file you deleted stays deleted. Your extension
+   (except `extension/README.md`), your examples and your README stay as they are.
+   So do `validate.yml`, `pages.yml` and `dependabot.yml`, which you may have
+   adapted: [what may differ](continuous-integration.md#what-a-copy-may-change),
+   and what may not. The report of step 1 lists them when the template changed
+   its own.
 3. **Resolve the conflicts,** then `git add` the files: the commands below work only
    before that. No check tells you if a line of yours is lost.
    `git diff :1:AGENTS.md :2:AGENTS.md`, for example, lists your own changes in

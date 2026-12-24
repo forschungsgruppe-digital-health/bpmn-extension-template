@@ -23,6 +23,10 @@
 // It cannot see the settings on npmjs.com or of the organization. The publish jobs
 // report those (docs/publishing.md).
 //
+// The main package is the one Release Please releases: the root, or the workspace
+// that release-please-config.json names, such as extension/ under a private root.
+// A private lint plugin is not published and not checked.
+//
 // With --pack, the release workflow also writes one tarball per package and
 // publish-plan.json. Both registries get exactly these files.
 //
@@ -44,6 +48,7 @@ import { fileURLToPath } from 'node:url';
 import { lintPluginWorkspaces } from './lib/lint-plugins.mjs';
 import { runNpm } from './lib/npm.mjs';
 import { publishPlan, readSettings, REGISTRIES } from './lib/publish.mjs';
+import { releasePackagePath } from './lib/versions.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const USAGE = 'usage: node tools/check-publish.mjs [--npm true|stage|false] [--github-packages true|false] ' +
@@ -94,12 +99,18 @@ if (!['true', 'false', ''].includes(visibility)) {
 const isPrivate = visibility === 'true';
 const repository = (options.repository ?? process.env.GITHUB_REPOSITORY ?? '').trim() || undefined;
 
-const pkg = readJson(join(root, 'package.json'));
+const main = releasePackagePath({ root });
+if (main.problem) {
+  fail(main.problem);
+  process.exit(1);
+}
+const label = (dir) => (dir === '.' ? 'package.json' : `${dir}/package.json`);
+const pkg = readJson(join(root, label(main.path)));
+const plugins = lintPluginWorkspaces({ root });
 const packages = [
-  { label: 'package.json', dir: '.', manifest: pkg },
-  ...lintPluginWorkspaces({ root, pkg })
-    .filter(({ manifest }) => !manifest.private)
-    .map(({ dir, manifest }) => ({ label: `${dir}/package.json`, dir, manifest }))
+  { label: label(main.path), dir: main.path, manifest: pkg },
+  ...plugins.filter(({ manifest }) => !manifest.private)
+    .map(({ dir, manifest }) => ({ label: label(dir), dir, manifest }))
 ];
 
 const plan = publishPlan({
@@ -122,6 +133,9 @@ if (settings.npm === 'off' && !settings.githubPackages) {
 let failed = plan.errors.length > 0;
 for (const message of plan.errors) fail(message);
 for (const message of plan.notices) notice(message);
+for (const { dir, manifest } of plugins.filter((p) => p.manifest.private)) {
+  notice(`${label(dir)}: ${manifest.name} is private, so it is not published`);
+}
 if (visibility === '' && settings.npm !== 'off') {
   notice('the visibility of the repository is not known (REPO_PRIVATE or --private), so it is not checked; ' +
     'npmjs.com needs a public repository');

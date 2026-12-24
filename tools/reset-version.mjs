@@ -28,7 +28,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  CHANGELOG, LINE_VERSION, PACKAGE, RELEASE_CONFIG, TEMPLATE_REPOSITORY, UNRELEASED,
+  CHANGELOG, LINE_VERSION, RELEASE_CONFIG, TEMPLATE_REPOSITORY, UNRELEASED,
   changelogOwner, releaseVersions, repositoryOf
 } from './lib/versions.mjs';
 
@@ -51,17 +51,21 @@ function refuse(...reasons) {
 
 const readJson = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
 
-const { problems, found } = releaseVersions({ root });
+const { problems, found, path } = releaseVersions({ root });
 if (problems.length) refuse(...problems);
 
-const manifest = readJson('package.json');
+// The released package: the root, or a workspace such as extension/.
+const inPackage = (file) => (path === '.' ? file : `${path}/${file}`);
+const PACKAGE_JSON = inPackage('package.json');
+const CHANGELOG_FILE = inPackage(CHANGELOG);
+const manifest = readJson(PACKAGE_JSON);
 const repository = repositoryOf(manifest);
 if (!repository) {
-  refuse('package.json has no "repository". Set it to your repository first, so this command can tell a copy from the template.');
+  refuse(`${PACKAGE_JSON} has no "repository". Set it to your repository first, so this command can tell a copy from the template.`);
 }
 if (repository === TEMPLATE_REPOSITORY) {
   refuse(
-    `package.json's "repository" names the template, ${TEMPLATE_REPOSITORY}. In a repository created from it, ` +
+    `${PACKAGE_JSON}'s "repository" names the template, ${TEMPLATE_REPOSITORY}. In a repository created from it, ` +
       'set your own repository first (docs/using-the-template.md#values-only-you-know).'
   );
 }
@@ -78,13 +82,13 @@ if (releases.length) {
       'them locally with "git tag -d".'
   );
 }
-const changelog = changelogOwner({ root, manifest });
+const changelog = changelogOwner({ root, manifest, path });
 if (changelog === 'own') {
-  refuse(`${CHANGELOG} holds more than the template's releases, so it is not deleted.`);
+  refuse(`${CHANGELOG_FILE} holds more than the template's releases, so it is not deleted.`);
 }
 
 const config = readJson(RELEASE_CONFIG);
-const initial = config.packages[PACKAGE]['initial-version'] ?? config['initial-version'];
+const initial = config.packages[path]['initial-version'] ?? config['initial-version'];
 if (!initial) {
   refuse(`${RELEASE_CONFIG} has no "initial-version", so the first release would be 1.0.0. Add it, e.g. "initial-version": "0.1.0".`);
 }
@@ -110,9 +114,9 @@ for (const file of new Set(found.map((f) => f.file))) {
     writeFileSync(join(root, file), lines.join('\n'));
   }
 }
-if (changelog === 'template') rmSync(join(root, CHANGELOG));
+if (changelog === 'template') rmSync(join(root, CHANGELOG_FILE));
 
 console.log(`OK   version:reset: ${UNRELEASED} ("never released") in all ${found.length} places that carry the release version:`);
 for (const f of found) console.log(`     ${f.where}   (was ${f.version})`);
-if (changelog === 'template') console.log(`     deleted ${CHANGELOG}: it held the releases of ${TEMPLATE_REPOSITORY}`);
+if (changelog === 'template') console.log(`     deleted ${CHANGELOG_FILE}: it held the releases of ${TEMPLATE_REPOSITORY}`);
 console.log(`     Commit this. The first release will be ${initial} ("initial-version" in ${RELEASE_CONFIG}).`);

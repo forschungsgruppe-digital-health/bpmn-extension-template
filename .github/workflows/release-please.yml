@@ -36,11 +36,15 @@ jobs:
     permissions:
       contents: write        # create the tag and the GitHub Release
       pull-requests: write   # comment on the merged release PR and relabel it
-    # From Release Please, or from `recover` if Release Please failed.
+    # From Release Please, or from `recover` if Release Please failed. Release
+    # Please names the outputs of a package that is not the root after its path
+    # (`extension--tag_name`) and lists the path in `paths_released`: the second
+    # term reads those, so the jobs below need not know where the package is.
     outputs:
-      release_created: ${{ steps.release.outputs.release_created || steps.recover.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name || steps.recover.outputs.tag_name }}
-      sha: ${{ steps.release.outputs.sha || steps.recover.outputs.sha }}   # the commit the tag points at
+      release_created: ${{ steps.release.outputs.release_created || steps.release.outputs[format('{0}--release_created', join(fromJSON(steps.release.outputs.paths_released || '[]'), ''))] || steps.recover.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name || steps.release.outputs[format('{0}--tag_name', join(fromJSON(steps.release.outputs.paths_released || '[]'), ''))] || steps.recover.outputs.tag_name }}
+      # The commit the tag points at.
+      sha: ${{ steps.release.outputs.sha || steps.release.outputs[format('{0}--sha', join(fromJSON(steps.release.outputs.paths_released || '[]'), ''))] || steps.recover.outputs.sha }}
     steps:
       # Notes which release PR has still to be tagged, before Release Please
       # runs. `recover` hands on a release of this PR only; without the note, a
@@ -101,8 +105,8 @@ jobs:
       # Otherwise it fails the job.
       #
       # It expects the default labels and tags of Release Please, no drafts and
-      # a single package. `npm run test:tools` fails if
-      # release-please-config.json changes that.
+      # a single package, at any path: the manifest then holds one version.
+      # `npm run test:tools` fails if release-please-config.json changes that.
       - name: Recover a release created before Release Please failed
         id: recover
         if: ${{ steps.release.outcome == 'failure' }}
@@ -147,7 +151,11 @@ jobs:
             if (prs.length !== 1 || String(prs[0].number) !== pending) {
               throw new Error(`${sha} is not the merge commit of the release PR ${pending}`);
             }
-            const version = JSON.parse(Buffer.from(read("manifest.json").content, "base64").toString("utf8"))["."];
+            const versions = Object.values(JSON.parse(Buffer.from(read("manifest.json").content, "base64").toString("utf8")));
+            if (versions.length !== 1 || typeof versions[0] !== "string") {
+              throw new Error(`the manifest holds ${versions.length} packages, not the one this workflow releases`);
+            }
+            const [version] = versions;
             const releases = read("releases.json").flat().filter((r) => !r.draft && r.target_commitish === sha);
             if (releases.length !== 1) throw new Error(`${releases.length} GitHub Releases were made for ${sha}, not one`);
             const tag = releases[0].tag_name;
@@ -175,6 +183,21 @@ jobs:
           if [ "$tagged" != true ] && ! api /dev/null "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f 'labels[]=autorelease: tagged'; then
             echo "::warning title=Label not added::Add the label autorelease: tagged to #$pr by hand."
           fi
+
+      # The net under the outputs above: Release Please reported a release, but
+      # none of them carries it, so every job below would be skipped and the run
+      # would end green with nothing published. That happens when a run releases
+      # more than one package, or when a later version of the action names its
+      # outputs differently.
+      - name: Fail if a created release is not handed on
+        id: handed
+        if: ${{ steps.release.outcome == 'success' && steps.release.outputs.releases_created == 'true' && !(steps.release.outputs.release_created || steps.release.outputs[format('{0}--release_created', join(fromJSON(steps.release.outputs.paths_released || '[]'), ''))]) }}
+        shell: bash
+        env:
+          PATHS: ${{ steps.release.outputs.paths_released }}
+        run: |
+          echo "::error title=Release not handed on::Release Please created a release (paths: ${PATHS:-unknown}), but this workflow reads the release of one package and found none. Nothing was published: see docs/releasing.md#a-release-that-was-not-published."
+          exit 1
 
   # Opens or updates the next release PR. No job waits for this one.
   release-pr:

@@ -5,7 +5,7 @@
 // what no rename can know: who the repository belongs to and what it is. It
 // reads the package.json files, the LICENSE files and the pages a consumer
 // sees: README.md (also the npm page), SECURITY.md, CITATION.cff and the
-// README.md of each lint plugin.
+// README.md of each lint plugin and of a main package in a workspace.
 import { existsSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { TEMPLATE_REPOSITORY, repositoryOf } from './versions.mjs';
@@ -26,19 +26,21 @@ const FILL_IN = /(?<!\$)\{\{[A-Z][A-Z_]*\}\}/g;
 const NOTE = { '.md': /<!--\s*template:/i, '.cff': /^\s*#\s*template:/im };
 
 /**
- * @param {{ pkg: object, plugins: { dir: string, label: string, manifest: object }[] }} repository
- *   the root package.json and the lint plugins; files are read from the working directory
+ * @param {{ pkg: object, plugins: { dir: string, label: string, manifest: object }[], dir?: string }} repository
+ *   the package.json of the main package, its directory (default: the root) and the lint plugins; files
+ *   are read from the working directory
  * @returns {[string, string][]} [file, message] pairs
  */
-export function templateLeftovers({ pkg, plugins }) {
+export function templateLeftovers({ pkg, plugins, dir: mainDir = '.' }) {
+  const mainLabel = posix.join(mainDir, 'package.json');
   const leftovers = [];
   const add = (file, message) => leftovers.push([file, message]);
   // The template's own organization keeps its name in the repositories it creates.
   const foreign = repositoryOf(pkg)?.split('/')[0] !== OWNER;
 
-  if (DESCRIPTION.test(pkg.description || '')) add('package.json', '"description" still describes the template');
+  if (DESCRIPTION.test(pkg.description || '')) add(mainLabel, '"description" still describes the template');
 
-  for (const [label, dir, manifest] of [['package.json', '.', pkg], ...plugins.map((p) => [p.label, p.dir, p.manifest])]) {
+  for (const [label, dir, manifest] of [[mainLabel, mainDir, pkg], ...plugins.map((p) => [p.label, p.dir, p.manifest])]) {
     if (repositoryOf(manifest) === TEMPLATE_REPOSITORY) add(label, '"repository" still names the template');
     const author = typeof manifest.author === 'string' ? manifest.author : manifest.author?.name;
     if (foreign && HOLDER.test(author || '')) add(label, `"author" still names the template's author "${author}"`);
@@ -54,7 +56,9 @@ export function templateLeftovers({ pkg, plugins }) {
     }
   }
 
-  for (const file of ['README.md', 'SECURITY.md', 'CITATION.cff', ...plugins.map((p) => posix.join(p.dir, 'README.md'))]) {
+  // The README.md next to a package.json is that package's page on the registry.
+  const readmes = [...new Set(['README.md', posix.join(mainDir, 'README.md'), ...plugins.map((p) => posix.join(p.dir, 'README.md'))])];
+  for (const file of [...readmes, 'SECURITY.md', 'CITATION.cff']) {
     if (!existsSync(file)) continue;
     const text = readFileSync(file, 'utf8');
     if (file === 'README.md' && TITLE.test(text)) {

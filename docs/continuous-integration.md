@@ -36,6 +36,41 @@ publish:
 - **Names:** only `validate.yml` may have a job called `validate`. Keep its
   `if: always()`, because GitHub counts a skipped job as passed.
 
+## What a copy may change
+
+A repository created from the template shares its release process, not every
+file. `npm run template:update` leaves `validate.yml`, `pages.yml` and
+`dependabot.yml` alone, and `npm run test:tools` and
+[`npm run template:status`](using-the-template.md#getting-later-template-changes)
+report when `validate.yml` no longer does what a release relies on.
+
+**Yours to change:**
+
+- **The gate jobs** in `validate.yml`: how many there are, their names and their
+  steps.
+- **The package path:** the one package in `release-please-config.json` is `"."`
+  or a workspace such as `"extension"`, below a private root. The paths in its
+  `extra-files` then start there, and one with a leading `/` at the root. With
+  a workspace, only a pull request into `main` that changes a file in it
+  [leads to a release](releasing.md#a-release-without-a-change-in-the-package).
+- **The tag:** `v1.2.3`, or `<component>-v1.2.3`.
+- **`"prerelease": true`,** see [Release candidates](releasing.md#release-candidates).
+- `pages.yml` and `dependabot.yml`.
+
+**The same everywhere:**
+
+- `release-please.yml`, `pr-title.yml` and the tools they run, as the template
+  has them. No other workflow publishes a package.
+- Exactly one package in `release-please-config.json`. A lint plugin is released
+  with it, through `extra-files`.
+- `validate.yml` runs on every pull request, on a push to `main` or `dev` and
+  when `release-please.yml` calls it. Its job `validate` needs every other job
+  and fails unless all of them succeeded; none of them has `continue-on-error`.
+  One of them runs `npm audit --audit-level=high`, and one the publish check, in the
+  step of the template: its `if:`, `env:` and `run:`.
+- The [rules for workflows](#rules-for-workflows), the two variables and the two
+  environments of [Publishing](publishing.md).
+
 ## Updates
 
 ### Dependabot
