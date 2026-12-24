@@ -149,6 +149,56 @@ that the schema does not contain, such as `<myext:annotationn>` with a typo.
 
 Never edit the XSD. Change the descriptor, run `npm run xsd:gen` and commit both.
 
+## Changing the data format later
+
+After the first release, two versions of your extension meet each other's files.
+An older installation opens a diagram from a newer one, and the other way round.
+Some changes then lose data or change what a stored file means. You cannot repair
+that later, because the older versions are already in use.
+
+Measured with the descriptor of this template and bpmn-moddle 10. First, an
+**older installation** loads and saves a diagram from a newer version:
+
+| The newer version added | Warning on load | After saving |
+|-------------------------|-----------------|--------------|
+| an attribute on `myext:annotation` | `unknown attribute` | kept |
+| a child element in `myext:annotation` | `unparsable content` | gone |
+| another `myext:` element directly in `extensionElements` | `unparsable content` | gone |
+| an element in a new namespace of its own, directly in `extensionElements` | none | kept, with its children |
+| the same element inside `myext:annotation` | `unparsable content` | gone |
+
+`npm run roundtrip` and `npm run xsd:ext` of the older version fail on the first
+three and pass the fourth.
+
+Then a **newer installation** loads a diagram from an older version:
+
+| The newer version | Effect |
+|-------------------|--------|
+| renamed the attribute `category` to `kind`, or removed it | Warning `unknown attribute`. `kind` is empty. The old `category` stays in the file, but nothing reads it. |
+| renamed or removed a type | Warning `unparsable content`. The element is gone after saving. |
+| changed the default of `reviewed` to `true` | No warning. Every annotation without the attribute now counts as reviewed. |
+
+The last row also hits values that someone set on purpose. moddle does not write
+a value that equals the default, so `reviewed="false"` is missing after saving
+and a new default of `true` takes its place.
+
+The rules that follow from this:
+
+- **Safe for bpmn.io consumers:** add an optional attribute without a default.
+  Older installations warn and keep it. Consumers that validate with your older
+  XSD must update it first.
+- **Not safe:** add a child element to a type, add a type, rename or remove a
+  type or property, or change a default. Older installations drop the element,
+  or stored files change their meaning.
+- **Need more structure later?** Put it in a new element with its own namespace,
+  next to the existing one in `extensionElements`. Do not nest it. It needs a
+  descriptor of its own to be more than [data without a type](#data-without-a-type).
+- **Before the first release all of this is free.** Decide now which parts may
+  need child elements.
+
+If none of this fits, break the format on purpose: a new namespace `uri`
+([ADR-0001](adr/0001-versioning-and-release-please.md)).
+
 ## Peer dependencies
 
 An application already has bpmn-js, and your editor code must use that copy, not

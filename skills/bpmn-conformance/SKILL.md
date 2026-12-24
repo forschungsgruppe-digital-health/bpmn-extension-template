@@ -38,6 +38,12 @@ How to read the output:
   not be read. `myext/no-unrecognized-extension-elements` means extension data in
   another namespace URI, for example another format version: the other rules did
   **not** check this data. Say so.
+- **Lint and round-trip, `unparsable content <…>`:** bpmn-moddle dropped this element.
+  An application that saves the diagram loses it. Report it as data loss.
+- **Lint and round-trip, `unknown attribute <…>`:** the attribute is kept on save, but
+  no descriptor defines it.
+- Both warnings mean a typo, or a diagram from a newer version of the extension
+  ([Changing the data format later](../../docs/concepts.md#changing-the-data-format-later)).
 - **Round-trip:** a `note:` that the descriptor coverage is skipped is normal when you
   give paths.
 - **`xsd:ext`:** `WARNING: self-check SKIPPED` means it is not proven that the
