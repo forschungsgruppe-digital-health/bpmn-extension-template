@@ -119,6 +119,9 @@ Edit skills only under `skills/`. To add or rename one, follow
   comment. Look the SHA up as
   [Pinned actions](docs/continuous-integration.md#pinned-actions) shows; never guess
   it.
+- Never start the name of a repository variable, a secret or an environment variable
+  you define with `GITHUB_`: GitHub reserves the prefix and refuses such a variable
+  or secret. `npm run test:tools` fails on one.
 - A job that can publish checks out nothing but `.nvmrc`, installs no dependencies and
   runs no script of the repository. It publishes only the tarballs of the `pack` job.
 
@@ -155,7 +158,7 @@ Edit skills only under `skills/`. To add or rename one, follow
   If `npm run versions` fails, report the file it names. When another file starts to
   carry the version, add it to `extra-files` in `release-please-config.json`.
 - Never publish by hand or outside the release workflow without an explicit request.
-- Never set `NPM_PUBLISH` or `GITHUB_PACKAGES_PUBLISH`, never add or change
+- Never set `NPM_PUBLISH` or `GH_PACKAGES_PUBLISH`, never add or change
   `NPM_TOKEN`, and never create or change the environments `npm` and
   `github-packages` without an explicit request.
 - Never put details of a vulnerability that is not public, or of a leaked secret,
