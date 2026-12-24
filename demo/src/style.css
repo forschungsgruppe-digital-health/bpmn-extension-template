@@ -82,9 +82,25 @@ body {
   min-height: 0;
 }
 
+.diagram {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 #canvas {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
+}
+
+.findings {
+  height: 180px;
+  border-top: 1px solid #ccc;
+}
+
+.findings--collapsed {
+  height: auto;
 }
 
 #properties {

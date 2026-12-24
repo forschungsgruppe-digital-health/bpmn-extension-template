@@ -26,6 +26,8 @@ import {
 // bpmnlint and every check read, so no descriptor path or prefix is named here.
 import myExtPropertiesPanelModule from '../../extension/src/properties-panel.js';
 import moddleExtensions from 'virtual:moddle-extensions';
+// src/diagnostics.js, or src/no-diagnostics.js without bpm-plus-diagnostics.
+import { diagnosticsConfig, diagnosticsModules, mountFindingsList } from 'virtual:diagnostics';
 import diagramXML from '../../examples/valid/minimal-valid.bpmn?raw';
 
 const modeler = new BpmnModeler({
@@ -34,10 +36,14 @@ const modeler = new BpmnModeler({
   additionalModules: [
     BpmnPropertiesPanelModule,
     BpmnPropertiesProviderModule,
-    myExtPropertiesPanelModule
+    myExtPropertiesPanelModule,
+    ...diagnosticsModules
   ],
+  bpmPlusDiagnostics: diagnosticsConfig,
   moddleExtensions
 });
+
+mountFindingsList(modeler, document.querySelector('#findings'));
 
 // Toolbar status (#status). Import warnings and import/export errors are shown
 // there as well as logged to the console, so a diagram that lost extension data
