@@ -94,10 +94,9 @@ exits with an error. To test a checker with a broken file, write a test in
 
 `npm run test:panel` opens a bpmn-js modeler with the properties panel in a
 browser without a window, and uses the panel as a person does:
-[`extension/test/properties-panel.test.js`](../extension/test/properties-panel.test.js)
-selects an element, types a category, ticks "Reviewed", and compares the XML. The
-runner is [Vitest](https://vitest.dev/guide/browser/), set up in
-`vitest.config.js`.
+`extension/test/properties-panel.test.js` selects an element, types a category,
+clicks "Reviewed", and compares the XML. The runner is
+[Vitest](https://vitest.dev/guide/browser/), set up in `vitest.config.js`.
 
 - **The test belongs to the sample.** Rewrite it together with your data model
   and your provider. Without a properties panel, delete it, and remove
