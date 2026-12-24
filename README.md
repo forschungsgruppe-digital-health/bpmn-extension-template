@@ -51,7 +51,7 @@ The official BPMN schema never looks at this data. So "XSD passed" does not mean
 
 ## Try it locally
 
-You need Node.js 22.12 or later; the checks also need `xmllint` and `bash`
+You need Node.js 22 (from 22.12) or 24; the checks also need `xmllint` and `bash`
 ([details](docs/using-the-template.md#prerequisites)).
 
 ```bash

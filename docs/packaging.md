@@ -60,8 +60,8 @@ stop a release.
 
 bpmn-js 17 belongs to diagram-js 14, bpmn-js 18 to diagram-js 15.
 `@bpmn-io/properties-panel` 3.2 is the oldest version that
-`bpmn-js-properties-panel` 5 accepts. bpmnlint before 11.5
-[does not read the descriptor](../extension/README.md#lint-rules).
+`bpmn-js-properties-panel` 5 accepts. bpmnlint before 11.5 ignores
+`moddleExtensions` in `.bpmnlintrc`, so it does not read the descriptor.
 
 No check runs the extension with the lowest versions that are promised.
 `package-lock.json` holds the exact versions that are tested.

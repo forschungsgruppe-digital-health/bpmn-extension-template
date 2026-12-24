@@ -104,7 +104,7 @@ An application gives your extension to bpmn-js in two places:
 |-------|------|--------------|
 | `BPMN20.xsd`, the official schema (`npm run xsd`) | the BPMN elements | your data |
 | Descriptor, through the round-trip (`npm run roundtrip`) | whether your data fits the descriptor and stays the same after loading and saving | whether something is missing |
-| Generated schema (`npm run xsd:ext`) | the BPMN elements, and the names, structure and value types of your data | [some things](#the-generated-extension-xsd), such as a missing attribute |
+| Extension schema (`npm run xsd:ext`) | the BPMN elements, and the names, structure and value types of your data | [some things](#the-generated-extension-xsd), such as a missing attribute |
 | Lint plugin (`npm run lint:valid`) | what you write a rule for, such as "every annotation has a category" | everything without a rule |
 
 An annotation without a category shows the difference: it passes the first three,
