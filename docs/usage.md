@@ -38,13 +38,13 @@ properties panel by itself, because they are optional.
 npmjs.com needs no token. GitHub Packages needs one, even for a public package:
 
 1. Create a personal access token (classic) with the scope `read:packages`. Put
-   it into the environment variable `GITHUB_PACKAGES_TOKEN`, and never commit it.
+   it into the environment variable `GH_PACKAGES_TOKEN`, and never commit it.
 2. Add these lines to the `.npmrc` of your application, with the owner in
    lowercase:
 
    ```ini
    @<owner>:registry=https://npm.pkg.github.com
-   //npm.pkg.github.com/:_authToken=${GITHUB_PACKAGES_TOKEN}
+   //npm.pkg.github.com/:_authToken=${GH_PACKAGES_TOKEN}
    ```
 
    The first line sends **every** package of this scope to GitHub Packages, also

@@ -151,6 +151,8 @@ Most of them test the checkers. The others fail if
 - a skill has no correct link for Claude Code and Codex
   ([skills](../skills/README.md));
 - a GitHub action is not [pinned](continuous-integration.md#pinned-actions);
+- a file names a variable or secret that starts with `GITHUB_` and is not one of
+  GitHub's own: GitHub refuses such a name;
 - the [Node.js versions](continuous-integration.md#nodejs-versions) do not agree;
 - the publish jobs do not
   [work as described](continuous-integration.md#how-a-release-is-published);
