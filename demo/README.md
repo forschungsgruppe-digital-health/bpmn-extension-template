@@ -20,9 +20,10 @@ npm run demo
 A dev container or Codespace starts the demo by itself. If the page stays empty
 after `npm ci` has finished, read `/tmp/vite-demo.log` in the container.
 
-The demo uses the files in `extension/`, so you see a change after a reload. It
-takes the descriptors from `.bpmnlintrc`: if you rename or add one, change nothing
-here. To try another diagram, change the path of `diagramXML` in
+The demo uses the files in `extension/`, so you see a change after a reload. If you
+change a lint rule, start the demo again. The demo takes the descriptors and the
+rules from `.bpmnlintrc`: if you rename or add one, change nothing here. To try
+another diagram, change the path of `diagramXML` in
 `demo/src/main.js`.
 
 ## The sample panel
@@ -32,6 +33,23 @@ until then, and an empty category is not saved, because the lint rule rejects an
 annotation without one.
 
 The `note` of the example has no field yet. Adding one is a good first exercise.
+
+## Findings
+
+The list below the diagram shows what the rules in `.bpmnlintrc` report, your own
+rules included, and the warnings of the import. It updates while you edit: clear the
+name of the task to see a first finding. Click a finding to go to its element.
+
+The list and the markers come from
+[bpm-plus-diagnostics](https://github.com/forschungsgruppe-digital-health/bpm-plus-diagnostics).
+It is a release candidate, and only the demo uses it: your extension does not depend
+on it. It needs Node.js 24. On Node.js 22 npm leaves it out, and the demo runs
+without findings.
+
+To do without it, run
+`npm uninstall @forschungsgruppe-digital-health/bpm-plus-diagnostics -w demo`.
+
+The findings do not replace `npm run validate`, which also checks the schemas.
 
 ## Import and export status
 
