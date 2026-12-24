@@ -76,6 +76,31 @@ modeler at <http://localhost:5173>.
 | [`skills/`](skills/README.md), [`AGENTS.md`](AGENTS.md) | Instructions for coding agents such as Claude Code and Codex |
 | `.bpmnlintrc`, `release-please-config.json` | Which descriptors and rules are active; which files carry the version |
 
+## Funding
+
+This template is part of the joint project **MiHUB – Medical Informatics Hub** in the
+German Medical Informatics Initiative (MII). It is funded by the German Federal
+Ministry of Research, Technology and Space (Bundesministerium für Forschung,
+Technologie und Raumfahrt, BMFTR) under grant number **01ZZ2506A**
+(01/2026 – 12/2029). The responsibility for the content of this publication lies
+with the authors.
+
+**Förderhinweis:** Dieses Artefakt ist im Rahmen des Verbundprojekts **MiHUB –
+Medical Informatics Hub** als Teil der **Medizininformatik-Initiative (MII)**
+entstanden. Das diesem Repository zugrunde liegende Vorhaben wurde mit Mitteln des
+Bundesministeriums für Forschung, Technologie und Raumfahrt (BMFTR) unter dem
+Förderkennzeichen 01ZZ2506A gefördert. Die Verantwortung für den Inhalt dieser
+Veröffentlichung liegt bei den Autor:innen.
+
+<p>
+  <img src="https://mihubx.de/wp-content/uploads/2025/06/BMFTR.png" width="260" alt="Gefördert durch: Bundesministerium für Forschung, Technologie und Raumfahrt">
+  <img src="https://mihubx.de/wp-content/uploads/2026/01/FortschrittsHubs_rgb_mihub.png" width="200" alt="Digitale FortschrittsHubs Gesundheit – MiHUB">
+</p>
+
+- Project: <https://mihubx.de/mihub/>
+- Funding record: [Förderkatalog des Bundes, FKZ 01ZZ2506A](https://foerderportal.bund.de/foekat/jsp/SucheAction.do?actionMode=view&fkz=01ZZ2506A)
+- Funder: BMFTR ([ROR 04pz7b180](https://ror.org/04pz7b180))
+
 ## Maintainer, security and license
 
 Maintained by the [Forschungsgruppe Digital Health](https://github.com/forschungsgruppe-digital-health).
