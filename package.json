@@ -59,9 +59,10 @@
     "test:tools": "node --test \"tools/test/**/*.test.mjs\"",
     "test:lint": "node --test \"extension/lint/**/test/**/*.test.mjs\"",
     "src:syntax": "node tools/check-src-syntax.mjs",
+    "test:panel": "vitest run",
     "package:smoke": "node tools/package-smoke.mjs",
     "publish:check": "node tools/check-publish.mjs",
-    "validate": "npm run lint:valid && npm run lint:invalid:expect-fail && npm run roundtrip && npm run xsd && npm run xsd:gen:check && npm run xsd:ext && npm run conventions && npm run versions && npm run test:tools && npm run test:lint && npm run src:syntax && npm run demo:build && npm run package:smoke",
+    "validate": "npm run lint:valid && npm run lint:invalid:expect-fail && npm run roundtrip && npm run xsd && npm run xsd:gen:check && npm run xsd:ext && npm run conventions && npm run versions && npm run test:tools && npm run test:lint && npm run src:syntax && npm run demo:build && npm run test:panel && npm run package:smoke",
     "demo": "npm --prefix demo run dev --",
     "demo:build": "npm --prefix demo run build --"
   },
@@ -81,10 +82,13 @@
   },
   "devDependencies": {
     "@bpmn-io/properties-panel": "^3.24.1",
+    "@vitest/browser-playwright": "^5.1.2",
     "bpmn-js": "^18.0.0",
     "bpmn-js-properties-panel": "^5.30.0",
     "bpmn-moddle": "^10.4.0",
     "bpmnlint": "^12.2.0",
-    "diagram-js": "^15.1.0"
+    "diagram-js": "^15.1.0",
+    "playwright": "^1.66.1",
+    "vitest": "^5.1.2"
   }
 }

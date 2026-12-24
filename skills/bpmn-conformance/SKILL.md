@@ -67,7 +67,8 @@ the next checks one by one to see more. What a failure means:
 
 A pass has limits too: `conventions` does not mean "ready to publish", since the
 placeholder names pass. `src:syntax`, `demo:build` and `package:smoke` check that the
-editor code loads and bundles, not that it works.
+editor code loads and bundles, not that it works. `test:panel` runs the properties
+panel in a real modeler, and covers only what its test does.
 
 ## Report
 

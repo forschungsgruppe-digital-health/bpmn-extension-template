@@ -22,13 +22,14 @@ what is wrong. To repeat one check, run its command alone.
 | Rule tests | `npm run test:lint` | a lint rule reports something else than its test expects, or `lib/namespace.js` of the plugin does not match the descriptor. |
 | Syntax | `npm run src:syntax` | a script in `extension/src/` has a syntax error, even if nothing imports it. |
 | Demo build | `npm run demo:build` | your editor modules import something that does not exist, for example after an update of bpmn-js. |
+| Panel test | `npm run test:panel` | the properties panel in a real modeler does not show your group, or an edit there does not change the XML as [its test](#panel-test) expects. Needs Google Chrome. |
 | Package test | `npm run package:smoke` | the packed packages do not work in another project: an import path is missing, the main entry needs the optional properties panel, or the lint plugin reports something else than here. Needs the npm registry or a filled npm cache. |
 
 - **A check that finds no diagram** fails too.
 - **A descriptor that is
   [not registered](../extension/README.md#descriptor-conventions)** fails the
   round-trip, both checks of the generated schema, the version check, the rule
-  tests and the demo build.
+  tests, the demo build and the panel test.
 - **CI** runs the same checks on Node 22 and 24, then `npm audit`, which
   [can fail without a change of yours](continuous-integration.md#npm-audit).
 
@@ -89,6 +90,24 @@ rule still works: a broken rule reports nothing, just like a correct diagram.
 exits with an error. To test a checker with a broken file, write a test in
 `tools/test/`, not a fixture.
 
+## Panel test
+
+`npm run test:panel` opens a bpmn-js modeler with the properties panel in a
+browser without a window, and uses the panel as a person does:
+[`extension/test/properties-panel.test.js`](../extension/test/properties-panel.test.js)
+selects an element, types a category, ticks "Reviewed", and compares the XML. The
+runner is [Vitest](https://vitest.dev/guide/browser/), set up in
+`vitest.config.js`.
+
+- **The test belongs to the sample.** Rewrite it together with your data model
+  and your provider. Without a properties panel, delete it, and remove
+  `npm run test:panel` from `validate` in `package.json`.
+- **Never replace bpmn-js or the panel with mocks.** A mock still passes when the
+  real panel no longer shows your group.
+- **The browser** is the installed Google Chrome, also in CI. Without Chrome, run
+  `npx playwright install chromium` once and set `TEST_BROWSER_CHANNEL=chromium`.
+  The dev container does this by itself.
+
 ## Version check
 
 A release gives the same version to everything, and Release Please writes it.
@@ -145,5 +164,6 @@ Most of them test the checkers. The others fail if
   lint rules must pass as well.
 - **A constraint without a rule.** Whether a required attribute is there is
   checked only if you [write a lint rule](../extension/README.md#lint-rules).
-- **Whether your editor modules work.** They are built, but never run. Try them
-  with `npm run demo`.
+- **Editor modules without a test.** The panel test covers what it does, no more.
+  A renderer or a palette entry is built, but never run: write a test for it in
+  `extension/test/`, and try it with `npm run demo`.

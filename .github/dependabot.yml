@@ -33,6 +33,11 @@ updates:
           - "diagram-js"
           - "bpmn-moddle"
           - "bpmnlint"
+      # `@vitest/browser-playwright` works only with the same version of `vitest`.
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
 
   # Updates the commit SHA of each action and the version in its comment.
   - package-ecosystem: github-actions

@@ -24,6 +24,8 @@ Codespaces, has all of this. Otherwise you need:
 - **xmllint**, for the XSD checks. It is part of macOS. On Debian and Ubuntu:
   `sudo apt-get install libxml2-utils`.
 - **bash.** On Windows use WSL, or Git Bash with an `xmllint` on the `PATH`.
+- **Google Chrome**, for the [panel test](validation.md#panel-test), or the
+  Chromium of Playwright.
 
 The demo needs only Node.js. `npm run validate` also needs the npm registry.
 
