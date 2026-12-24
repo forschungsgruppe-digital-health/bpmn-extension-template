@@ -102,7 +102,9 @@ vulnerabilities as described in [SECURITY.md](SECURITY.md).
 cited; copy docs/templates/CITATION.cff to the root with it. Otherwise delete
 everything down to "end of the research block". Use the exact wording of your
 funder; the German note is the usual one for federal funding. FUNDER_DE is the
-funder in the genitive, for example "des Bundesministeriums für ...". -->
+funder in the genitive, for example "des Bundesministeriums für ...".
+An extension from the project MiHUB takes the section "Funding" from the README of
+https://github.com/forschungsgruppe-digital-health/bpmn-extension-template instead. -->
 
 ## Funding
 
