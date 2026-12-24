@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.3.0...bpmn-js-my-extension-v0.4.0) (2026-12-24)
+
+
+### Features
+
+* **demo:** show lint findings and import warnings with bpm-plus-diagnostics ([#103](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/103)) ([3fcc7c2](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/3fcc7c21dee30822d5e4220ff040746e6c1dd4fb))
+
 ## [0.3.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.2.0...bpmn-js-my-extension-v0.3.0) (2026-12-23)
 
 
