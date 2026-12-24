@@ -247,6 +247,10 @@ only Release Please changes a version.
 [Releasing](releasing.md) has the steps. A release exists on GitHub only, until
 you turn on npmjs.com or GitHub Packages: [Publishing](publishing.md).
 
+Stay below `1.0.0` while import paths, peer ranges or the data format may still
+change. Before that version, go through
+[Before you release 1.0.0](releasing.md#before-you-release-100).
+
 ## 6. Publish the demo
 
 The demo can run on GitHub Pages, where everybody can open it:

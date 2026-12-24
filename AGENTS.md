@@ -126,6 +126,11 @@ Edit skills only under `skills/`. To add or rename one, follow
 - Adding a runtime dependency. Extensions should rely on `peerDependencies`.
 - Changing the extension's `uri` or `prefix`: it breaks diagrams that exist. If
   approved, change `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` with it.
+- In a descriptor that has been released: renaming or removing a type or
+  property, changing a default, adding a type, or adding a child element to a
+  type. Older installations lose data, or stored files change their meaning
+  ([Changing the data format later](docs/concepts.md#changing-the-data-format-later)).
+  Adding an optional attribute without a default needs no question.
 - Editing files under `examples/invalid/`.
 - Removing or renaming an entry of `exports` in `package.json`: consumers import
   those paths.

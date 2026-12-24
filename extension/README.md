@@ -76,6 +76,9 @@ need no new example, and a rule only if the owner is required or not every value
 is allowed. Other types are `Boolean`, `Integer` and `Real`.
 
 Do not rename or remove a property that diagrams use: they would fail the checks.
+After a release, more changes are unsafe, such as a new child element or another
+default: see
+[Changing the data format later](../docs/concepts.md#changing-the-data-format-later).
 
 ## Lint rules
 

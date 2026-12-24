@@ -2,7 +2,8 @@
 
 - **Status:** accepted
 - **Date:** 2026-06-27 (Consequences amended 2026-12-22: what is guaranteed, and by which check;
-  2026-12-23: the version history of a repository created from the template)
+  2026-12-23: the version history of a repository created from the template;
+  2026-12-24: changes of the data format under the same `uri`)
 - **Deciders:** maintainers
 
 ## Context
@@ -56,6 +57,9 @@ the XSD. Release Please applies it. We leave the namespace `uri` alone.
   ([When a release run fails](../releasing.md#when-a-release-run-fails)).
 - **Diagrams stay readable** across releases, because the namespace does not
   change. On purpose, no check compares the `uri` with the release version.
+- **The format may still change under the same `uri`, and no check sees it.**
+  [Changing the data format later](../concepts.md#changing-the-data-format-later)
+  lists which changes are safe and which lose data or need a new `uri`.
 - **A copy of the template inherits its version.** Release Please would continue
   from there, so `npm run version:reset`
   [starts a new history](../using-the-template.md#start-your-own-version-history),
