@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.6.0...bpmn-js-my-extension-v0.7.0) (2026-12-24)
+
+
+### Features
+
+* release a package from a workspace path, and check the gate by its contract ([#116](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/116)) ([b54cd9b](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/b54cd9b6146afafbaf849a39962b9d56bcdb8211))
+
 ## [0.6.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.5.0...bpmn-js-my-extension-v0.6.0) (2026-12-24)
 
 
