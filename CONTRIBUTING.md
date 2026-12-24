@@ -13,7 +13,7 @@ what is wrong and how to fix it.
 Without write access, fork the repository first. In the fork dialog, untick
 *Copy the `main` branch only*: you need `dev`.
 
-The dev container has every tool. Locally you need Node.js 22.12 or later,
+The dev container has every tool. Locally you need Node.js 22 (from 22.12) or 24,
 `xmllint` and `bash` ([how to get them](docs/using-the-template.md#prerequisites)).
 
 ```bash

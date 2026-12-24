@@ -18,8 +18,9 @@ Later: [Getting later template changes](#getting-later-template-changes).
 The [dev container](../.devcontainer/devcontainer.json), locally or in
 Codespaces, has all of this. Otherwise you need:
 
-- **Node.js 22.12 or later.** Node 24 is best: the repository itself uses it
-  (`nvm use` reads `.nvmrc`). `npm ci` stops with `EBADENGINE` on an older Node.
+- **Node.js 22 (from 22.12) or 24.** Node 24 is best: the repository itself uses
+  it (`nvm use` reads `.nvmrc`). `npm ci` stops on any other version, because no
+  check runs on it.
 - **xmllint**, for the XSD checks. It is part of macOS. On Debian and Ubuntu:
   `sudo apt-get install libxml2-utils`.
 - **bash.** On Windows use WSL, or Git Bash with an `xmllint` on the `PATH`.
