@@ -6,7 +6,7 @@ this file directly, `CLAUDE.md` imports it. Point other agents at it too.
 ## Project
 
 A template for a custom BPMN 2.0 / bpmn.io extension with automated conformance
-checks. ES modules, Node.js 22.12 or later; use Node 24 (`.nvmrc`).
+checks. ES modules, Node.js 22 (from 22.12) or 24; use Node 24 (`.nvmrc`).
 
 | Path | Content |
 |------|---------|
@@ -98,8 +98,9 @@ Edit skills only under `skills/`. To add or rename one, follow
   [Supported bpmn.io versions](docs/packaging.md#supported-bpmnio-versions). For
   `bpmnlint`, the peer of the lint plugin, that table changes too. No check compares
   them.
-- `.nvmrc`, the dev container image and the `node:` matrix in `validate.yml` change
-  together. See [Node.js versions](docs/continuous-integration.md#nodejs-versions).
+- `devEngines` in `package.json` and the `node:` matrix in `validate.yml` name the
+  same versions; `.nvmrc` and the dev container image name the one the repository
+  runs on. See [Node.js versions](docs/continuous-integration.md#nodejs-versions).
 
 **Workflows**
 

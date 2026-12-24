@@ -85,13 +85,19 @@ gh api repos/actions/checkout/git/tags/<sha from above> --jq '.object.sha'
 
 ### Node.js versions
 
-`.nvmrc` holds the version this repository runs on (24). CI also tests the oldest
-one it supports (22). For a newer one, change these together:
+`package.json` has two limits:
 
-- `.nvmrc`
-- the image in `.devcontainer/devcontainer.json`
-- the versions in `validate.yml`
+- **`devEngines`** lists the versions to work on this repository with,
+  `^22.12.0 || ^24.0.0`. npm stops on any other. CI tests exactly these, and
+  `npm run test:tools` fails if the two lists differ.
+- **`engines.node`** is the oldest version, `>=22.12`. It is published with the
+  package, so it stays open: an application on a newer Node.js gets no warning.
 
-Support for Node 22 ends on 2027-04-30. Then remove it from `validate.yml`, set
-`engines.node` to `>=24` and correct the documentation, in one pull request with
+`.nvmrc` holds the version this repository runs on (24). To work on a new version,
+add it to `devEngines` and to the versions in `validate.yml`. To run the
+repository on it, also change `.nvmrc` and the image in
+`.devcontainer/devcontainer.json`.
+
+Support for Node 22 ends on 2027-04-30. Then remove it from `validate.yml` and
+`devEngines`, set `engines.node` to `>=24` and correct the documentation, in one pull request with
 the title `feat!: require Node.js 24`. It is a breaking change for users.
