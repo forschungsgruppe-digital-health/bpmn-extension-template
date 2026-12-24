@@ -6,7 +6,7 @@ its details.
 
 | Workflow | Runs on | Does |
 |----------|---------|------|
-| `validate.yml` | every pull request, every push to `main` or `dev` | `npm run validate` and `npm audit` on Node 22 and 24, and the [publish check](publishing.md#2-run-the-publish-check) once publishing is on. Its job `validate` passes only if all of it passed: this is the check to require in a ruleset. |
+| `validate.yml` | every pull request, every push to `main` or `dev` | `npm run validate` and `npm audit` on Node 22 and 24, with the Google Chrome of the runner for the [panel test](validation.md#panel-test), and the [publish check](publishing.md#2-run-the-publish-check) once publishing is on. Its job `validate` passes only if all of it passed: this is the check to require in a ruleset. |
 | `pr-title.yml` | every pull request | Checks the [form of the title](../CONTRIBUTING.md#pull-requests). |
 | `release-please.yml` | every push to `main` | Runs the same checks, then updates the release pull request or, after its merge, makes the [release](releasing.md). |
 | `pages.yml` | every push to `main`, or by hand | Publishes the demo, once [GitHub Pages is on](using-the-template.md#6-publish-the-demo). |
@@ -45,6 +45,8 @@ other. Two kinds need more:
 
 - **A new major version of a bpmn.io package:** follow
   [Supported bpmn.io versions](packaging.md#supported-bpmnio-versions).
+- **`vitest` and `@vitest/browser-playwright`** must have the same version, so
+  they come in one pull request.
 - **A security update** opens against `main`. Change its base branch to `dev`. If
   `pr-title` rejects its title, write `build(deps): …`.
 

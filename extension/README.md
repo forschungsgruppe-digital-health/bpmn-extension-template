@@ -3,11 +3,10 @@
 Your code goes here. All of it is published, except the tests and this page.
 [Concepts](../docs/concepts.md) explains the ideas behind it.
 
-The tests in `tools/test/` and in the lint plugin use the sample: its types,
-properties, rules and examples, and the `/1.0` of its namespace. If you remove or
-rename one of them, `npm run validate` fails until you adapt these tests. Adapt
-`src/MyExtPropertiesProvider.js` too: no check notices an old name there, but the
-properties panel no longer works.
+The tests in `tools/test/`, in the lint plugin and in `test/` use the sample: its
+types, properties, rules and examples, and the `/1.0` of its namespace. If you
+remove or rename one of them, `npm run validate` fails until you adapt these
+tests, and `src/MyExtPropertiesProvider.js` with them.
 
 - `model/`: the [descriptor](#descriptor-conventions), a JSON file that defines
   your data, and the XSD generated from it. Only this part is required.
@@ -15,6 +14,8 @@ properties panel no longer works.
   a package of its own.
 - `src/`: [modules for the editor](#editor-modules). They change how people see
   and edit the data, not whether it is valid.
+- `test/`: the [test of the properties panel](../docs/validation.md#panel-test)
+  in a real modeler.
 
 ## Descriptor conventions
 
@@ -123,7 +124,8 @@ one of the two files, otherwise nothing loads it and the demo build misses it.
 **To show a new property in the panel,** copy `ReviewedEntry` in
 [`src/MyExtPropertiesProvider.js`](src/MyExtPropertiesProvider.js) and add the
 copy to `entries` in `createAnnotationGroup`. For text, use `TextFieldEntry` in
-it, as `CategoryEntry` does. Then try it with `npm run demo`. Keep two promises:
+it, as `CategoryEntry` does. Then try it with `npm run demo`, and add it to
+`test/properties-panel.test.js`. Keep two promises, which that test checks:
 
 - Each edit is one undo step: it sends all its changes together, through
   `MULTI_COMMAND`.
