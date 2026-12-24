@@ -86,12 +86,12 @@ pull request into `main` with only this commit and the title `chore: release 1.0
 ## Before you release 1.0.0
 
 From `1.0.0` on, a change to any of this breaks your users and needs a major
-version. So check it first, on the packed package, not on the source tree:
+version. So check it first:
 
 - [ ] **Every documented import path works in an application.**
-      `npm run package:smoke` packs the package, installs it in an empty project
-      and bundles each entry of `exports`. Compare `exports` with
-      [Import paths](usage.md#import-paths) by hand.
+      `npm run package:smoke` packs the package, installs it in an empty
+      project, resolves each entry of `exports` and bundles both modules.
+      Compare `exports` with [Import paths](usage.md#import-paths) by hand.
 - [ ] **The lowest version of every peer range works.** No check does this.
       Install the packed package in an empty project with the lowest versions
       from [Supported bpmn.io versions](packaging.md#supported-bpmnio-versions),
@@ -104,7 +104,8 @@ version. So check it first, on the packed package, not on the source tree:
 - [ ] **Every export, option, event and service name is documented or removed.**
       By hand: what is not documented is still public once somebody uses it.
 - [ ] **One user action is one undo step, and what a user adds can be removed.**
-      By hand, in `npm run demo`.
+      By hand, in `npm run demo`. It runs the source tree, not the packed
+      package.
 - [ ] **The data format is final:** prefix, namespace URI, types and attributes.
       Diagrams keep them for good. See [Concepts](concepts.md).
 
