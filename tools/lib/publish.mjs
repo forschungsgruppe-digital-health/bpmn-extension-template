@@ -10,8 +10,9 @@
 // they are, as the `if:` of the release workflow's jobs compare them: " true"
 // is an error here, not "true" here and "off" there.
 //
-// The packages of a release are the root package and every published (not
-// private) lint-plugin workspace (tools/lib/lint-plugins.mjs). Each goes to
+// The packages of a release are the main package (the one Release Please
+// releases: the root, or a workspace such as extension/) and every published
+// (not private) lint-plugin workspace (tools/lib/lint-plugins.mjs). Each goes to
 // every registry that is on, except that GitHub Packages accepts only names in
 // the scope of the repository owner (@<owner>/..., lowercase). The main package
 // must carry that scope when GitHub Packages is on; a lint plugin without it
@@ -104,7 +105,7 @@ export function normalizeRepositoryUrl(url) {
  * Decide where each package of a release goes and what stops it.
  * @param {object} input
  * @param {{ label: string, manifest: object, dir: string }[]} input.packages
- *   the root package first, then the published lint plugins
+ *   the main package first, then the published lint plugins
  * @param {{ npm: string, githubPackages: boolean, errors?: string[] }} input.settings from readSettings()
  * @param {string} [input.repository] "owner/repo" the release runs in
  *   (GITHUB_REPOSITORY); without it the repository checks are skipped

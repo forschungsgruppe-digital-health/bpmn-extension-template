@@ -74,8 +74,8 @@ function repository(name) {
         mergedAt: `2026-01-${String(number).padStart(2, '0')}T00:00:00Z`
       });
     },
-    run(tool) {
-      const r = spawnSync(process.execPath, [join(TOOLS, tool), '--root', dir], {
+    run(tool, ...args) {
+      const r = spawnSync(process.execPath, [join(TOOLS, tool), '--root', dir, ...args], {
         env: { ...env, PULL_REQUESTS: JSON.stringify(pulls) }, encoding: 'utf8'
       });
       return { status: r.status, out: r.stdout, err: r.stderr };
@@ -130,6 +130,75 @@ describe('dev and main', { skip: process.platform === 'win32' && 'the stand-in f
     ].join('\n'));
     assert.match(err, /^left out: \w{7} Update the notes \(no Conventional Commit\)$/m);
     assert.match(err, /^4 changes since #2\. Start the title of the pull request with "fix!: "\.$/m);
+  });
+
+  test('release:changes --release-as ends the list with the entry that sets the version', () => {
+    const r = repository('release-as');
+    r.commit('dev', 'feat: a panel (#1)', { 'b.txt': 'b\n' });
+    r.commit('dev', 'chore: release 9.9.9\n\nRelease-As: 9.9.9');
+    // The footer of a commit on dev is not carried over: only the option sets a version.
+    const plain = r.run('release-changes.mjs');
+    assert.equal(plain.status, 0, plain.err);
+    assert.doesNotMatch(plain.out, /Release-As/);
+
+    const { status, out, err } = r.run('release-changes.mjs', '--release-as', '1.0.0-rc.1');
+    assert.equal(status, 0, err);
+    assert.equal(out, [
+      'BEGIN_COMMIT_OVERRIDE',
+      'feat: a panel (#1)',
+      '',
+      'BEGIN_NESTED_COMMIT',
+      'chore: release 9.9.9',
+      'END_NESTED_COMMIT',
+      'BEGIN_NESTED_COMMIT',
+      'chore: release 1.0.0-rc.1',
+      '',
+      'Release-As: 1.0.0-rc.1',
+      'END_NESTED_COMMIT',
+      'END_COMMIT_OVERRIDE',
+      ''
+    ].join('\n'));
+    assert.match(err, /^The last entry asks Release Please for 1\.0\.0-rc\.1\. Merge the release pull request only if its title names that version\.$/m);
+
+    // As Release Please reads the block (splitMessages in its src/commit.ts): the
+    // nested entries are messages of their own, and the footer is the last
+    // paragraph of the one it belongs to.
+    const body = /BEGIN_COMMIT_OVERRIDE([\s\S]*?)END_COMMIT_OVERRIDE/.exec(out)[1].trim();
+    const messages = body.split('BEGIN_NESTED_COMMIT').slice(1).map((part) => part.split('END_NESTED_COMMIT')[0].trim());
+    assert.deepEqual(messages.filter((message) => /^Release-As: /m.test(message)), ['chore: release 1.0.0-rc.1\n\nRelease-As: 1.0.0-rc.1']);
+
+    for (const version of ['1.0', 'v1.0.0', '1.0.0-rc1', '1.0.0+build', '']) {
+      const bad = r.run('release-changes.mjs', '--release-as', version);
+      assert.equal(bad.status, 2, `${version}: ${bad.err}`);
+      assert.equal(bad.out, '');
+      assert.match(bad.err, /^error: --release-as: /);
+    }
+    // No change on dev: a version alone is nothing to merge.
+    const empty = repository('release-as-empty');
+    assert.equal(empty.run('release-changes.mjs', '--release-as', '1.0.0').status, 1);
+  });
+
+  test('release:changes fails when the package is in a workspace and dev changes nothing in it', () => {
+    const r = repository('workspace');
+    mkdirSync(join(r.dir, 'extension'));
+    r.commit('dev', 'chore: release from extension/', {
+      'release-please-config.json': JSON.stringify({ packages: { extension: {} } }), 'extension/index.js': 'one\n'
+    });
+    r.merge(1);
+    assert.equal(r.run('release-sync.mjs').status, 0);
+    git(r.dir, 'push', '-q', 'origin', 'dev');
+    // Release Please gives such a package only the commits with a file in its directory.
+    r.commit('dev', 'feat: a schema (#2)', { 'a.txt': 'two\n' });
+    for (const args of [[], ['--release-as', '1.0.0']]) {
+      const outside = r.run('release-changes.mjs', ...args);
+      assert.equal(outside.status, 1);
+      assert.equal(outside.out, '');
+      assert.match(outside.err, /^FAIL release:changes: origin\/dev changes no file in extension\/, the directory of the package .*docs\/releasing\.md#a-release-without-a-change-in-the-package\.$/m);
+    }
+    r.commit('dev', 'fix: the module (#3)', { 'extension/index.js': 'two\n' });
+    const { status, out, err } = r.run('release-changes.mjs');
+    assert.equal(status, 0, err);
+    assert.equal(out, 'BEGIN_COMMIT_OVERRIDE\nfeat: a schema (#2)\n\nBEGIN_NESTED_COMMIT\nfix: the module (#3)\nEND_NESTED_COMMIT\nEND_COMMIT_OVERRIDE\n');
   });
 
   test('release:changes starts at main before the first pull request, and leaves out what main has', () => {

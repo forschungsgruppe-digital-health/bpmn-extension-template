@@ -25,7 +25,7 @@ stop a release.
 
 | Rule | Why | Checked by |
 |------|-----|------------|
-| The name starts with `bpmn-js-` or, for the lint plugin, `bpmnlint-plugin-`. A [scope](publishing.md#1-choose-the-names) may stand in front. | People find extensions by this name, and bpmnlint finds the plugin only by it. | `conventions` |
+| The name starts with `bpmn-js-` or, for the lint plugin, `bpmnlint-plugin-`. A [scope](publishing.md#1-choose-the-names) may stand in front; in the scope of the repository's owner, the main package may have any name. | People find extensions by this name, and bpmnlint finds the plugin only by it. | `conventions` |
 | `license` is set, and each package directory has a `LICENSE`. The one of the plugin is a copy of the root file. | npm does not take the root file into the plugin. | `conventions`, `package:smoke` |
 | `repository.url` names the repository that makes the release. `homepage` and `bugs` point there too. In the plugin, `repository.directory` names its directory. | npm rejects a release from another repository. GitHub Packages links the package by it. | `publish:check`, only for `repository.url` |
 | Nothing is left of the template: names, texts, `example.com`. | Your users would see it. | `publish:check`, or alone: `npm run conventions -- --publish` |

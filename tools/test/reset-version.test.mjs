@@ -133,6 +133,45 @@ test('a copy made before the template\'s first release: the version check hints,
   assert.doesNotMatch(done.out, /note:/);
 });
 
+test('a released package in a workspace: resets its files, the YAML one included, and deletes its changelog', () => {
+  const dir = join(scratch, 'workspace');
+  const write = (file, content) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), typeof content === 'string' ? content : `${JSON.stringify(content, null, 2)}\n`);
+  };
+  write('.release-please-manifest.json', { extension: '0.6.0' });
+  write(RELEASE_CONFIG, {
+    'initial-version': '0.1.0',
+    packages: { extension: { 'release-type': 'node', 'extra-files': [
+      { type: 'yaml', path: '/CITATION.cff', jsonpath: '$.version' },
+      { type: 'json', path: '/package-lock.json', jsonpath: "$.packages['extension'].version" }
+    ] } }
+  });
+  write('package.json', { name: 'acme-workspace', private: true, workspaces: ['extension'] });
+  write('extension/package.json', { name: '@acme/bpmn-extension-acme', version: '0.6.0', repository: { type: 'git', url: url(OWN) } });
+  write('package-lock.json', { name: 'acme-workspace', lockfileVersion: 3, packages: { '': { name: 'acme-workspace' }, extension: { name: '@acme/bpmn-extension-acme', version: '0.6.0' } } });
+  write('CITATION.cff', 'cff-version: 1.2.0\nversion: "0.6.0"\n');
+  write('extension/CHANGELOG.md', entry(TEMPLATE_REPOSITORY, '0.6.0', '0.5.0'));
+  write('CHANGELOG.md', '# Changelog\n\nBy hand, for the repository.\n');
+  git(dir, 'init', '-q');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'Initial commit');
+
+  const failing = run(VERSIONS, dir);
+  assert.equal(failing.code, 1, failing.out);
+  assert.match(failing.out, /^FAIL versions: extension\/CHANGELOG\.md holds the releases of /m);
+  const r = run(RESET, dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /deleted extension\/CHANGELOG\.md/);
+  assert.deepEqual(releaseVersions({ root: dir }).found.map((f) => [f.file, f.version]), [
+    ['.release-please-manifest.json', '0.0.0'], ['extension/package.json', '0.0.0'], ['CITATION.cff', '0.0.0'], ['package-lock.json', '0.0.0']
+  ]);
+  assert.equal(readFileSync(join(dir, 'CITATION.cff'), 'utf8'), 'cff-version: 1.2.0\nversion: "0.0.0"\n');
+  assert.ok(!existsSync(join(dir, 'extension/CHANGELOG.md')));
+  assert.ok(existsSync(join(dir, 'CHANGELOG.md')), 'the changelog of the repository is not the one Release Please writes');
+  assert.equal(run(VERSIONS, dir).code, 0);
+});
+
 test('a second run changes nothing', () => {
   const dir = copy('twice', { version: '0.0.0' });
   const r = run(RESET, dir);

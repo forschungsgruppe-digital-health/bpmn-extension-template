@@ -60,8 +60,9 @@ Edit skills only under `skills/`. To add or rename one, follow
   workflow works stands in its comments. Give each fact one home, and link to it.
 - Never link from another file to a heading of `README.md`: a repository made from
   the template replaces that page.
-- Add a new file or directory at the repository root that copies should get to
-  `maintained` in `tools/lib/template-files.json`.
+- Add a new file or directory at the repository root, and each new file under
+  `.github/`, that copies should get to `maintained` in
+  `tools/lib/template-files.json`.
 - To rename the placeholder (`myext`, `MyExtension`, `bpmn-js-my-extension`, the
   `example.com` URI), follow
   [Renaming the placeholder](docs/using-the-template.md#renaming-the-placeholder).
@@ -101,7 +102,7 @@ Edit skills only under `skills/`. To add or rename one, follow
   [Supported bpmn.io versions](docs/packaging.md#supported-bpmnio-versions). For
   `bpmnlint`, the peer of the lint plugin, that table changes too. No check compares
   them.
-- `devEngines` in `package.json` and the `node:` matrix in `validate.yml` name the
+- `devEngines` in `package.json` and the Node.js versions of `validate.yml` name the
   same versions; `.nvmrc` and the dev container image name the one the repository
   runs on. See [Node.js versions](docs/continuous-integration.md#nodejs-versions).
 
@@ -111,7 +112,9 @@ Edit skills only under `skills/`. To add or rename one, follow
   needs it. Set `persist-credentials: false` on every `actions/checkout`.
 - Only `validate.yml` may have a job named `validate`: the ruleset on `main` requires
   a check of that name. Keep its `if: always()`, because a skipped job counts as
-  passed, and keep it failing unless every gate job passed.
+  passed, and keep it failing unless every gate job passed. The gate jobs themselves
+  may differ in a copy; `npm run test:tools` checks
+  [what may not](docs/continuous-integration.md#what-a-copy-may-change).
 - Pin every action to the full commit SHA of a release, with the release in a
   comment. Look the SHA up as
   [Pinned actions](docs/continuous-integration.md#pinned-actions) shows; never guess

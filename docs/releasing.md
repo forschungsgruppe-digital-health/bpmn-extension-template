@@ -79,9 +79,51 @@ with every push to `main`. If no change
    `npm run validate && git push origin dev`. If a version conflicts, keep the
    one from `main`.
 
-**For a certain version, such as `1.0.0`:** on a new branch from `main`, run
-`git commit --allow-empty -m "chore: release 1.0.0" -m "Release-As: 1.0.0"`. Open a
-pull request into `main` with only this commit and the title `chore: release 1.0.0`.
+## Release candidates
+
+To choose the version yourself, for a candidate such as `1.0.0-rc.1` or for
+`1.0.0` itself, name it in step 2 of [Bringing `dev` into `main`](#bringing-dev-into-main):
+
+```bash
+npm run -s release:changes -- --release-as 1.0.0-rc.1 > ../changes.md
+```
+
+The block then ends with the entry `chore: release 1.0.0-rc.1` and its footer
+`Release-As: 1.0.0-rc.1`, which Release Please follows instead of counting the
+changes. Merge the release pull request only if its title names that version.
+Its changelog then has the line `release 1.0.0-rc.1` under *Miscellaneous*;
+leave it.
+
+- **Every release after a candidate needs the option again,** the next candidate
+  (`1.0.0-rc.2`) and the final version (`1.0.0`). By itself Release Please keeps
+  the suffix and counts on: `1.0.1-rc.1` after a fix, `1.1.0-rc.1` after a
+  feature.
+- **If `dev` has nothing new,** there is nothing to list: see
+  [the next section](#a-release-without-a-change-in-the-package).
+- **On the registries** a candidate gets a tag of its own, never `latest`: see
+  [Good to know](publishing.md#good-to-know).
+- **On GitHub** a candidate is shown as the latest release. To have it marked as
+  a pre-release, add `"prerelease": true` to `release-please-config.json`, next to
+  `"packages"`. Every `0.x` release is then marked too.
+
+### A release without a change in the package
+
+`npm run release:changes` fails in two cases, because Release Please would read
+nothing:
+
+- `dev` has nothing new.
+- The package is in a workspace such as `extension/`
+  ([the package path](continuous-integration.md#what-a-copy-may-change)), and
+  `dev` changes no file there. Release Please reads a commit on `main` only if it
+  changes a file in that directory. It ignores any other one, with everything in
+  its description.
+
+In the second case, merge the pull request from `dev` without the list; it
+leads to no release. For a release all the same, use an empty commit, which
+counts for every package. On a new branch from `main`, run
+`git commit --allow-empty -m "chore: release 1.0.0" -m "Release-As: 1.0.0"`, and
+open a pull request into `main` with only this commit and the title
+`chore: release 1.0.0`.
 
 ## Before you release 1.0.0
 
@@ -159,6 +201,7 @@ error says why:
 | *2 GitHub Releases were made*, or more | Delete what Release Please did not make, never its own one or the tag. Then hand the release on again. |
 | *no release PR merged as … was still to be tagged* | If `pack` ran in an earlier attempt, nothing is missing. Otherwise look at the commit of the GitHub Release. If it is the commit of this run, hand the release on again, see below. If it is an older one, skip this version, see below. |
 | any other *Nothing to recover* | Skip this version, see below. |
+| *Release not handed on* | Release Please made the release, but the workflow did not find it in what the action reported. With one package in `release-please-config.json`, hand the release on again, see below. The workflow cannot publish more than one. |
 
 **Hand a release on again:** on the merged release pull request, set the label
 `autorelease: pending` and remove `autorelease: tagged`. Then, at once, re-run
