@@ -167,8 +167,8 @@ Measured with the descriptor of this template and bpmn-moddle 10. First, an
 | an element in a new namespace of its own, directly in `extensionElements` | none | kept, with its children |
 | the same element inside `myext:annotation` | `unparsable content` | gone |
 
-`npm run roundtrip` and `npm run xsd:ext` of the older version fail on the first
-three and pass the fourth.
+`npm run roundtrip` and `npm run xsd:ext` of the older version pass only the
+fourth and fail on the others.
 
 Then a **newer installation** loads a diagram from an older version:
 
