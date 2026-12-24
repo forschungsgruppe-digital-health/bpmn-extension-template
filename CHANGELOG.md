@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.7.0...bpmn-js-my-extension-v0.7.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* rename the GitHub Packages switch to GH_PACKAGES_PUBLISH and fail pack on a tag of another version ([#119](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/119)) ([dd0a079](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/dd0a079c931309b80c30728983f935cb5e87ec57))
+
 ## [0.7.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.6.0...bpmn-js-my-extension-v0.7.0) (2026-12-24)
 
 
