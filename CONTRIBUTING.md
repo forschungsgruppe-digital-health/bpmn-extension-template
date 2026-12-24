@@ -14,7 +14,8 @@ Without write access, fork the repository first. In the fork dialog, untick
 *Copy the `main` branch only*: you need `dev`.
 
 The dev container has every tool. Locally you need Node.js 22 (from 22.12) or 24,
-`xmllint` and `bash` ([how to get them](docs/using-the-template.md#prerequisites)).
+`xmllint`, `bash` and Google Chrome
+([how to get them](docs/using-the-template.md#prerequisites)).
 
 ```bash
 npm ci
@@ -33,7 +34,7 @@ alone or on a diagram of your own.
 |------------|---------|
 | the descriptor, `extension/model/*.json` | `npm run xsd:gen`, and commit the XSD. Ask before you change `uri` or `prefix`: diagrams that exist would no longer be recognized ([conventions](extension/README.md#descriptor-conventions)). |
 | a lint rule | a test and an invalid example ([lint rules](extension/README.md#lint-rules)) |
-| `extension/src/` | keep imports of the properties panel out of `index.js` ([editor modules](extension/README.md#editor-modules)) |
+| `extension/src/` | keep imports of the properties panel out of `index.js` ([editor modules](extension/README.md#editor-modules)), and adapt the [panel test](docs/validation.md#panel-test) |
 | `exports` or a package name | read the [packaging rules](docs/packaging.md#naming-and-packaging-rules); removing an entry is a breaking change |
 | a dependency | [Dependencies](#dependencies) |
 | a workflow | [Rules for workflows](docs/continuous-integration.md#rules-for-workflows) |

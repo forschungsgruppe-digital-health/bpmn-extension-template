@@ -51,7 +51,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxml2-utils
 
       # One script in package.json, so that you can run the same checks locally.
-      # docs/validation.md lists them.
+      # docs/validation.md lists them. The panel test uses the Google Chrome
+      # of the runner image.
       - name: Full gate (npm run validate)
         run: npm run validate
 

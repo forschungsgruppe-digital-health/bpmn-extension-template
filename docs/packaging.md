@@ -75,8 +75,9 @@ No check runs the extension with the lowest versions that are promised.
    `diagram-js`, and no check fails.
 2. Run `npm install`, and commit the lockfile
    ([Dependencies](../CONTRIBUTING.md#dependencies)).
-3. Run `npm run demo:build` and `npm run package:smoke`. They open no editor, so
-   try the extension with `npm run demo` too.
+3. Run `npm run demo:build`, `npm run test:panel` and `npm run package:smoke`.
+   Only the properties panel is tested in an editor, so try the extension with
+   `npm run demo` too.
 4. Decide by hand about `peerDependencies`. The range is a promise to
    applications, and `>=` includes every later major version. A higher minimum is
    a breaking change.

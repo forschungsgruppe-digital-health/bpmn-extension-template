@@ -199,6 +199,7 @@ npm run demo       # the demo modeler at http://localhost:5173
 | `npm run conventions`, `npm run versions` | Both packages follow the packaging rules and carry one version. |
 | `npm run test:lint`, `npm run test:tools` | The tests of the lint rules and of the tools pass. |
 | `npm run src:syntax`, `npm run demo:build`, `npm run package:smoke` | The editor modules parse, the demo builds, and the packed package works for a consumer. |
+| `npm run test:panel` | The properties panel works in a real modeler, in Google Chrome. |
 
 The tools are the source of truth: their exit code decides pass or fail.
 [Validation pipeline](docs/validation.md) explains each check.

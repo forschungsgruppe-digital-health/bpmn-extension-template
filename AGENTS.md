@@ -10,7 +10,7 @@ checks. ES modules, Node.js 22 (from 22.12) or 24; use Node 24 (`.nvmrc`).
 
 | Path | Content |
 |------|---------|
-| `extension/` | the extension: data model (moddle descriptor), lint plugin, optional bpmn-js modules |
+| `extension/` | the extension: data model (moddle descriptor), lint plugin, optional bpmn-js modules and their test in a real modeler |
 | `examples/valid/`, `examples/invalid/` | diagrams that must pass, and diagrams that one rule must reject |
 | `demo/` | a private modeler to try the extension by hand; only its build is part of the checks |
 | `tools/` | the checks. Their exit code decides, not your own reading. |
@@ -47,8 +47,8 @@ Edit skills only under `skills/`. To add or rename one, follow
 - `npm run validate` never reads a diagram outside `examples/`. Do not decide with
   `npx bpmnlint <file>`: it exits 0 on a path that matches no file.
 - [Validation pipeline](docs/validation.md) lists the single checks. `xsd` and
-  `xsd:ext` need `xmllint`, `xsd` also `bash`; `package:smoke` needs the npm
-  registry.
+  `xsd:ext` need `xmllint`, `xsd` also `bash`; `test:panel` needs Google Chrome;
+  `package:smoke` needs the npm registry.
 
 ## Always do
 
@@ -86,6 +86,9 @@ Edit skills only under `skills/`. To add or rename one, follow
 
 - Keep `extension/src/index.js`, the main entry, free of imports of the properties
   panel. That code belongs behind `extension/src/properties-panel.js`.
+- When you change what the properties panel shows or writes, change
+  `extension/test/properties-panel.test.js` with it. Never replace bpmn-js or the
+  panel with mocks there.
 - The lint plugin has no dependencies. Its rules `require` only Node built-ins and
   its own files; list a new top-level folder in its `files`. Its `LICENSE` is
   identical to the one in the root.
@@ -123,6 +126,11 @@ Edit skills only under `skills/`. To add or rename one, follow
 - Adding a runtime dependency. Extensions should rely on `peerDependencies`.
 - Changing the extension's `uri` or `prefix`: it breaks diagrams that exist. If
   approved, change `extension/lint/bpmnlint-plugin-myext/lib/namespace.js` with it.
+- In a descriptor that has been released: renaming or removing a type or
+  property, changing a default, adding a type, or adding a child element to a
+  type. Older installations lose data, or stored files change their meaning
+  ([Changing the data format later](docs/concepts.md#changing-the-data-format-later)).
+  Adding an optional attribute without a default needs no question.
 - Editing files under `examples/invalid/`.
 - Removing or renaming an entry of `exports` in `package.json`: consumers import
   those paths.
