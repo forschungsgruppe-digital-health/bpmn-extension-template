@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.5.0...bpmn-js-my-extension-v0.6.0) (2026-12-24)
+
+
+### Features
+
+* test the properties panel in a real modeler ([#113](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/113)) ([1fdc1b2](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/1fdc1b2be2b76de8e4875fababd571cc1ac30cb3))
+
 ## [0.5.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.4.0...bpmn-js-my-extension-v0.5.0) (2026-12-24)
 
 
