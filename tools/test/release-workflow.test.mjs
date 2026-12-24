@@ -1013,7 +1013,9 @@ test('pack fails unless the tag of the release is the one of the version it pack
         cwd: repo,
         env: {
           PATH: process.env.PATH, HOME: dir, RUNNER_TEMP: out, GITHUB_OUTPUT: join(out, 'output'),
-          GITHUB_REPOSITORY: 'acme-org/bpmn-js-acme',
+          // The repository package.json names: in a repository created from the
+          // template the publish check compares the two.
+          GITHUB_REPOSITORY: /github\.com[/:](.+?)(?:\.git)?$/.exec(pkg.repository?.url ?? '')?.[1] ?? 'acme-org/bpmn-js-acme',
           ...stepEnv(step, (expr) => values[expr] ?? vars[expr.replace(/^vars\./, '')] ?? '')
         },
         encoding: 'utf8'
