@@ -178,6 +178,29 @@ describe('dev and main', { skip: process.platform === 'win32' && 'the stand-in f
     assert.equal(empty.run('release-changes.mjs', '--release-as', '1.0.0').status, 1);
   });
 
+  test('release:changes fails when the package is in a workspace and dev changes nothing in it', () => {
+    const r = repository('workspace');
+    mkdirSync(join(r.dir, 'extension'));
+    r.commit('dev', 'chore: release from extension/', {
+      'release-please-config.json': JSON.stringify({ packages: { extension: {} } }), 'extension/index.js': 'one\n'
+    });
+    r.merge(1);
+    assert.equal(r.run('release-sync.mjs').status, 0);
+    git(r.dir, 'push', '-q', 'origin', 'dev');
+    // Release Please gives such a package only the commits with a file in its directory.
+    r.commit('dev', 'feat: a schema (#2)', { 'a.txt': 'two\n' });
+    for (const args of [[], ['--release-as', '1.0.0']]) {
+      const outside = r.run('release-changes.mjs', ...args);
+      assert.equal(outside.status, 1);
+      assert.equal(outside.out, '');
+      assert.match(outside.err, /^FAIL release:changes: origin\/dev changes no file in extension\/, the directory of the package .*docs\/releasing\.md#a-release-without-a-change-in-the-package\.$/m);
+    }
+    r.commit('dev', 'fix: the module (#3)', { 'extension/index.js': 'two\n' });
+    const { status, out, err } = r.run('release-changes.mjs');
+    assert.equal(status, 0, err);
+    assert.equal(out, 'BEGIN_COMMIT_OVERRIDE\nfeat: a schema (#2)\n\nBEGIN_NESTED_COMMIT\nfix: the module (#3)\nEND_NESTED_COMMIT\nEND_COMMIT_OVERRIDE\n');
+  });
+
   test('release:changes starts at main before the first pull request, and leaves out what main has', () => {
     const r = repository('first');
     const fix = r.commit('dev', 'fix: urgent (#1)', { 'b.txt': 'b\n' });

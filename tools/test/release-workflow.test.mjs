@@ -137,6 +137,45 @@ test('release-please hands on a release of the root package and of a package at 
   assert.deepEqual(jobOutputs({ paths_released: '[]', ...prefixed }), none);
 });
 
+// Whether the step `handed` runs, and so fails the job: its if:, evaluated
+// like the outputs above.
+function notHandedOn(releaseOutputs, outcome = 'success') {
+  const steps = { release: { outputs: releaseOutputs, outcome } };
+  const format = (text, ...values) => text.replace(/\{(\d+)\}/g, (_, i) => values[i] ?? '');
+  const join = (list, separator = ',') => [].concat(list).join(separator);
+  const step = release['release-please'].text.split(/\n(?= {6}- )/).find((s) => /^ {8}id: handed$/m.test(s));
+  const expression = /^ {8}if: \$\{\{ (.*) \}\}$/m.exec(step)?.[1];
+  assert.match(expression, /^(?:steps\.release\.(?:outcome|outputs(?:\.\w+)?)|format|join|fromJSON|'[^']*'|[\s()[\],!]|==|&&|\|\|)+$/, expression);
+  return Boolean(Function('steps', 'format', 'join', 'fromJSON', `return (${expression});`)(steps, format, join, JSON.parse));
+}
+
+test('a release that Release Please created and the job does not hand on fails the job', () => {
+  const created = { release_created: 'true', tag_name: 'bpmn-js-acme-v1.2.3', sha: 'abc' };
+  const at = (path, values = created) => Object.fromEntries(Object.entries(values).map(([key, value]) => [`${path}--${key}`, value]));
+  // Handed on, or nothing to hand on: the step is skipped.
+  for (const outputs of [
+    { releases_created: 'true', paths_released: '["."]', ...created },
+    { releases_created: 'true', paths_released: '["extension"]', ...at('extension') },
+    { releases_created: 'false', paths_released: '[]' },
+    {}
+  ]) {
+    assert.equal(notHandedOn(outputs), false, JSON.stringify(outputs));
+    assert.equal(jobOutputs(outputs).release_created, outputs.releases_created === 'true' ? 'true' : '');
+  }
+  // Two packages in one run, and outputs under names this workflow does not read.
+  for (const outputs of [
+    { releases_created: 'true', paths_released: '["a","b"]', ...at('a'), ...at('b') },
+    { releases_created: 'true', paths_released: '["extension"]', ...at('extension', { created: 'true', tag: 'acme-v1.2.3' }) },
+    { releases_created: 'true', ...at('extension') },
+    { releases_created: 'true' }
+  ]) {
+    assert.equal(jobOutputs(outputs).release_created, '', JSON.stringify(outputs));
+    assert.equal(notHandedOn(outputs), true, JSON.stringify(outputs));
+  }
+  // Release Please failed: recover decides, alone.
+  assert.equal(notHandedOn({ releases_created: 'true' }, 'failure'), false);
+});
+
 const needsOf = (job) => {
   const value = /^ {4}needs:\s*(.*)$/m.exec(job.text)?.[1] ?? '';
   return value.replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -250,11 +289,11 @@ test('only Release Please may fail in release-please, and only recover decides w
   const all = steps(release['release-please']);
   const ids = all.map((s) => /^ {8}id: (\S+)$/m.exec(s)?.[1]);
   const at = (id) => ids.indexOf(id);
-  const order = 'release-please runs pending, then Release Please, then recover, right after it and last';
+  const order = 'release-please runs pending, then Release Please, then recover right after it, then handed, last';
   assert.ok(at('pending') >= 0 && at('pending') < at('release'), `${order}: ${ids}`);
-  assert.ok(at('recover') === at('release') + 1 && at('recover') === ids.length - 1, `${order}: ${ids}`);
+  assert.ok(at('recover') === at('release') + 1 && at('handed') === at('recover') + 1 && at('handed') === ids.length - 1, `${order}: ${ids}`);
   all.forEach((s, i) => {
-    if (['pending', 'release', 'recover'].includes(ids[i])) return;
+    if (['pending', 'release', 'recover', 'handed'].includes(ids[i])) return;
     assert.ok(i < at('release'), `${order}; another step goes before Release Please: ${s}`);
     assert.match(s, /^ {6}- (?:name: .*\n {8})?uses: /, `a step before Release Please other than pending uses an action: ${s}`);
     assert.doesNotMatch(s, /^ {8}run:/m, s);
@@ -268,7 +307,12 @@ test('only Release Please may fail in release-please, and only recover decides w
   assert.match(recover, /^ {8}if: \$\{\{ steps\.release\.outcome == 'failure' \}\}$/m);
   assert.deepEqual(stepEnv(recover, (expr) => `<${expr}>`),
     { GH_TOKEN: '<secrets.GITHUB_TOKEN>', PENDING_PR: '<steps.pending.outputs.pr>' });
-  for (const [id, step] of [['pending', pending], ['recover', recover]]) {
+  // handed only reports: it reads the paths Release Please released, no token.
+  const handed = releaseStep('handed');
+  assert.deepEqual(stepEnv(handed, (expr) => `<${expr}>`), { PATHS: '<steps.release.outputs.paths_released>' });
+  assert.match(rawScript('handed'), /see docs\/releasing\.md#a-release-that-was-not-published\./);
+  assert.match(rawScript('handed'), /\nexit 1$/);
+  for (const [id, step] of [['pending', pending], ['recover', recover], ['handed', handed]]) {
     assert.match(step, /^ {8}shell: bash$/m, id);
     assert.doesNotMatch(step, /RELEASE_PLEASE_TOKEN|uses:/, id);
     assert.doesNotMatch(rawScript(id).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n'), /RELEASE_PLEASE_TOKEN/, id);

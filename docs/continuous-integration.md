@@ -50,7 +50,9 @@ report when `validate.yml` no longer does what a release relies on.
   steps.
 - **The package path:** the one package in `release-please-config.json` is `"."`
   or a workspace such as `"extension"`, below a private root. The paths in its
-  `extra-files` then start there, and one with a leading `/` at the root.
+  `extra-files` then start there, and one with a leading `/` at the root. With
+  a workspace, only a pull request into `main` that changes a file in it
+  [leads to a release](releasing.md#a-release-without-a-change-in-the-package).
 - **The tag:** `v1.2.3`, or `<component>-v1.2.3`.
 - **`"prerelease": true`,** see [Release candidates](releasing.md#release-candidates).
 - `pages.yml` and `dependabot.yml`.
@@ -58,14 +60,14 @@ report when `validate.yml` no longer does what a release relies on.
 **The same everywhere:**
 
 - `release-please.yml`, `pr-title.yml` and the tools they run, as the template
-  has them.
+  has them. No other workflow publishes a package.
 - Exactly one package in `release-please-config.json`. A lint plugin is released
   with it, through `extra-files`.
 - `validate.yml` runs on every pull request, on a push to `main` or `dev` and
-  when `release-please.yml` calls it. Its job `validate` needs every other job,
-  has `if: always()`, and fails unless all of them succeeded. One of them runs
-  `npm audit --audit-level=high`, and one the publish check, with the `if:` and
-  `env:` of the template.
+  when `release-please.yml` calls it. Its job `validate` needs every other job
+  and fails unless all of them succeeded; none of them has `continue-on-error`.
+  One of them runs `npm audit --audit-level=high`, and one the publish check, in the
+  step of the template: its `if:`, `env:` and `run:`.
 - The [rules for workflows](#rules-for-workflows), the two variables and the two
   environments of [Publishing](publishing.md).
 

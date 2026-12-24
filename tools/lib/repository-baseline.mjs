@@ -14,6 +14,9 @@
 /** The workflow whose job `validate` the ruleset on `main` requires. */
 export const GATE = '.github/workflows/validate.yml';
 
+/** The only workflow that may publish a package. */
+export const RELEASE = '.github/workflows/release-please.yml';
+
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 // A composite action (.github/actions/x/action.yml) uses actions as well.
 const YAML = /^\.github\/.+\.ya?ml$/;
@@ -79,6 +82,42 @@ function stepsOf(job) {
     steps.at(-1).push(line);
   }
   return steps.map((step) => step.join('\n'));
+}
+
+// The script of a step: the text after `run:`, or the lines of its block.
+function runOf(step) {
+  const lines = step.split('\n');
+  const at = lines.findIndex((line) => /^\s*(?:-\s+)?run\s*:/.test(line));
+  if (at < 0) return undefined;
+  const value = lines[at].slice(lines[at].indexOf(':') + 1).trim();
+  if (!/^[|>][+-]?$/.test(value)) return value.replace(/^(['"])(.*)\1$/, '$2');
+  const key = lines[at].search(/run\s*:/);
+  const end = lines.findIndex((line, i) => i > at && line.trim() && indentOf(line) <= key);
+  return lines.slice(at + 1, end < 0 ? lines.length : end).map((line) => line.trim()).filter(Boolean).join('\n');
+}
+
+// Whether a job or step may fail without failing what waits for it: a
+// `continue-on-error:` of its own (deeper keys are not its own) that is not `false`.
+function mayFail(lines, indent) {
+  return lines.some((line) => indentOf(line.replace(/^(\s*)-(\s)/, '$1 $2')) === indent && /^\s*(?:-\s+)?continue-on-error\s*:/.test(line) &&
+    !/:\s*(['"]?)false\1\s*$/.test(line));
+}
+const stepMayFail = (step) => mayFail(step.split('\n'), indentOf(step) + 2);
+
+// Whether the `if:` of the publish check lets it run whenever a publish
+// variable is set, also in a release run and after a failed step: it may hold
+// only the two variables, a status function and the outcome of a step.
+function runsForEachVariable(condition) {
+  const terms = condition.trim().replace(/^\$\{\{(.*)\}\}$/, '$1')
+    .replace(/vars\.NPM_PUBLISH\s*!=\s*''/g, 'N').replace(/vars\.GITHUB_PACKAGES_PUBLISH\s*!=\s*''/g, 'G')
+    .replace(/!\s*cancelled\(\)|\b(?:always|success)\(\)|\bsteps\.[\w-]+\.outcome\s*==\s*'success'/g, 'true');
+  if (!/^(?:true|[NG]|&&|\|\||[\s()])+$/.test(terms)) return false;
+  try {
+    const runs = Function('N', 'G', `return (${terms});`);
+    return runs(true, false) === true && runs(false, true) === true && runs(true, true) === true;
+  } catch {
+    return false;
+  }
 }
 
 const quoted = (names) => names.map((name) => `\`${name}\``).join(', ');
@@ -147,20 +186,30 @@ export function gateGaps(text) {
     }
   }
 
+  // GitHub reports a failed job with `continue-on-error` as a success.
+  const lenient = [...jobs].filter(([, job]) => job.length && mayFail(job, indentOf(job[0]))).map(([name]) => name);
+  if (lenient.length) {
+    gaps.push(`the job ${quoted(lenient)} has \`continue-on-error\`: when it fails, the job \`validate\` still reads a success`);
+  }
+
   const steps = others.flatMap((name) => stepsOf(jobs.get(name)));
   const check = steps.find((step) => /\bnpm run publish:check\b/.test(step));
   if (!check) gaps.push('no gate job runs `npm run publish:check`, so a release that cannot be published is found only after its tag');
   else {
     const condition = /^\s*(?:-\s+)?if\s*:(.*)$/m.exec(check)?.[1] ?? '';
-    if (!["vars.NPM_PUBLISH != ''", "vars.GITHUB_PACKAGES_PUBLISH != ''"].every((part) => condition.includes(part))) {
-      gaps.push("the step with `npm run publish:check` must run whenever a publish variable is set: an `if:` with `vars.NPM_PUBLISH != '' || vars.GITHUB_PACKAGES_PUBLISH != ''`");
+    if (!runsForEachVariable(condition)) {
+      gaps.push("the step with `npm run publish:check` must run whenever a publish variable is set: an `if:` with `vars.NPM_PUBLISH != '' || vars.GITHUB_PACKAGES_PUBLISH != ''` and no other condition than `!cancelled()` or the outcome of a step");
     }
+    if (runOf(check) !== 'npm run publish:check') {
+      gaps.push('the step with `npm run publish:check` must run only that, so that its exit code decides: `run: npm run publish:check`');
+    }
+    if (stepMayFail(check)) gaps.push('the step with `npm run publish:check` has `continue-on-error`, so a failed publish check does not fail the gate');
     const unset = PUBLISH_ENV.filter((entry) => !check.replace(/[ \t]+/g, ' ').includes(entry));
     if (unset.length) gaps.push(`the step with \`npm run publish:check\` does not pass ${quoted(unset)} in its \`env:\``);
   }
-  if (!steps.some((step) => /\bnpm audit\b[^\n]*--audit-level=high\b/.test(step))) {
-    gaps.push('no gate job runs `npm audit --audit-level=high`');
-  }
+  const audits = steps.filter((step) => /\bnpm audit\b[^\n]*--audit-level=high\b/.test(step));
+  if (!audits.length) gaps.push('no gate job runs `npm audit --audit-level=high`');
+  else if (audits.every(stepMayFail)) gaps.push('the step with `npm audit --audit-level=high` has `continue-on-error`, so an advisory does not fail the gate');
   return gaps;
 }
 
@@ -200,8 +249,32 @@ export function fileGaps({ files, text }) {
     if (WORKFLOW.test(file) && file !== GATE && jobsOf(lines).has('validate')) {
       gaps.push(`\`${file}\`: a job named \`validate\`, which would satisfy the check the ruleset on \`main\` requires; only \`${GATE}\` may have one`);
     }
+    // A second way to a registry, outside the publish jobs and their environments.
+    if (WORKFLOW.test(file) && file !== RELEASE && lines.some((line) => /\b(?:npm|pnpm|yarn)\s+publish\b/.test(line))) {
+      gaps.push(`\`${file}\`: it publishes a package too; only the publish jobs of \`${RELEASE}\` may, or a release is published twice or without their checks`);
+    }
   }
   if (files.has(GATE)) gaps.push(...gateGaps(text(GATE)).map((gap) => `\`${GATE}\`: ${gap}`));
+
+  // What the release workflow reads from the repository after it made the tag.
+  if (files.has(RELEASE)) {
+    const release = withoutComments(text(RELEASE)).join('\n');
+    const after = 'a release would be tagged and then fail before it is published';
+    if (/node-version-file:\s*['"]?\.nvmrc\b/.test(release) && !has('.nvmrc')) {
+      gaps.push(`no \`.nvmrc\`, which \`${RELEASE}\` reads for its Node.js version: ${after}`);
+    }
+    const tools = [...new Set([...release.matchAll(/\bnode\s+(tools\/[\w./-]+\.m?js)\b/g)].map((m) => m[1]))];
+    for (const tool of tools.filter((path) => !has(path))) gaps.push(`no \`${tool}\`, which \`${RELEASE}\` runs: ${after}`);
+    let scripts;
+    try {
+      scripts = JSON.parse(text('package.json')).scripts ?? {};
+    } catch {
+      scripts = undefined;
+    }
+    if (tools.includes('tools/check-publish.mjs') && scripts && !scripts['publish:check']) {
+      gaps.push('no script `publish:check` in `package.json` (`node tools/check-publish.mjs`), which the gate has to run before a release is tagged');
+    }
+  }
   return gaps;
 }
 
@@ -269,10 +342,10 @@ export function settingGaps(repository, api) {
     return value in on ? value : '';
   };
   const npm = variable('NPM_PUBLISH', ['', 'false', 'true', 'stage'], {
-    true: 'a release goes to npmjs.com', stage: 'a release waits on npmjs.com until a person approves it'
-  }, 'a release does not go to npmjs.com');
-  const packages = variable('GITHUB_PACKAGES_PUBLISH', ['', 'false', 'true'], { true: 'a release goes to GitHub Packages' },
-    'a release does not go to GitHub Packages');
+    true: `\`${RELEASE}\` publishes a release to npmjs.com`, stage: `\`${RELEASE}\` stages a release on npmjs.com, where it waits until a person approves it`
+  }, `\`${RELEASE}\` does not publish to npmjs.com`);
+  const packages = variable('GITHUB_PACKAGES_PUBLISH', ['', 'false', 'true'], { true: `\`${RELEASE}\` publishes a release to GitHub Packages` },
+    `\`${RELEASE}\` does not publish to GitHub Packages`);
   // `used`: the value of its variable; undefined if that is unknown.
   const environment = (name, used, reviewer) => {
     const env = api(`repos/${repository}/environments/${name}`);

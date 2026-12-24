@@ -26,7 +26,7 @@
 // Run: npm run test:tools
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -120,7 +120,9 @@ function imageMajor(image) {
   return m ? Number(m[1]) : null;
 }
 
-const nvmrc = nvmrcMajor(read('.nvmrc'));
+// Without the file, the first test says so and the others compare with null.
+const nvmrcText = existsSync(join(root, '.nvmrc')) ? read('.nvmrc') : null;
+const nvmrc = nvmrcMajor(nvmrcText ?? '');
 const manifest = JSON.parse(read('package.json'));
 const runtime = manifest.devEngines?.runtime;
 const supported = enginesMajors(runtime?.version);
@@ -130,7 +132,8 @@ const workflows = readdirSync(join(root, WORKFLOWS))
   .map((f) => `${WORKFLOWS}/${f}`);
 
 test('.nvmrc holds a bare Node.js major version', () => {
-  assert.ok(nvmrc, `.nvmrc must hold a major version such as 24, found "${read('.nvmrc').trim()}"`);
+  assert.notEqual(nvmrcText, null, 'there is no .nvmrc: the dev container, pages.yml and the pack and publish jobs of the release read the Node.js major from it');
+  assert.ok(nvmrc, `.nvmrc must hold a major version such as 24, found "${nvmrcText.trim()}"`);
 });
 
 test('package.json devEngines lists the majors to work with, .nvmrc among them', () => {

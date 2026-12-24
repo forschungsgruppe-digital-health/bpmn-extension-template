@@ -683,6 +683,33 @@ describe('the protection of a repository', () => {
     assert.match(gaps[3], /b\.yml`: no top-level/);
   });
 
+  test('names a second workflow that publishes, and what the release workflow would miss after the tag', () => {
+    const release = lines(
+      'permissions:', '  contents: read', 'jobs:', '  pack:', '    steps:', `      - uses: actions/setup-node@${sha} # v7`, '        with:',
+      '          node-version-file: .nvmrc', '      - run: node tools/check-publish.mjs --pack out', '      # - run: node tools/old.mjs',
+      '  publish-npm:', '    steps:', '      - run: npm publish out.tgz'
+    );
+    const own = lines('on:', '  release:', '    types: [published]', 'permissions:', '  contents: read', 'jobs:', '  publish:', '    steps:', '      - run: npm publish --registry=https://npm.pkg.github.com');
+    const complete = {
+      'SECURITY.md': '', 'package-lock.json': '', '.github/dependabot.yml': lines('updates:', '  - package-ecosystem: npm', '  - package-ecosystem: github-actions'),
+      '.github/workflows/release-please.yml': release, '.nvmrc': '24', 'tools/check-publish.mjs': '',
+      'package.json': json({ scripts: { 'publish:check': 'node tools/check-publish.mjs' } })
+    };
+    assert.deepEqual(fileGaps(tree(complete)), []);
+    // Nothing asks for these files where the release workflow is another one.
+    assert.deepEqual(fileGaps(tree({ ...complete, '.github/workflows/release-please.yml': lines('permissions: {}', 'jobs:', '  release:', '    steps: []'), '.nvmrc': undefined, 'tools/check-publish.mjs': undefined })).length, 0);
+    const { '.nvmrc': _, 'tools/check-publish.mjs': __, ...bare } = complete;
+    const gaps = fileGaps(tree({
+      ...bare, 'package.json': json({ scripts: {} }), '.github/workflows/publish.yml': own,
+      '.github/workflows/docs.yml': lines('permissions: {}', 'jobs:', '  a:', '    steps:', '      # npm publish is not run here', '      - run: npm run docs')
+    }));
+    assert.equal(gaps.length, 4, gaps.join('\n'));
+    assert.match(gaps[0], /^`\.github\/workflows\/publish\.yml`: it publishes a package too; only the publish jobs of `\.github\/workflows\/release-please\.yml` may/);
+    assert.match(gaps[1], /^no `\.nvmrc`, which .* reads for its Node\.js version: a release would be tagged and then fail/);
+    assert.match(gaps[2], /^no `tools\/check-publish\.mjs`, which .* runs/);
+    assert.match(gaps[3], /^no script `publish:check` in `package\.json`/);
+  });
+
   // A copy may have a workflow that pushes with git and keeps its token for that.
   test('finds nothing missing in the template\'s workflows', { skip: renamed && 'renamed' }, () => {
     const dir = join(ROOT, '.github/workflows');
@@ -750,14 +777,14 @@ describe('the protection of a repository', () => {
     assert.deepEqual(settingGaps('o/r', api(staged)), {
       gaps: [], unknown: [],
       publishing: [
-        '`NPM_PUBLISH` is `stage`: a release waits on npmjs.com until a person approves it',
-        '`GITHUB_PACKAGES_PUBLISH` is `true`: a release goes to GitHub Packages'
+        '`NPM_PUBLISH` is `stage`: `.github/workflows/release-please.yml` stages a release on npmjs.com, where it waits until a person approves it',
+        '`GITHUB_PACKAGES_PUBLISH` is `true`: `.github/workflows/release-please.yml` publishes a release to GitHub Packages'
       ]
     });
     // Nothing is published: no environment is needed, and none is asked for.
     assert.deepEqual(settingGaps('o/r', api(good)).publishing, [
-      '`NPM_PUBLISH` is not set: a release does not go to npmjs.com',
-      '`GITHUB_PACKAGES_PUBLISH` is not set: a release does not go to GitHub Packages'
+      '`NPM_PUBLISH` is not set: `.github/workflows/release-please.yml` does not publish to npmjs.com',
+      '`GITHUB_PACKAGES_PUBLISH` is not set: `.github/workflows/release-please.yml` does not publish to GitHub Packages'
     ]);
 
     const gaps = (change) => settingGaps('o/r', api({ ...staged, ...change })).gaps;
@@ -795,7 +822,7 @@ describe('the protection of a repository', () => {
     const { 'repos/o/r/actions/variables/NPM_PUBLISH': hidden, ...rest } = staged;
     const reader = settingGaps('o/r', api({ ...rest, 'repos/o/r': repo }));
     assert.ok(reader.unknown.includes('the variable `NPM_PUBLISH`'), reader.unknown.join('\n'));
-    assert.deepEqual(reader.publishing, ['`GITHUB_PACKAGES_PUBLISH` is `true`: a release goes to GitHub Packages']);
+    assert.deepEqual(reader.publishing, ['`GITHUB_PACKAGES_PUBLISH` is `true`: `.github/workflows/release-please.yml` publishes a release to GitHub Packages']);
     assert.deepEqual(reader.gaps, []);
   });
 });

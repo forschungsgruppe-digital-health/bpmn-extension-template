@@ -60,8 +60,9 @@ Edit skills only under `skills/`. To add or rename one, follow
   workflow works stands in its comments. Give each fact one home, and link to it.
 - Never link from another file to a heading of `README.md`: a repository made from
   the template replaces that page.
-- Add a new file or directory at the repository root that copies should get to
-  `maintained` in `tools/lib/template-files.json`.
+- Add a new file or directory at the repository root, and each new file under
+  `.github/`, that copies should get to `maintained` in
+  `tools/lib/template-files.json`.
 - To rename the placeholder (`myext`, `MyExtension`, `bpmn-js-my-extension`, the
   `example.com` URI), follow
   [Renaming the placeholder](docs/using-the-template.md#renaming-the-placeholder).

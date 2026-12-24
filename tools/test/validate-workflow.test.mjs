@@ -105,6 +105,15 @@ test('a gate with jobs of its own keeps the contract', () => {
     .replace('if: always()', 'if: ${{ always() }}')
     .replace('${{ toJSON(needs) }}', '${{ needs.unit.result }} ${{ needs.browser.result }} ${{ needs.audit.result }}'));
   assert.deepEqual(gateGaps(named), []);
+  // The publish check in a block, behind other conditions that hold in a
+  // release run, and steps that may fail where nothing relies on them.
+  const written = gate((text) => text
+    .replace('        run: npm run publish:check', '        continue-on-error: false\n        run: |\n          npm run publish:check')
+    .replace("if: ${{ !cancelled() && (vars.NPM_PUBLISH != '' || vars.GITHUB_PACKAGES_PUBLISH != '') }}",
+      "if: ${{ always() && steps.install.outcome == 'success' && (vars.GITHUB_PACKAGES_PUBLISH != '' || vars.NPM_PUBLISH != '') }}")
+    .replace('      - run: npm test\n', '      - run: npm test\n      - run: npx codecov\n        continue-on-error: true\n'));
+  assert.notEqual(written, gate());
+  assert.deepEqual(gateGaps(written), []);
   // A push without a filter runs for every branch.
   assert.deepEqual(gateGaps(gate((text) => text.replace(/  push:\n(?: {4,}.*\n)+/, '  push:\n'))), []);
 });
@@ -130,6 +139,30 @@ test('each part of the contract that is missing is named', () => {
     ],
     'a publish check without the variables': [
       (t) => t.replace('          NPM_PUBLISH: ${{ vars.NPM_PUBLISH }}\n', ''), /does not pass `NPM_PUBLISH: \$\{\{ vars\.NPM_PUBLISH \}\}` in its `env:`/
+    ],
+    'a publish check only in pull requests': [
+      (t) => t.replace("if: ${{ !cancelled() && (vars.NPM_PUBLISH", "if: ${{ github.event_name == 'pull_request' && (vars.NPM_PUBLISH"), /must run whenever a publish variable is set/
+    ],
+    'a publish check only when both variables are set': [
+      (t) => t.replace("vars.NPM_PUBLISH != '' ||", "vars.NPM_PUBLISH != '' &&"), /must run whenever a publish variable is set/
+    ],
+    'a publish check whose result does not count': [
+      (t) => t.replace('        run: npm run publish:check', '        run: npm run publish:check || true'), /must run only that/
+    ],
+    'a publish check in a longer script': [
+      (t) => t.replace('        run: npm run publish:check', '        run: |\n          npm run publish:check\n          echo done'), /must run only that/
+    ],
+    'a publish check that may fail': [
+      (t) => t.replace('        run: npm run publish:check', '        continue-on-error: true\n        run: npm run publish:check'), /`npm run publish:check` has `continue-on-error`/
+    ],
+    'an audit that may fail': [
+      (t) => t.replace('      - run: |\n          npm audit', '      - continue-on-error: true\n        run: |\n          npm audit'), /`npm audit --audit-level=high` has `continue-on-error`/
+    ],
+    'a gate job that may fail': [
+      (t) => t.replace('  browser:\n    runs-on: ubuntu-latest\n', '  browser:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n'), /the job `browser` has `continue-on-error`/
+    ],
+    'a gate job that may fail for some of its matrix': [
+      (t) => t.replace('  unit:\n    runs-on: ubuntu-latest\n', '  unit:\n    runs-on: ubuntu-latest\n    continue-on-error: ${{ matrix.experimental }}\n'), /the job `unit` has `continue-on-error`/
     ],
     'a publish check in a comment': [(t) => t.replace('        run: npm run publish:check', '        # run: npm run publish:check\n        run: true'), /no gate job runs `npm run publish:check`/],
     'no audit': [(t) => t.replace('npm audit --omit=dev --audit-level=high', 'npm outdated'), /no gate job runs `npm audit --audit-level=high`/],

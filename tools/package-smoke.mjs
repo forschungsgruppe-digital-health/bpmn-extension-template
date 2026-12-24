@@ -8,7 +8,8 @@
 //      be in the tarball.
 //   2. Install the tarball in a project outside the repository, with the required
 //      peers only, in the versions installed here.
-//   3. Resolve every entry of `exports` there, and import "./moddle" as JSON.
+//   3. Resolve every entry of `exports` there (not one that holds only "types"),
+//      and import "./moddle" as JSON.
 //   4. Bundle the main entry and "./moddle" with Vite. It must not import an
 //      optional peer, such as the properties panel.
 //   5. If there is "./properties-panel", install the optional peers and bundle it.
@@ -123,6 +124,11 @@ function exportSubpaths(exportsField) {
   if (keys.length && keys.every((k) => !k.startsWith('.'))) return { '.': exportsField };
   return exportsField;
 }
+
+// An entry with the condition "types" alone holds declarations for TypeScript:
+// its file must be in the tarball, but Node has nothing to resolve there.
+const typesOnly = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value) &&
+  Object.keys(value).length > 0 && Object.keys(value).every((condition) => condition === 'types');
 
 const specifier = (pkgName, subpath) => (subpath === '.' ? pkgName : `${pkgName}/${subpath.slice(2)}`);
 
@@ -420,6 +426,7 @@ async function main() {
     if (!(required in subpaths)) fail(`"exports" has no "${required}" entry.`);
   }
   const concrete = Object.keys(subpaths).filter((s) => !s.includes('*'));
+  const runtime = concrete.filter((s) => !typesOnly(subpaths[s]));
 
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'package-smoke-'));
   try {
@@ -465,10 +472,10 @@ async function main() {
     // 3. resolve every export from the consumer
     const moddleSpec = specifier(pkg.name, './moddle');
     const { resolved, json } = resolveInConsumer(
-      consumer, concrete.map((s) => specifier(pkg.name, s)), [moddleSpec]
+      consumer, runtime.map((s) => specifier(pkg.name, s)), [moddleSpec]
     );
     const resolvedFile = {};
-    for (const subpath of concrete) {
+    for (const subpath of runtime) {
       const spec = specifier(pkg.name, subpath);
       const r = resolved[spec];
       if (r.error) fail(`"${spec}" does not resolve from a consumer: ${r.error}`);

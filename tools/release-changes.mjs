@@ -19,6 +19,12 @@
 // candidate such as 1.0.0-rc.1 (docs/releasing.md#release-candidates). It reads
 // the footer of a nested entry like that of a commit.
 //
+// With a package in a workspace (release-please-config.json names a directory,
+// not "."), Release Please reads a commit on `main` only if it changes a file
+// in that directory. So the tool fails when `dev` changes none there: the
+// squash commit would be ignored with everything in its description
+// (docs/releasing.md#bringing-dev-into-main).
+//
 // The block goes to stdout, everything else to stderr.
 //
 // Usage: node tools/release-changes.mjs [--root <dir>] [--release-as <version>]
@@ -31,6 +37,7 @@ import { parseArgs } from 'node:util';
 import { DEV, MAIN, ReleaseError, contains, fetched, lastPullRequest } from './lib/dev-and-main.mjs';
 import { distTag } from './lib/publish.mjs';
 import { TemplateError } from './lib/template-changes.mjs';
+import { RELEASE_CONFIG, releasePackage } from './lib/versions.mjs';
 
 const USAGE = 'usage: node tools/release-changes.mjs [--root <dir>] [--release-as <version>]';
 let options;
@@ -101,6 +108,23 @@ try {
     else changes.push(entry);
   }
   if (!changes.length) throw new ReleaseError(`${dev} has no change that ${MAIN} lacks.`);
+
+  // The package path as `dev` has it, which is what `main` gets.
+  const config = git(['show', `${dev}:${RELEASE_CONFIG}`], { status: true });
+  let path = '.';
+  try {
+    if (config.status === 0) path = releasePackage(JSON.parse(config.out)).path ?? '.';
+  } catch {
+    // `npm run versions` reports a config that cannot be read.
+  }
+  if (path !== '.' && !git(['diff', '--name-only', main, dev, '--', `${path}/`])) {
+    throw new ReleaseError(
+      `${dev} changes no file in ${path}/, the directory of the package (${RELEASE_CONFIG}). Release Please reads a ` +
+        `commit on ${MAIN} only if it changes a file there: it would ignore this pull request and everything in its description. ` +
+        `If these changes need no release, merge it without the list. For a release without a change in ${path}/, see ` +
+        'docs/releasing.md#a-release-without-a-change-in-the-package.'
+    );
+  }
 
   const forced = releaseAs === undefined ? [] : [`chore: release ${releaseAs}\n\nRelease-As: ${releaseAs}`];
   const [first, ...others] = [...changes.map(({ text }) => text), ...forced];

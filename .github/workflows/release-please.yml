@@ -184,6 +184,21 @@ jobs:
             echo "::warning title=Label not added::Add the label autorelease: tagged to #$pr by hand."
           fi
 
+      # The net under the outputs above: Release Please reported a release, but
+      # none of them carries it, so every job below would be skipped and the run
+      # would end green with nothing published. That happens when a run releases
+      # more than one package, or when a later version of the action names its
+      # outputs differently.
+      - name: Fail if a created release is not handed on
+        id: handed
+        if: ${{ steps.release.outcome == 'success' && steps.release.outputs.releases_created == 'true' && !(steps.release.outputs.release_created || steps.release.outputs[format('{0}--release_created', join(fromJSON(steps.release.outputs.paths_released || '[]'), ''))]) }}
+        shell: bash
+        env:
+          PATHS: ${{ steps.release.outputs.paths_released }}
+        run: |
+          echo "::error title=Release not handed on::Release Please created a release (paths: ${PATHS:-unknown}), but this workflow reads the release of one package and found none. Nothing was published: see docs/releasing.md#a-release-that-was-not-published."
+          exit 1
+
   # Opens or updates the next release PR. No job waits for this one.
   release-pr:
     needs: release-please
