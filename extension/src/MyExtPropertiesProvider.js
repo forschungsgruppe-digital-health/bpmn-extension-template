@@ -45,6 +45,10 @@ export default function MyExtPropertiesProvider(propertiesPanel) {
     };
   };
 
+  // Asked by bpmn-js-properties-panel from 5.63.0 on, with the path that a lint
+  // rule reports. An editor uses the answer to open the field of a finding.
+  this.getEntryId = getEntryId;
+
   propertiesPanel.registerProvider(LOW_PRIORITY, this);
 }
 
@@ -59,6 +63,23 @@ function createAnnotationGroup(element) {
       { id: 'myext-reviewed', element, component: ReviewedEntry, isEdited: isCheckboxEntryEdited }
     ]
   };
+}
+
+/**
+ * The entry that edits the property at `path`, such as
+ * `['extensionElements', 'values', 0, 'category']`, or null. The group shows the
+ * first annotation of an element, so only its properties have an entry: the one
+ * with the id `myext-<name of the property>`.
+ */
+function getEntryId(element, path) {
+  const owner = path.slice(0, -1).reduce((value, key) => value?.[key], getBusinessObject(element));
+
+  if (!is(element, 'bpmn:FlowNode') || !owner || owner !== getAnnotation(element)) {
+    return null;
+  }
+
+  const entryId = `myext-${path.at(-1)}`;
+  return createAnnotationGroup(element).entries.some(({ id }) => id === entryId) ? entryId : null;
 }
 
 function CategoryEntry(props) {
