@@ -94,6 +94,7 @@ describe('scanImports ignores', () => {
     ['a regular expression after a keyword', "function f() { return /require('n')/; }"],
 
     ['a name that is built at run time', 'import(name); require(name); import(`./${name}.js`);'],
+    ['a name that starts with a string', "require('./' + name); require('./' + name + '.js');"],
     ['an empty name', "import ''; require('');"],
     ['import.meta', "const url = import.meta.resolve('n');"],
     ['a method or a function of another name', "loader.require('n'); loader.import('n'); $require('n'); reimport('n');"],
@@ -112,6 +113,20 @@ describe('scanImports ignores', () => {
     ['a quote in a regular expression', "const re = /['\"`]/; require('m');"],
     ['a division, which starts no regular expression', "const a = b / 2, c = f(1) / 2, d = e[0] / 2; require('m'); a / 3;"],
     ['a division after "}"', "const a = {} / 2\nimport 'm';"],
+    // One "/" opens a regular expression only if another closes it on the same line.
+    ['a division after "}", with another on a later line', "const a = {} / 2\nimport 'm';\na / 3;"],
+    // Read as a regular expression, "/ 2 + '/" would leave the quotes unpaired.
+    ['a division after a string', "const a = '4' / 2 + '/'; require('m');"],
+    ['a division after a template literal', "const a = `4` / 2 + '/'; require('m');"],
+    ['a division after a regular expression', "const a = /4/ / 2 + '/'; require('m');"],
+    // Read as a division, its quote would open a string.
+    ['a regular expression after typeof', "const a = typeof /'/; require('m');"],
+    ['a regular expression after case', "switch (a) { case /'/: require('m'); }"],
+    ['a regular expression after "}"', "if (a) {} /'/.test(a); require('m');"],
+    ['a regular expression after "&&"', "const a = b && /'/; require('m');"],
+    ['a regular expression after "||"', "const a = b || /'/; require('m');"],
+    ['a regular expression after "=>"', "const a = () => /'/; require('m');"],
+    ['a regular expression after ":"', "const a = { b: /'/ }; require('m');"],
     ['a string that is not closed', "const s = 'a\nrequire('m');"]
   ]) {
     test(`${name}, but not the import that follows`, () => assert.deepEqual(specifiers(source), ['m']));
