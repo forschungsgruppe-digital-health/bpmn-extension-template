@@ -127,9 +127,43 @@ describe('scanImports ignores', () => {
     ['a regular expression after "||"', "const a = b || /'/; require('m');"],
     ['a regular expression after "=>"', "const a = () => /'/; require('m');"],
     ['a regular expression after ":"', "const a = { b: /'/ }; require('m');"],
-    ['a string that is not closed', "const s = 'a\nrequire('m');"]
+    ['a regular expression after the head of an if', "if (f(a)) /'/.test(b); require('m');"],
+    ['a regular expression after the head of a while', "while (a) /'/.test(b); require('m');"],
+    ['a regular expression after the head of a for', "for (a of b) /'/.test(a); require('m');"],
+    ['a regular expression after the head of a for await', "for await (a of b) /'/.test(a); require('m');"],
+    ['a regular expression after the head of a with', "with (a) /'/.test(b); require('m');"],
+    ['a backtick in such a regular expression', lines('if (a) /`/.test(b);', "require('m');", '`c`;')],
+    ['a regular expression after "..."', "const a = [.../'/.exec(b)]; require('m');"],
+    ['a regular expression after "/"', "const a = b / /'/.lastIndex; require('m');"],
+    ['a regular expression after "++" and no value', "++/'/.lastIndex; require('m');"],
+    ['a regular expression after a number with a dot at its end and "in"', "1. in /'/; require('m');"],
+    ['a regular expression after default', "export default /'/; require('m');"],
+    ['a division after "(...)" in the head of an if', "if ((a) / 2 + '/') require('m');"],
+    ['a division after a call of a method named "if"', "const a = b.if(c) / 2 + '/'; require('m');"],
+    ['a division after a property named like a keyword', "const a = b.in / 2 + '/'; require('m');"],
+    ['a division after a private name like a keyword', "class A { #in = 4; b = this.#in / 2 + '/'; c = require('m'); }"],
+    ['a division after a name that ends in a keyword', "const a = \u00e9of / 2 + '/'; require('m');"],
+    ['a division after "a++" and "a--"', "const a = b++ / 2 + '/' + c-- / 2 + '/'; require('m');"],
+    ['a string that is not closed', "const s = 'a\nrequire('m');"],
+    ['a string that continues on the next line', "const s = 'a\\\n'; require('m');"],
+    ['a string that continues after a Windows line break', "const s = 'a\\\r\n'; require('m');"]
   ]) {
     test(`${name}, but not the import that follows`, () => assert.deepEqual(specifiers(source), ['m']));
+  }
+});
+
+// The guesses that maskSource describes. A parser would get these right, so a change that
+// does too may drop the case together with that sentence.
+describe('known limit: a division that is read as a regular expression', () => {
+  for (const [name, source, expected] of [
+    ['after an object literal: hides an import', "const a = {} / 2 + '/'; require('m');", []],
+    ['after an object literal: invents an import', "const a = {} / 2 + '/ import \"n\"';", ['n']],
+    ['after a variable named like a keyword: hides an import', "const a = of / 2 + '/'; require('m');", []],
+    ['with a backtick: hides an import on a later line', lines('const a = {} / 2 + `/`;', "require('m');"), []],
+    ['without a backtick: finds the import on the next line', "const a = {} / 2 + '/';\nrequire('m');", ['m']],
+    ['not if no other "/" follows on the line', "const a = {} / 2 + 'b'; require('m');", ['m']]
+  ]) {
+    test(name, () => assert.deepEqual(specifiers(source), expected));
   }
 });
 
