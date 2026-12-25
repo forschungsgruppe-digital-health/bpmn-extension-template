@@ -25,20 +25,33 @@ describe('scanImports finds', () => {
     ['a default and a namespace import', "import x, * as ns from 'm';"],
     ['an import over several lines', lines('import {', '  a,', '  b', "} from 'm';")],
     ['minified imports', "import x,{a}from'a';import*as ns from'b';import'c';", ['a', 'b', 'c']],
+    ['names that are not ASCII', "import \u00e9 from 'a'; import \u00fc, * as \u00e4 from 'b'; export * as \u00f6 from 'c';",
+      ['a', 'b', 'c']],
+    ['names that are written with escapes', "import \\u00e9 from 'a'; import * as a\\u{e4}b from 'b';", ['a', 'b']],
     ['an import with comments in it', "import /* x */ { a, // from 'n'\n b } from /* y */ 'm';"],
 
     ['a dynamic import', "const x = await import('m');"],
     ['a dynamic import over several lines', lines('import(', "  'm'", ');')],
     ['a dynamic import in an expression of a template literal', "const s = `a ${await import('m')} b`;"],
     ['a dynamic import after an object in such an expression', "const s = `a ${{ b: 1 }[await import('m')]} c`;"],
+    ['a dynamic import after a spread', "const x = [...import('a'), ...await import('b')];", ['a', 'b']],
+    ['a dynamic import of a template literal without an expression', 'import(`m`);'],
+    ['a dynamic import with a comma after the name', "import('m',);"],
 
     ['a require', "const x = require('m');"],
     ['a require whose result is used at once', 'const y = require( "m" ).y;'],
     ['a require in a function', "function f() { return require('m')(1); }"],
+    ['a require after a spread', "const x = [...require('a'), ... require('b')];", ['a', 'b']],
+    ['a require of a template literal without an expression', 'const x = require(`m`);'],
+    ['a require with a comma after the name', "const x = require('m',);"],
+    ['a require with a second argument', "const x = require('m', 1);"],
+    ['an optional call of require', "const x = require?.('m');"],
 
     ['a re-export of names', "export { a, b as c } from 'm';"],
     ['a re-export of everything', "export * from 'm';"],
     ['a re-export as a namespace', "export * as ns from 'm';"],
+    ['a re-export as a namespace whose name starts with "import", once', "export * as importer from 'm';"],
+    ['a re-export as a namespace whose name is a string', "export * as 'a-b' from 'm';"],
     ['minified re-exports', "export{a}from'a';export*from'b';", ['a', 'b']],
 
     // The value of an attribute is a string too, but not a module.
@@ -95,9 +108,16 @@ describe('scanImports ignores', () => {
 
     ['a name that is built at run time', 'import(name); require(name); import(`./${name}.js`);'],
     ['a name that starts with a string', "require('./' + name); require('./' + name + '.js');"],
+    ['a dynamic import of such a name', "import('./' + name); import('./' + name + '.js', {});"],
+    ['a template literal with an expression as the name', 'import(`n${a}`); require(`${a}n`); require(`n` + a);'],
     ['an empty name', "import ''; require('');"],
     ['import.meta', "const url = import.meta.resolve('n');"],
     ['a method or a function of another name', "loader.require('n'); loader.import('n'); $require('n'); reimport('n');"],
+    ['a method whose "." stands apart', lines("loader. require('n'); loader", '  .', "  import('n'); loader./* a */require('n');")],
+    ['a method of an optional object', "loader?.require('n'); loader?.import('n');"],
+    ['a private method', "class A { #require(a) {} b() { this.#require('n'); } }"],
+    ['a function or a variable whose name only contains the word',
+      "f(importer, 'n'); f(imports, 'n'); \u00e9require('n'); \u00e9import('n'); require\u00e9('n');"],
     ['an export of its own', "export const a = 'n'; export { a as b }; export default 'n';"]
   ]) {
     // The import after it must still be found: ignoring the rest would hide it.
@@ -162,6 +182,20 @@ describe('known limit: a division that is read as a regular expression', () => {
     ['with a backtick: hides an import on a later line', lines('const a = {} / 2 + `/`;', "require('m');"), []],
     ['without a backtick: finds the import on the next line', "const a = {} / 2 + '/';\nrequire('m');", ['m']],
     ['not if no other "/" follows on the line', "const a = {} / 2 + 'b'; require('m');", ['m']]
+  ]) {
+    test(name, () => assert.deepEqual(specifiers(source), expected));
+  }
+});
+
+// The limits that the header of the scanner names. The first, a name that is not one plain
+// string, is under "scanImports ignores".
+describe('known limit', () => {
+  for (const [name, source, expected] of [
+    ['a require that is not called by that name alone is not seen',
+      "module.require('m'); require.resolve('m'); (0, require)('m'); const load = require; load('m');", []],
+    ['a function of its own that is called require counts', 'function require(a) {} require("m");', ['m']],
+    ['text in JSX is read as code', "const a = <p>It's {require('m')}</p>;", []],
+    ['an escape in a name is not resolved', "require('\\x6d');", ['\\x6d']]
   ]) {
     test(name, () => assert.deepEqual(specifiers(source), expected));
   }

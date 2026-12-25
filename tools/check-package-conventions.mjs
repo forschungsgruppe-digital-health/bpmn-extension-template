@@ -15,10 +15,10 @@
 // `npm run validate` runs without the flag. A repository made from the template then
 // gets the texts as a note, but not the names and addresses.
 //
-// Imports are found by tools/lib/import-scanner.mjs, which does not see one whose name
-// is built at run time. Whether the packages load, bundle and lint is checked by
-// `npm run package:smoke`, and whether repository.url names the right repository by
-// `npm run publish:check`.
+// Imports are found by tools/lib/import-scanner.mjs. It does not parse the scripts, and its
+// header names the imports it does not see, such as one whose name is built at run time.
+// Whether the packages load, bundle and lint is checked by `npm run package:smoke`, and
+// whether repository.url names the right repository by `npm run publish:check`.
 //
 // Usage: node tools/check-package-conventions.mjs [--publish]
 // Run from the repository root. Exit 0 = conforms, 1 = violations, 2 = usage.

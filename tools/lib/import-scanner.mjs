@@ -1,7 +1,13 @@
 // Which modules a script imports, and which file of a package a relative import loads.
 //
-// The source is read without its comments and the text of its strings, not parsed. An
-// import whose name is built at run time is not seen.
+// Found are static imports, re-exports, import('m') and require('m'). The source is not
+// parsed, only read without its comments and the text of its strings. Therefore:
+// - An import is not seen if its name is not one plain string, as in require('./' + name).
+// - A require is not seen if it is not called by that name alone, as in
+//   module.require('m'), require.resolve('m') and (0, require)('m').
+// - A function of the script's own that is called require counts like the one of Node.
+// - JSX is not known: the text between its tags is read as code.
+// - Sometimes a division is taken for a regular expression; see maskSource.
 //
 // Used by tools/check-package-conventions.mjs: every import of a published script must
 // be declared, or be a file of the package.
@@ -141,21 +147,31 @@ export function maskSource(src) {
   return out;
 }
 
-// Matched against the masked source, where a string's text is blank: group 2
-// is the (blank) text of the specifier string, read back from the source.
+// Matched against the masked source, where the text of a string is blank: group 2 is the
+// text of the specifier, read back from the source.
+// The hexadecimal digits of an escape (\u00e9, \u{e9}) match like any other letter.
+const NAME = String.raw`(?:[$\u200c\u200d\p{ID_Continue}]|\\u(?:\{\w+\})?)+`;
+const STRING = String.raw`(["'])( *)\1`;
+// A first argument that is no more than a string, or a template literal without ${...}.
+const ARGUMENT = String.raw`\(\s*(["'\x60])( *)\1\s*[,)]`;
+// Not part of a longer name (importer, $require) and not a member (a.require, this.#require),
+// but maybe after a spread (...require). The lookbehinds stand after the word, so that they
+// run only where it occurs.
+const word = (w) => String.raw`${w}(?!${NAME})(?<![$#\u200c\u200d\p{ID_Continue}]${w})(?<!(?<!\.\.)\.\s*${w})`;
+
 const IMPORT_PATTERNS = [
   // import x from 'm'; import { a } from 'm'; import * as ns from 'm'; import 'm'
-  /(?<![\w$.])import\s*(?:[\w$]+\s*,?\s*)?(?:\{[^}]*\}\s*|\*\s*as\s+[\w$]+\s*)?(?:from\s*)?(["'])([^"'\n]*)\1/dg,
+  String.raw`${word('import')}\s*(?:(?:${NAME}\s*(?:,\s*)?)?(?:\{[^}]*\}\s*|\*\s*as\s+${NAME}\s*)?from\s*)?${STRING}`,
   // export { a } from 'm'; export * from 'm'; export * as ns from 'm'
-  /(?<![\w$.])export\s*(?:\*\s*(?:as\s+[\w$]+\s*)?|\{[^}]*\}\s*)from\s*(["'])([^"'\n]*)\1/dg,
+  String.raw`${word('export')}\s*(?:\*\s*(?:as\s*(?:${NAME}|" *"|' *')\s*)?|\{[^}]*\}\s*)from\s*${STRING}`,
   // import('m')
-  /(?<![\w$.])import\s*\(\s*(["'])([^"'\n]*)\1/dg,
-  // require('m')
-  /(?<![\w$.])require\s*\(\s*(["'])([^"'\n]*)\1\s*\)/dg
-];
+  String.raw`${word('import')}\s*${ARGUMENT}`,
+  // require('m'); require?.('m')
+  String.raw`${word('require')}\s*(?:\?\.\s*)?${ARGUMENT}`
+].map((pattern) => new RegExp(pattern, 'dgu'));
 
 /**
- * The module specifiers a script imports or requires, with their line.
+ * The module specifiers a script imports or requires, as they are written, with their line.
  * @param {string} source
  * @returns {{ specifier: string, line: number }[]} sorted by line, from 1
  */
