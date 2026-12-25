@@ -1,0 +1,170 @@
+// Tests for tools/lib/import-scanner.mjs, which tells check-package-conventions.mjs
+// what a published script imports.
+//
+// An import it misses is a dependency nobody declares, so the package breaks at the
+// consumer. An import it only imagines, in a comment or a string, fails a correct
+// package. What the command makes of the imports is tested in
+// check-package-conventions.test.mjs.
+//
+// Run: npm run test:tools
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { maskSource, resolveRelative, scanImports } from '../lib/import-scanner.mjs';
+
+const lines = (...items) => items.join('\n');
+const specifiers = (source) => scanImports(source).map(({ specifier }) => specifier);
+
+describe('scanImports finds', () => {
+  for (const [name, source, expected = ['m']] of [
+    ['an import for its side effects', "import 'm';"],
+    ['a default import', 'import x from "m";'],
+    ['named imports', "import { a, b as c } from 'm';"],
+    ['a name that is a string', "import { 'a-b' as c } from 'm';"],
+    ['a default and named imports', "import x, { a } from 'm';"],
+    ['a namespace import', "import * as ns from 'm';"],
+    ['a default and a namespace import', "import x, * as ns from 'm';"],
+    ['an import over several lines', lines('import {', '  a,', '  b', "} from 'm';")],
+    ['minified imports', "import x,{a}from'a';import*as ns from'b';import'c';", ['a', 'b', 'c']],
+    ['an import with comments in it', "import /* x */ { a, // from 'n'\n b } from /* y */ 'm';"],
+
+    ['a dynamic import', "const x = await import('m');"],
+    ['a dynamic import over several lines', lines('import(', "  'm'", ');')],
+    ['a dynamic import in an expression of a template literal', "const s = `a ${await import('m')} b`;"],
+    ['a dynamic import after an object in such an expression', "const s = `a ${{ b: 1 }[await import('m')]} c`;"],
+
+    ['a require', "const x = require('m');"],
+    ['a require whose result is used at once', 'const y = require( "m" ).y;'],
+    ['a require in a function', "function f() { return require('m')(1); }"],
+
+    ['a re-export of names', "export { a, b as c } from 'm';"],
+    ['a re-export of everything', "export * from 'm';"],
+    ['a re-export as a namespace', "export * as ns from 'm';"],
+    ['minified re-exports', "export{a}from'a';export*from'b';", ['a', 'b']],
+
+    // The value of an attribute is a string too, but not a module.
+    ['a static import with attributes', "import x from './x.json' with { type: 'json' };", ['./x.json']],
+    ['a side-effect import with attributes', "import './x.css' with { type: 'css' };", ['./x.css']],
+    ['a re-export with attributes', "export { default } from './x.json' with { type: 'json' };", ['./x.json']],
+    ['a dynamic import with attributes', "import('./x.json', { with: { type: 'json' } });", ['./x.json']],
+
+    ['the specifier as it is written', "import '@scope/m/lib/a.js'; import 'node:fs'; import '../b';",
+      ['@scope/m/lib/a.js', 'node:fs', '../b']]
+  ]) {
+    test(name, () => assert.deepEqual(specifiers(source), expected));
+  }
+
+  test('every kind in one script, with the line of the specifier, sorted by line', () => {
+    assert.deepEqual(scanImports(lines(
+      '#!/usr/bin/env node',
+      "const a = require('a');",
+      '/* two',
+      '   lines */ const b = `',
+      "${await import('b')}`;",
+      "export * from 'c';",
+      'import {',
+      '  d',
+      "} from 'd';"
+    )), [
+      { specifier: 'a', line: 2 },
+      { specifier: 'b', line: 5 },
+      { specifier: 'c', line: 6 },
+      { specifier: 'd', line: 9 }
+    ]);
+  });
+
+  test('nothing in an empty script', () => assert.deepEqual(scanImports(''), []));
+});
+
+describe('scanImports ignores', () => {
+  for (const [name, source] of [
+    ['a line comment', "// import x from 'n';"],
+    ['a block comment', "/* const x = require('n'); */"],
+    ['an example in a doc comment', lines('/**', " * import x from 'n';", " * export * from 'n';", ' */')],
+    ['a #! line', "#!/usr/bin/env -S node --import 'n'"],
+    ['a string in double quotes', 'const s = "import x from \'n\'";'],
+    ['a string in single quotes', "const s = 'require(\"n\")';"],
+    ['a string with an escaped quote', "const s = '\\' import \"n\"';"],
+    ['a template literal', "const s = `import x from 'n'`;"],
+    ['a template literal over several lines', lines('const s = `', "import x from 'n';", "\\` require('n')", '`;')],
+    ['a template literal around an expression', "const s = `require('n') ${{ a: `import 'n'` }.a} import 'n'`;"],
+    ['a regular expression', "const re = /import x from 'n'/g;"],
+    ['a regular expression with "/" in a class', "const re = /[/]import 'n'/;"],
+    ['a regular expression with an escaped "/"', "const re = /\\/ import 'n'/;"],
+    ['a regular expression at the start', "/import 'n'/.test(s);"],
+    ['a regular expression after a keyword', "function f() { return /require('n')/; }"],
+
+    ['a name that is built at run time', 'import(name); require(name); import(`./${name}.js`);'],
+    ['an empty name', "import ''; require('');"],
+    ['import.meta', "const url = import.meta.resolve('n');"],
+    ['a method or a function of another name', "loader.require('n'); loader.import('n'); $require('n'); reimport('n');"],
+    ['an export of its own', "export const a = 'n'; export { a as b }; export default 'n';"]
+  ]) {
+    // The import after it must still be found: ignoring the rest would hide it.
+    test(name, () => assert.deepEqual(specifiers(`${source}\nimport 'm';`), ['m']));
+  }
+
+  for (const [name, source] of [
+    ['an apostrophe in a comment', "// don't\nimport 'm';"],
+    ['"//" in a string', "const url = 'https://a'; require('m');"],
+    ['"/*" in a string', "const glob = 'a/*'; require('m');"],
+    ['an escaped quote in a string', "const s = 'it\\'s'; require('m');"],
+    ['an escaped backslash at the end of a string', "const s = '\\\\'; require('m');"],
+    ['a quote in a regular expression', "const re = /['\"`]/; require('m');"],
+    ['a division, which starts no regular expression', "const a = b / 2, c = f(1) / 2, d = e[0] / 2; require('m'); a / 3;"],
+    ['a division after "}"', "const a = {} / 2\nimport 'm';"],
+    ['a string that is not closed', "const s = 'a\nrequire('m');"]
+  ]) {
+    test(`${name}, but not the import that follows`, () => assert.deepEqual(specifiers(source), ['m']));
+  }
+});
+
+describe('maskSource', () => {
+  test('blanks what is not code, and keeps quotes, ${...} and every offset', () => {
+    assert.equal(
+      maskSource("a('bc'); // d\n/* e\n*/ `f${g}h` + /i/u;"),
+      "a('  ');     \n    \n   ` ${g} ` +     ;"
+    );
+  });
+
+  for (const source of ["'a", "'a\\", '`a', '`a\\', '`a${b', '`a${', '/* a\nb', '// a', '/a', '#!a', '']) {
+    test(`keeps the length and the lines of ${JSON.stringify(source)}, which ends early`, () => {
+      const masked = maskSource(source);
+      assert.equal(masked.length, source.length);
+      assert.equal(masked.split('\n').length, source.split('\n').length);
+    });
+  }
+});
+
+describe('resolveRelative', () => {
+  const files = new Set([
+    'index.js', 'src/a.js', 'src/b.mjs', 'src/c.cjs', 'src/d.json', 'src/e.css', 'src/f', 'src/f.js',
+    'src/both.js', 'src/both.cjs', 'src/both/index.js',
+    'src/js/index.js', 'src/mjs/index.mjs', 'src/cjs/index.cjs', 'src/json/index.json', 'src/other/main.js'
+  ]);
+  for (const [name, specifier, expected, from = 'src/a.js'] of [
+    ['a file with its extension', './b.mjs', 'src/b.mjs'],
+    ['a file of any kind', './e.css', 'src/e.css'],
+    ['a file without its extension: .js', './a', 'src/a.js'],
+    ['a file without its extension: .mjs', './b', 'src/b.mjs'],
+    ['a file without its extension: .cjs', './c', 'src/c.cjs'],
+    ['a file without its extension: .json', './d', 'src/d.json'],
+    ['the path as written before one with an extension', './f', 'src/f'],
+    ['a file before a directory, and .js before .cjs', './both', 'src/both.js'],
+    ['a directory with an index.js', './js', 'src/js/index.js'],
+    ['a directory with an index.mjs', './mjs', 'src/mjs/index.mjs'],
+    ['a directory with an index.cjs', './cjs', 'src/cjs/index.cjs'],
+    ['a directory with an index.json', './json', 'src/json/index.json'],
+    ['a directory with "/" at the end', './both/', 'src/both/index.js'],
+    ['the directory of the package', '..', 'index.js'],
+    ['a path through another directory', '../src/./js/../b.mjs', 'src/b.mjs'],
+    ['a path from the root of the package', './src/a.js', 'src/a.js', 'index.js'],
+
+    ['not a file that is missing', './missing.js', null],
+    ['not an extension that is not tried', './e', null],
+    ['not a directory without an index', './other', null],
+    ['not a file outside the package', '../../src/a.js', null],
+    ['not the directory above the package', '..', null, 'index.js']
+  ]) {
+    test(`${name}: ${specifier}`, () => assert.equal(resolveRelative(from, specifier, files), expected));
+  }
+});
