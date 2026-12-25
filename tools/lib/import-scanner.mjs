@@ -7,10 +7,19 @@
 // be declared, or be a file of the package.
 import { posix } from 'node:path';
 
-const REGEX_AFTER_WORD = new Set([
+// After one of these tokens, or at the start, an expression can begin, so a "/" begins a
+// regular expression. After any other it divides.
+const REGEX_AFTER = new Set([
+  '', ...'(,=:[!&|?{};+-*/%<>~^', '...',
   'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else',
-  'yield', 'await'
+  'default', 'yield', 'await'
 ]);
+
+// What stands before a "(...)" that a statement follows. Any other "(...)" is a value.
+const STATEMENT_HEAD = new Set(['if', 'while', 'for', 'with']);
+
+// A number, a word, or a punctuator, of several characters only where that matters below.
+const TOKEN = /\d[\w.]*|[$\u200c\u200d\p{ID_Continue}]+|\.{3}|\+\+|--|[^]/uy;
 
 /**
  * Blank out everything that is not code: comments, the text of strings and
@@ -18,9 +27,14 @@ const REGEX_AFTER_WORD = new Set([
  * expressions and line breaks stay, so the result has the source's length and
  * lines. An import pattern then matches only real code (not an example in a
  * comment or a string that contains "import ... from"), and the specifier is
- * read from the source at the same offsets. A lexer, not a parser: where it
- * cannot tell a regular expression from a division, it guesses, and a wrong
- * guess affects at most the rest of that line.
+ * read from the source at the same offsets.
+ *
+ * A lexer, not a parser: it tells a regular expression from a division by the
+ * token before the "/". After "}", and after `of`, `yield` and `await`, that is a
+ * guess: if another "/" follows on the line, it reads a regular expression. That
+ * is wrong after an object literal (`{} / 2 / a`) and after a variable of such a
+ * name. A wrong guess can hide or invent imports: as a rule only on that line, but
+ * up to the end of the file if there is, say, a backtick between the two "/".
  * @param {string} src
  * @returns {string}
  */
@@ -34,7 +48,10 @@ export function maskSource(src) {
   function quoted(quote) {
     copyTo(i + 1);
     let j = i;
-    while (j < n && src[j] !== quote && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
+    while (j < n && src[j] !== quote && src[j] !== '\n') {
+      if (src[j] !== '\\') j++;
+      else j += src.startsWith('\r\n', j + 1) ? 3 : 2;
+    }
     blankTo(Math.min(j, n));
     if (i < n) copyTo(i + 1);
   }
@@ -71,11 +88,12 @@ export function maskSource(src) {
     }
   }
 
-  // `prev` is the last token: '' at the start, a word, or a punctuator. A '/'
-  // after a value (a word that is not a keyword, ')', ']') is a division.
+  // `prev` is the last token: '' at the start, a word, or a punctuator. ')' stands for
+  // the end of any value, ';' for the end of the "(...)" of a STATEMENT_HEAD.
   function code(inTemplate) {
     let depth = 0;
     let prev = '';
+    const heads = []; // for each open "(", whether it follows a STATEMENT_HEAD
     while (i < n) {
       const c = src[i];
       const d = src[i + 1];
@@ -91,22 +109,26 @@ export function maskSource(src) {
       } else if (c === '`') {
         template();
         prev = ')';
-      } else if (c === '/' && (prev === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(prev) ||
-        REGEX_AFTER_WORD.has(prev)) && regex()) {
+      } else if (c === '/' && REGEX_AFTER.has(prev) && regex()) {
         prev = ')';
-      } else if (/[\w$]/.test(c)) {
-        let j = i;
-        while (j < n && /[\w$]/.test(src[j])) j++;
-        prev = src.slice(i, j);
-        copyTo(j);
+      } else if (/\s/.test(c)) {
+        copyTo(i + 1);
       } else {
         if (inTemplate && c === '{') depth++;
         if (inTemplate && c === '}') {
           if (depth === 0) return;
           depth--;
         }
-        if (!/\s/.test(c)) prev = c;
-        copyTo(i + 1);
+        TOKEN.lastIndex = i;
+        const [token] = TOKEN.exec(src);
+        if (token === '(') heads.push(STATEMENT_HEAD.has(prev));
+        if (token === ')') prev = heads.pop() ? ';' : ')';
+        // The name of a property is not a keyword: a.of, this.#in.
+        else if ((prev === '.' || prev === '#') && /^[\w$]/.test(token)) prev = ')';
+        // "++" and "--" change nothing: "/" divides after a++, but not after x = ++. And
+        // "for await (" is the head of a "for".
+        else if (token !== '++' && token !== '--' && !(prev === 'for' && token === 'await')) prev = token;
+        copyTo(i + token.length);
       }
     }
   }
