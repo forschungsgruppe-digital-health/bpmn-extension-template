@@ -47,6 +47,9 @@ describe('scanImports finds', () => {
     ['a require with a second argument', "const x = require('m', 1);"],
     ['an optional call of require', "const x = require?.('m');"],
 
+    ['imports after a number with a dot at its end', lines('a = 1.', "import 'a'", 'a = 1_0. // b', "export * from 'b'", 'a = 1.', "require('c')"),
+      ['a', 'b', 'c']],
+
     ['a re-export of names', "export { a, b as c } from 'm';"],
     ['a re-export of everything', "export * from 'm';"],
     ['a re-export as a namespace', "export * as ns from 'm';"],
@@ -114,6 +117,7 @@ describe('scanImports ignores', () => {
     ['import.meta', "const url = import.meta.resolve('n');"],
     ['a method or a function of another name', "loader.require('n'); loader.import('n'); $require('n'); reimport('n');"],
     ['a method whose "." stands apart', lines("loader. require('n'); loader", '  .', "  import('n'); loader./* a */require('n');")],
+    ['a method of a number, or of a name that ends in a digit', lines("a1.require('n'); a1", "  .require('n'); a1.", "  require('n'); 1..require('n'); 1.5.require('n');")],
     ['a method of an optional object', "loader?.require('n'); loader?.import('n');"],
     ['a private method', "class A { #require(a) {} b() { this.#require('n'); } }"],
     ['a function or a variable whose name only contains the word',
@@ -158,6 +162,9 @@ describe('scanImports ignores', () => {
     ['a regular expression after "++" and no value', "++/'/.lastIndex; require('m');"],
     ['a regular expression after a number with a dot at its end and "in"', "1. in /'/; require('m');"],
     ['a regular expression after default', "export default /'/; require('m');"],
+    ['a regular expression after break', lines('for (;;) if (a) break', "/'/.test(b); require('m');")],
+    ['a regular expression after continue', lines('for (;;) if (a) continue', "/'/.test(b); require('m');")],
+    ['a regular expression after debugger', lines('debugger', "/'/.test(b); require('m');")],
     ['a division after "(...)" in the head of an if', "if ((a) / 2 + '/') require('m');"],
     ['a division after a call of a method named "if"', "const a = b.if(c) / 2 + '/'; require('m');"],
     ['a division after a property named like a keyword', "const a = b.in / 2 + '/'; require('m');"],
@@ -187,6 +194,16 @@ describe('known limit: a division that is read as a regular expression', () => {
   }
 });
 
+describe('known limit: a regular expression that is read as a division', () => {
+  for (const [name, source, expected] of [
+    ['after an import without a semicolon', lines("import 'm'", "/'/.test(a); require('n');"), ['m']],
+    ['after a break with a label', lines('a: for (;;) break a', "/'/.test(b); require('m');"), []],
+    ['not after an import with a semicolon', lines("import 'm';", "/'/.test(a); require('n');"), ['m', 'n']]
+  ]) {
+    test(name, () => assert.deepEqual(specifiers(source), expected));
+  }
+});
+
 // The limits that the header of the scanner names. The first, a name that is not one plain
 // string, is under "scanImports ignores".
 describe('known limit', () => {
@@ -194,6 +211,7 @@ describe('known limit', () => {
     ['a require that is not called by that name alone is not seen',
       "module.require('m'); require.resolve('m'); (0, require)('m'); const load = require; load('m');", []],
     ['a function of its own that is called require counts', 'function require(a) {} require("m");', ['m']],
+    ['a single "\\r" or U+2028 ends no line', "// a\rrequire('m');\u2028import 'm';", []],
     ['text in JSX is read as code', "const a = <p>It's {require('m')}</p>;", []],
     ['an escape in a name is not resolved', "require('\\x6d');", ['\\x6d']]
   ]) {
