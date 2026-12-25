@@ -7,18 +7,21 @@
 //   module.require('m'), require.resolve('m') and (0, require)('m').
 // - A function of the script's own that is called require counts like the one of Node.
 // - JSX is not known: the text between its tags is read as code.
-// - Sometimes a division is taken for a regular expression; see maskSource.
+// - Only "\n" ends a line, also in "\r\n". A comment that ends at a single "\r" or at U+2028
+//   hides the code after it.
+// - Sometimes a division is taken for a regular expression, or a regular expression for a
+//   division; see maskSource.
 //
 // Used by tools/check-package-conventions.mjs: every import of a published script must
 // be declared, or be a file of the package.
 import { posix } from 'node:path';
 
-// After one of these tokens, or at the start, an expression can begin, so a "/" begins a
-// regular expression. After any other it divides.
+// After one of these tokens, or at the start, an expression or a statement can begin, so a
+// "/" begins a regular expression. After any other it divides.
 const REGEX_AFTER = new Set([
   '', ...'(,=:[!&|?{};+-*/%<>~^', '...',
   'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else',
-  'default', 'yield', 'await'
+  'default', 'yield', 'await', 'break', 'continue', 'debugger'
 ]);
 
 // What stands before a "(...)" that a statement follows. Any other "(...)" is a value.
@@ -39,8 +42,11 @@ const TOKEN = /\d[\w.]*|[$\u200c\u200d\p{ID_Continue}]+|\.{3}|\+\+|--|[^]/uy;
  * token before the "/". After "}", and after `of`, `yield` and `await`, that is a
  * guess: if another "/" follows on the line, it reads a regular expression. That
  * is wrong after an object literal (`{} / 2 / a`) and after a variable of such a
- * name. A wrong guess can hide or invent imports: as a rule only on that line, but
- * up to the end of the file if there is, say, a backtick between the two "/".
+ * name. After any other value it reads a division. That is wrong if a line break ends
+ * a statement there and the next line starts with a regular expression, as after
+ * `import 'm'` without a semicolon. A wrong guess can hide or invent imports: as a rule
+ * only on that line, but up to the end of the file if there is, say, a backtick
+ * between the two "/".
  * @param {string} src
  * @returns {string}
  */
@@ -154,10 +160,12 @@ const NAME = String.raw`(?:[$\u200c\u200d\p{ID_Continue}]|\\u(?:\{\w+\})?)+`;
 const STRING = String.raw`(["'])( *)\1`;
 // A first argument that is no more than a string, or a template literal without ${...}.
 const ARGUMENT = String.raw`\(\s*(["'\x60])( *)\1\s*[,)]`;
+// The "." before the name of a member, not the last one of a spread or of a number (1.).
+const MEMBER = String.raw`(?<!\.\.|(?<![.$\u200c\u200d\p{ID_Continue}])\d[\d_]*)\.\s*`;
 // Not part of a longer name (importer, $require) and not a member (a.require, this.#require),
 // but maybe after a spread (...require). The lookbehinds stand after the word, so that they
 // run only where it occurs.
-const word = (w) => String.raw`${w}(?!${NAME})(?<![$#\u200c\u200d\p{ID_Continue}]${w})(?<!(?<!\.\.)\.\s*${w})`;
+const word = (w) => String.raw`${w}(?!${NAME})(?<![$#\u200c\u200d\p{ID_Continue}]${w})(?<!${MEMBER}${w})`;
 
 const IMPORT_PATTERNS = [
   // import x from 'm'; import { a } from 'm'; import * as ns from 'm'; import 'm'
