@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 //
-// Checks the packages of this repository, the main package and each lint plugin,
-// against the packaging rules of bpmn.io: docs/packaging.md lists them. It reads the
-// manifests and the files that `npm pack --dry-run` reports, which are exactly those
-// that `npm publish` would upload.
+// Checks the main package and the lint plugins of this repository against the packaging
+// rules of bpmn.io: docs/packaging.md lists them. It reads the manifests and the files
+// that `npm pack --dry-run` reports, which are exactly those that `npm publish` would
+// upload.
 //
 // The main package is the one Release Please releases: the root, or the workspace
 // release-please-config.json names, such as extension/ under a private root. A lint
-// plugin with "private": true is not published, so it is named and not checked.
+// plugin is a package directly under extension/lint/, whatever its name, or a workspace
+// named bpmnlint-plugin-*. One with "private": true is not published, so it is named and
+// not checked. Any other package, such as demo/, is neither checked nor named.
 //
 // With --publish, it also fails on what is left of the template: placeholder names
 // and example.com addresses, and texts that describe the template or name its holder
@@ -324,15 +326,15 @@ function checkDescriptorPlaceholders(dir, files) {
 
 // --- packages ----------------------------------------------------------------
 
-// The lint plugins this repository publishes: every package directly under
-// extension/lint/ (whatever its name, so a misnamed plugin is still checked)
-// and every workspace named bpmnlint-plugin-*.
 const workspacesOf = (rootPkg) => {
   const patterns = Array.isArray(rootPkg.workspaces) ? rootPkg.workspaces : rootPkg.workspaces?.packages || [];
   return new Set(patterns.flatMap((p) => globSync(p)).map((d) => posix.normalize(toPosix(d)))
     .filter((d) => existsSync(posix.join(d, 'package.json'))));
 };
 
+// Every package directly under extension/lint/ (whatever its name, so a misnamed
+// plugin is still checked) and every workspace named bpmnlint-plugin-*, private ones
+// included.
 function lintPlugins(workspaces) {
   const dirs = new Set(globSync('extension/lint/*/package.json').map((f) => posix.dirname(toPosix(f))));
   for (const dir of workspaces) {
