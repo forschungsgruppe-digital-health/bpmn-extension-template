@@ -38,7 +38,8 @@ The `note` of the example has no field yet. Adding one is a good first exercise.
 
 The list below the diagram shows what the rules in `.bpmnlintrc` report, your own
 rules included, and the warnings of the import. It updates while you edit: clear the
-name of the task to see a first finding. Click a finding to go to its element.
+name of the task to see a first finding. Click a finding to go to its element. If
+your own rule reported it, the click also opens the field.
 
 The list and the markers come from
 [bpm-plus-diagnostics](https://github.com/forschungsgruppe-digital-health/bpm-plus-diagnostics).
