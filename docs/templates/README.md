@@ -50,7 +50,11 @@ page.
 ## Install
 
 <!-- template: Until the package is on npm, install it from GitHub:
-npm install github:{{REPOSITORY}} bpmn-js @bpmn-io/properties-panel bpmn-js-properties-panel -->
+npm install github:{{REPOSITORY}} bpmn-js @bpmn-io/properties-panel bpmn-js-properties-panel
+
+While npm has only release candidates, write bpmn-js-my-extension@rc in the
+command, and below it: "Keep the @rc: without it, npm installs an empty
+placeholder version." -->
 
 ```bash
 npm install bpmn-js-my-extension bpmn-js @bpmn-io/properties-panel bpmn-js-properties-panel
