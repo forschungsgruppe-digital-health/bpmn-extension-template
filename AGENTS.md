@@ -155,8 +155,9 @@ Edit skills only under `skills/`. To add or rename one, follow
   [file that carries it](docs/validation.md#version-check). The one exception is
   `npm run version:reset`,
   [once, in a repository made from the template](docs/using-the-template.md#start-your-own-version-history).
-  If `npm run versions` fails, report the file it names. When another file starts to
-  carry the version, add it to `extra-files` in `release-please-config.json`.
+  If `npm run versions` fails, report the file or the version it names. When another
+  file starts to carry the version, add it to `extra-files` in
+  `release-please-config.json`.
 - Never publish by hand or outside the release workflow without an explicit request.
 - Never set `NPM_PUBLISH` or `GH_PACKAGES_PUBLISH`, never add or change
   `NPM_TOKEN`, and never create or change the environments `npm` and
