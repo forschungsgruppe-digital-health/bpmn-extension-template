@@ -103,3 +103,36 @@ test('changes one value of an annotation and keeps the others', async () => {
   // `false` is the default, so the attribute is left out.
   await expect.poll(exportXML).toBe(original.replace(' reviewed="true"', ''));
 });
+
+test('names the field of a finding, so that a click on it opens the field', async () => {
+  // What a list of findings does with the report of myext/annotation-requires-category.
+  const { warnings } = await modeler.importXML(diagramXML.replace(' category="quality"', ''));
+  expect(warnings).toEqual([]);
+  const task = modeler.get('elementRegistry').get('Task_1');
+  modeler.get('selection').select(task);
+  const group = await find('[data-group-id="group-myext-annotation"]');
+  expect(group.querySelector('.bio-properties-panel-group-entries.open')).toBeNull();
+
+  const path = ['extensionElements', 'values', 0, 'category'];
+  const id = modeler.get('propertiesPanel').getEntryId(task, path);
+  modeler.get('eventBus').fire('propertiesPanel.setErrors', { errors: { [id]: 'Category is missing' } });
+  modeler.get('eventBus').fire('propertiesPanel.showEntry', { id });
+
+  await find('[data-group-id="group-myext-annotation"] .bio-properties-panel-group-entries.open');
+  await find('[data-group-id="group-myext-annotation"] .bio-properties-panel-dot--error');
+  await find('[data-entry-id="myext-category"].has-error');
+  await expect.poll(() => document.activeElement).toBe(await category());
+});
+
+test('names a field only for the annotation that the group shows', () => {
+  const entryId = (elementId, ...path) => modeler.get('propertiesPanel')
+    .getEntryId(modeler.get('elementRegistry').get(elementId), path);
+
+  expect(entryId('Task_1', 'extensionElements', 'values', 0, 'reviewed')).toBe('myext-reviewed');
+  // A note has no field, the group shows the first annotation only, and End_1 has none.
+  expect(entryId('Task_1', 'extensionElements', 'values', 0, 'note')).toBeNull();
+  expect(entryId('Task_1', 'extensionElements', 'values', 0, 'note', 0, 'category')).toBeNull();
+  expect(entryId('Task_1', 'extensionElements', 'values', 1, 'category')).toBeNull();
+  expect(entryId('Task_1', 'category')).toBeNull();
+  expect(entryId('End_1', 'extensionElements', 'values', 0, 'category')).toBeNull();
+});

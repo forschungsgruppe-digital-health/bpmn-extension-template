@@ -125,9 +125,11 @@ one of the two files, otherwise nothing loads it and the demo build misses it.
 [`src/MyExtPropertiesProvider.js`](src/MyExtPropertiesProvider.js) and add the
 copy to `entries` in `createAnnotationGroup`. For text, use `TextFieldEntry` in
 it, as `CategoryEntry` does. Then try it with `npm run demo`, and add it to
-`test/properties-panel.test.js`. Keep two promises, which that test checks:
+`test/properties-panel.test.js`. Keep three promises, which that test checks:
 
 - Each edit is one undo step: it sends all its changes together, through
   `MULTI_COMMAND`.
 - The panel never writes data that a lint rule rejects: "Reviewed" is disabled
   until there is a category.
+- A click on a finding opens its field. For this, the rule reports the path of the
+  property, and the `id` of the entry is `myext-` and the name of the property.

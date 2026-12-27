@@ -20,7 +20,8 @@ decide, never your own reading.
 ## Checking diagrams
 
 Run all four from the root of the repository, with the same paths. A path is a file,
-or a directory with all `.bpmn` files below it.
+or a directory with all `.bpmn` files below it, except names that start with a dot
+and linked directories.
 
 | Check | Command |
 |-------|---------|
@@ -67,7 +68,7 @@ the next checks one by one to see more. What a failure means:
 | `lint:invalid:expect-fail` | The rule is broken or switched off, or the example breaks another rule too. |
 | `xsd:gen:check`: `STRICT` | The descriptor uses something the XSD generator cannot express. |
 | `xsd:gen:check`: `INVALID` | The generated XSD does not compile. |
-| `versions` | Report the file or the entry of `extra-files` it names. Never edit a version. |
+| `versions` | Report the file or the entry of `extra-files` it names. Never edit a version, unless you are asked for a repair in `docs/releasing.md`. |
 | `versions`: the changelog holds only releases of the template | `npm run version:reset` has not run yet. It runs once, before the first release. |
 | `test:tools`: links, pinned actions, Node.js versions, release files | A rule of the repository is broken. This is no finding about a diagram. |
 

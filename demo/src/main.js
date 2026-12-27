@@ -45,6 +45,11 @@ const modeler = new BpmnModeler({
 
 mountFindingsList(modeler, document.querySelector('#findings'));
 
+// The canvas remembers its size. Tell it when the size changes, for example with
+// the window. Otherwise a click on a finding scrolls to a place out of view.
+const canvas = modeler.get('canvas');
+new ResizeObserver(() => canvas.resized()).observe(canvas.getContainer());
+
 // Toolbar status (#status). Import warnings and import/export errors are shown
 // there as well as logged to the console, so a diagram that lost extension data
 // on import (e.g. `unparsable content <myext:annotaton> detected`) or an export
@@ -77,7 +82,7 @@ function errorStatus(action, err) {
 async function openDiagram(xml) {
   try {
     const { warnings } = await modeler.importXML(xml);
-    modeler.get('canvas').zoom('fit-viewport');
+    canvas.zoom('fit-viewport');
     if (warnings.length) {
       console.warn(`imported diagram with ${warnings.length} warning(s)`, warnings);
       const messages = warnings.map(messageOf);

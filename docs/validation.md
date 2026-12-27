@@ -17,7 +17,7 @@ what is wrong. To repeat one check, run its command alone.
 | Generated schema | `npm run xsd:gen:check` | the XSD in `extension/model/` is not up to date (run `npm run xsd:gen`), or the descriptor uses something the generator cannot express. |
 | Extension schema | `npm run xsd:ext` | the names, structure or value types of your data do not match the generated XSD. |
 | Conventions | `npm run conventions` | one of the two packages breaks a [packaging rule](packaging.md#naming-and-packaging-rules). |
-| Versions | `npm run versions` | the release version is not the same everywhere ([Version check](#version-check)). |
+| Versions | `npm run versions` | the release version is not the same everywhere, or nobody asked for it after a release candidate ([Version check](#version-check)). |
 | Tool tests | `npm run test:tools` | a checker does not work, or the repository breaks one of [these rules](#what-the-tool-tests-guard). |
 | Rule tests | `npm run test:lint` | a lint rule reports something else than its test expects, or `lib/namespace.js` of the plugin does not match the descriptor. |
 | Syntax | `npm run src:syntax` | a script in `extension/src/` has a syntax error, even if nothing imports it. |
@@ -49,7 +49,8 @@ npm run xsd:ext -- diagrams/order.bpmn
 ```
 
 You need all four, because each one sees something else. In a directory they
-check every `.bpmn` file, also in subdirectories. They list what they checked.
+check every `.bpmn` file, also in subdirectories, except names that start with a
+dot and linked directories. They list what they checked.
 
 - **Do not decide with `npx bpmnlint <file>`.** It exits with 0 if the file does
   not exist, so a typing mistake looks like success. The four commands fail then.
@@ -95,7 +96,8 @@ exits with an error. To test a checker with a broken file, write a test in
 `npm run test:panel` opens a bpmn-js modeler with the properties panel in a
 browser without a window, and uses the panel as a person does:
 `extension/test/properties-panel.test.js` selects an element, types a category,
-clicks "Reviewed", and compares the XML. The runner is
+clicks "Reviewed", and compares the XML. It also opens the field that a finding is
+about. The runner is
 [Vitest](https://vitest.dev/guide/browser/), set up in `vitest.config.js`.
 
 - **The test belongs to the sample.** Rewrite it together with your data model
@@ -138,6 +140,9 @@ If the check fails, **never just edit a version to make it pass.** Find the caus
   [When a release run fails](releasing.md#when-a-release-run-fails).
 - **`CHANGELOG.md` still lists the releases of the template:**
   [start your own version history](using-the-template.md#start-your-own-version-history).
+- **Nobody asked for the version:** after a release candidate, Release Please
+  counts on by itself, to `1.0.1-rc.1` after `1.0.0-rc.1`. Do not merge the release
+  pull request; [name the version you want](releasing.md#release-candidates).
 
 If another kind of file starts to carry the release version, add it to
 `extra-files` yourself: no check notices that it is missing. The `/1.0` at the end

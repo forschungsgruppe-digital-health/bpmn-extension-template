@@ -24,6 +24,11 @@ Install it next to bpmn-js. The package works with
 npm install bpmn-js-my-extension bpmn-js
 ```
 
+As long as npm has only release candidates, add `@rc` to the name, as in
+`bpmn-js-my-extension@rc`, also for the
+[lint plugin](#linting-diagrams-with-the-plugin). Without it, npm installs an
+empty placeholder version.
+
 Only for `bpmn-js-my-extension/properties-panel`:
 
 ```bash
