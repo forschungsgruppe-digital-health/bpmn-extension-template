@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.7.1...bpmn-js-my-extension-v0.8.0) (2026-12-27)
+
+
+### Features
+
+* stop a release candidate that Release Please counted on by itself ([#134](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/134)) ([bb5d7bb](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/bb5d7bb3e64a628bd39776bc99e722f5c6d752d0))
+
+
+### Bug Fixes
+
+* open the field of a finding in the properties panel ([#130](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/130)) ([bb5d7bb](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/bb5d7bb3e64a628bd39776bc99e722f5c6d752d0))
+
 ## [0.7.1](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.7.0...bpmn-js-my-extension-v0.7.1) (2026-12-24)
 
 
