@@ -49,7 +49,8 @@ npm run xsd:ext -- diagrams/order.bpmn
 ```
 
 You need all four, because each one sees something else. In a directory they
-check every `.bpmn` file, also in subdirectories. They list what they checked.
+check every `.bpmn` file, also in subdirectories, except names that start with a
+dot and linked directories. They list what they checked.
 
 - **Do not decide with `npx bpmnlint <file>`.** It exits with 0 if the file does
   not exist, so a typing mistake looks like success. The four commands fail then.
