@@ -40,7 +40,9 @@ alone or on a diagram of your own.
 | a workflow | [Rules for workflows](docs/continuous-integration.md#rules-for-workflows) |
 | something others will question later | a decision record in `docs/adr/` ([template](docs/adr/TEMPLATE.md)) |
 
-Never edit a release version or `CHANGELOG.md`: Release Please writes them.
+Never edit a release version or `CHANGELOG.md`: Release Please writes them. Only
+[When a release run fails](docs/releasing.md#when-a-release-run-fails) names
+repairs by hand.
 
 ## Pull requests
 

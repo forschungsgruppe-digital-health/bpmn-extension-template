@@ -108,6 +108,10 @@ leave it, because `npm run versions` reads it.
   [the next section](#a-release-without-a-change-in-the-package).
 - **On the registries** a candidate gets a tag of its own, never `latest`: see
   [Good to know](publishing.md#good-to-know).
+- **With the first stable version, take `@rc` out of the install commands,** and
+  with it the sentence about the empty placeholder version: in the README of each
+  package, on npm its page, and wherever else you name the command. Do it on `dev`
+  before that release. `@rc` would go on installing the last candidate.
 - **On GitHub** a candidate is shown as the latest release. To have it marked as
   a pre-release, add `"prerelease": true` to `release-please-config.json`, next to
   `"packages"`. Every `0.x` release is then marked too.

@@ -20,7 +20,8 @@ decide, never your own reading.
 ## Checking diagrams
 
 Run all four from the root of the repository, with the same paths. A path is a file,
-or a directory with all `.bpmn` files below it.
+or a directory with all `.bpmn` files below it, except names that start with a dot
+and linked directories.
 
 | Check | Command |
 |-------|---------|
