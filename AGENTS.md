@@ -12,7 +12,7 @@ checks. ES modules, Node.js 22 (from 22.12) or 24; use Node 24 (`.nvmrc`).
 |------|---------|
 | `extension/` | the extension: data model (moddle descriptor), lint plugin, optional bpmn-js modules and their test in a real modeler |
 | `examples/valid/`, `examples/invalid/` | diagrams that must pass, and diagrams that one rule must reject |
-| `demo/` | a private modeler to try the extension by hand; only its build is part of the checks |
+| `demo/` | a private modeler to try the extension by hand; its build and `demo/test/`, which opens the built page, are part of the checks |
 | `tools/` | the checks. Their exit code decides, not your own reading. |
 | `docs/` | guides, one per task; `docs/templates/` has the README skeleton for a new repository |
 | `skills/` | the procedures below; `.claude/skills/` and `.agents/skills/` link to them |
@@ -47,8 +47,8 @@ Edit skills only under `skills/`. To add or rename one, follow
 - `npm run validate` never reads a diagram outside `examples/`. Do not decide with
   `npx bpmnlint <file>`: it exits 0 on a path that matches no file.
 - [Validation pipeline](docs/validation.md) lists the single checks. `xsd` and
-  `xsd:ext` need `xmllint`, `xsd` also `bash`; `test:panel` needs Google Chrome;
-  `package:smoke` needs the npm registry.
+  `xsd:ext` need `xmllint`, `xsd` also `bash`; `test:demo` and `test:panel` need
+  Google Chrome; `package:smoke` needs the npm registry.
 
 ## Always do
 

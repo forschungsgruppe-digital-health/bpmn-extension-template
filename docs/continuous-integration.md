@@ -6,7 +6,7 @@ its details.
 
 | Workflow | Runs on | Does |
 |----------|---------|------|
-| `validate.yml` | every pull request, every push to `main` or `dev` | `npm run validate` and `npm audit` on Node 22 and 24, with the Google Chrome of the runner for the [panel test](validation.md#panel-test), and the [publish check](publishing.md#2-run-the-publish-check) once publishing is on. Its job `validate` passes only if all of it passed: this is the check to require in a ruleset. |
+| `validate.yml` | every pull request, every push to `main` or `dev` | `npm run validate` and `npm audit` on Node 22 and 24, with the Google Chrome of the runner for the [demo test](validation.md#demo-test) and the [panel test](validation.md#panel-test), on Node 24 also the package test with the [lowest bpmn.io versions](packaging.md#supported-bpmnio-versions) (`npm run package:smoke -- --lowest`), and the [publish check](publishing.md#2-run-the-publish-check) once publishing is on. Its job `validate` passes only if all of it passed: this is the check to require in a ruleset. |
 | `pr-title.yml` | every pull request | Checks the [form of the title](../CONTRIBUTING.md#pull-requests). |
 | `release-please.yml` | every push to `main` | Runs the same checks, then updates the release pull request or, after its merge, makes the [release](releasing.md). |
 | `pages.yml` | every push to `main`, or by hand | Publishes the demo, once [GitHub Pages is on](using-the-template.md#6-publish-the-demo). |

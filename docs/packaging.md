@@ -63,8 +63,10 @@ bpmn-js 17 belongs to diagram-js 14, bpmn-js 18 to diagram-js 15.
 `bpmn-js-properties-panel` 5 accepts. bpmnlint before 11.5 ignores
 `moddleExtensions` in `.bpmnlintrc`, so it does not read the descriptor.
 
-No check runs the extension with the lowest versions that are promised.
-`package-lock.json` holds the exact versions that are tested.
+`package-lock.json` holds the exact versions that are tested. Only
+`npm run package:smoke -- --lowest` uses the lowest versions that are promised:
+it bundles the packed package and lints the examples with them, and CI runs it
+on Node 24. It does not open an editor with them.
 
 **To raise a peer:**
 
