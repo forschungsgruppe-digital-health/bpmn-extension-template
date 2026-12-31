@@ -106,7 +106,8 @@ extension ignore this data, and may drop it when they save the diagram.
 - ES modules without a build step.
 - Node.js 22 (22.12 or later) or 24 for development and tooling.
 - No runtime dependencies. bpmn-js and the properties panel are peers.
-- Published through the release workflow only. The tarball holds `extension/`.
+- Published through the release workflow only. The tarball holds
+  `extension/model/` and `extension/src/`; the lint plugin is a package of its own.
 
 ### Exports
 

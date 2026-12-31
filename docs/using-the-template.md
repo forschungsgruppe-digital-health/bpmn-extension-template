@@ -244,6 +244,28 @@ only Release Please changes a version.
 5. **Try it:** `npm run demo`.
 6. **Check it:** `npm run validate`, then open a pull request into `dev`.
 
+### Leave out the properties panel
+
+The lint plugin and the examples have to stay: the checks of this repository
+expect them. The form next to the diagram can go. Do it before your first
+release, because it removes an import path:
+
+1. Delete `extension/src/properties-panel.js`,
+   `extension/src/MyExtPropertiesProvider.js` and
+   `extension/test/properties-panel.test.js`.
+2. In `package.json`, remove `./properties-panel` from `exports`,
+   `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` from
+   `peerDependencies` and `peerDependenciesMeta`, and `npm run test:panel` from
+   `validate`. Then run `npm install` and commit `package-lock.json` too.
+3. In `demo/src/main.js`, import `../../extension/src/index.js` instead of
+   `../../extension/src/properties-panel.js`. The demo keeps the panel of
+   bpmn-js, without a group of yours.
+4. In `extension/README.md`, remove the paragraph about a new property in the
+   panel and the list below it: its link leads to the deleted provider. Remove
+   the import path from your README and from `docs/usage.md` too.
+
+`npm run validate` then passes again.
+
 ## 5. Release it
 
 [Releasing](releasing.md) has the steps. A release exists on GitHub only, until

@@ -1,12 +1,15 @@
 # The extension
 
-Your code goes here. All of it is published, except the tests and this page.
+Your code goes here. `model/` and `src/` are published in the main package, the
+lint plugin in a package of its own; the tests and this page are not published.
 [Concepts](../docs/concepts.md) explains the ideas behind it.
 
 The tests in `tools/test/`, in the lint plugin and in `test/` use the sample: its
 types, properties, rules and examples, and the `/1.0` of its namespace. If you
 remove or rename one of them, `npm run validate` fails until you adapt these
-tests, and `src/MyExtPropertiesProvider.js` with them.
+tests, and `src/MyExtPropertiesProvider.js` with them. The checks also expect the
+lint plugin and the examples. Only the properties panel can go:
+[Leave out the properties panel](../docs/using-the-template.md#leave-out-the-properties-panel).
 
 - `model/`: the [descriptor](#descriptor-conventions), a JSON file that defines
   your data, and the XSD generated from it. Only this part is required.
