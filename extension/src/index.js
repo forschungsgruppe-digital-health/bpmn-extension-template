@@ -11,13 +11,16 @@
  * `npm run package:smoke` bundles this entry with only the required peers
  * installed and fails if it pulls in an optional one.
  *
- * The sample has no core behaviour yet. This is where a custom renderer,
- * palette entries, context-pad actions or modeling rules go, for example:
+ * `KeepUnknownData` keeps data without a type when an element is copied or
+ * changes its type. Leave it in: without it, bpmn-js drops that data without a
+ * message. A custom renderer, palette entries, context-pad actions or modeling
+ * rules go here in the same way, for example:
  *
  *   import MyExtRenderer from './MyExtRenderer.js';
  *
  *   export default {
- *     __init__: ['myExtRenderer'],
+ *     __init__: ['keepUnknownData', 'myExtRenderer'],
+ *     keepUnknownData: ['type', KeepUnknownData],
  *     myExtRenderer: ['type', MyExtRenderer]
  *   };
  *
@@ -25,6 +28,9 @@
  * descriptor and the lint plugin define and enforce it. Editor modules only
  * change how the data is shown and edited.
  */
+import KeepUnknownData from './KeepUnknownData.js';
+
 export default {
-  __init__: []
+  __init__: ['keepUnknownData'],
+  keepUnknownData: ['type', KeepUnknownData]
 };
