@@ -104,6 +104,85 @@ test('changes one value of an annotation and keeps the others', async () => {
   await expect.poll(exportXML).toBe(original.replace(' reviewed="true"', ''));
 });
 
+test('changes the category and keeps the rest, as one undo step', async () => {
+  const original = await exportXML();
+  expect(original).toContain(' reviewed="true"');
+  await openGroup('Task_1');
+
+  await userEvent.fill(await category(), 'safety');
+
+  await expect.poll(exportXML).toBe(original.replace('category="quality"', 'category="safety"'));
+
+  modeler.get('commandStack').undo();
+  expect(await exportXML()).toBe(original);
+});
+
+test('refuses an empty category, with a message', async () => {
+  const original = await exportXML();
+  const entry = '[data-entry-id="myext-category"]';
+
+  for (const blank of ['', '   ']) {
+    // A fresh import, so that the message of the previous round is gone.
+    await modeler.importXML(diagramXML);
+    modeler.get('selection').select(modeler.get('elementRegistry').get('Task_1'));
+    const group = await find('[data-group-id="group-myext-annotation"]');
+    // The panel remembers that the group was opened in the previous round.
+    if (!group.querySelector('.bio-properties-panel-group-entries.open')) {
+      await openGroup('Task_1');
+    }
+    await expect.poll(async () => (await category()).value).toBe('quality');
+    expect(container.querySelector(`${entry}.has-error`)).toBeNull();
+
+    await userEvent.fill(await category(), blank);
+
+    // The message appears when the panel hands the input to the provider.
+    const error = await find(`${entry}.has-error .bio-properties-panel-error`);
+    expect(error.textContent).toBe('Category must not be empty.');
+    expect(await exportXML()).toBe(original);
+  }
+  expect(modeler.get('commandStack').canUndo()).toBe(false);
+});
+
+test('keeps the data of another extension next to a new annotation', async () => {
+  const OTHER_DATA = '<other:data xmlns:other="http://example.com/schema/other/1.0" key="value" />';
+  const { warnings } = await modeler.importXML(diagramXML.replace(
+    '<bpmn:endEvent id="End_1" name="Done">',
+    `<bpmn:endEvent id="End_1" name="Done"><bpmn:extensionElements>${OTHER_DATA}</bpmn:extensionElements>`
+  ));
+  expect(warnings).toEqual([]);
+  const endEvent = async () => (await exportXML()).match(/<bpmn:endEvent id="End_1"[^]*?<\/bpmn:endEvent>/)[0];
+  expect(await endEvent()).toContain(OTHER_DATA);
+  await openGroup('End_1');
+
+  await userEvent.fill(await category(), 'safety');
+
+  await expect.poll(endEvent).toContain(NEW_ANNOTATION);
+  expect(await endEvent()).toContain(OTHER_DATA);
+});
+
+test('shows the group for other kinds of flow nodes', async () => {
+  const group = '[data-group-id="group-myext-annotation"]';
+  const selection = modeler.get('selection');
+  const task = modeler.get('elementRegistry').get('Task_1');
+
+  // A sequence flow is not a flow node. Without this, a missing group could not fail below.
+  selection.select(modeler.get('elementRegistry').get('Flow_1'));
+  await find('[data-group-id="group-general"]');
+  expect(container.querySelector(group)).toBeNull();
+
+  const gateway = modeler.get('modeling').createShape(
+    { type: 'bpmn:ExclusiveGateway' }, { x: 300, y: 300 }, task.parent
+  );
+  const userTask = modeler.get('bpmnReplace').replaceElement(task, { type: 'bpmn:UserTask' });
+
+  for (const element of [gateway, userTask]) {
+    selection.select(modeler.get('elementRegistry').get('Flow_1'));
+    await expect.poll(() => container.querySelector(group)).toBeNull();
+    selection.select(element);
+    await find(group);
+  }
+});
+
 test('names the field of a finding, so that a click on it opens the field', async () => {
   // What a list of findings does with the report of myext/annotation-requires-category.
   const { warnings } = await modeler.importXML(diagramXML.replace(' category="quality"', ''));
