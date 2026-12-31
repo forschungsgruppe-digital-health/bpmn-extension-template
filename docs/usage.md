@@ -88,12 +88,15 @@ const modeler = new BpmnModeler({
 ```
 
 - **Without the panel:** `import MyExtModule from 'bpmn-js-my-extension'`, and
-  `additionalModules: [MyExtModule]`.
+  `additionalModules: [MyExtModule]`. Every modeler needs this core module:
+  without it, data that no descriptor describes is lost when an element is
+  copied or changes its type ([why](concepts.md#data-without-a-type)).
 - **In a viewer:** `moddleExtensions` is enough.
 - **With bpmn-moddle alone:** `new BpmnModdle({ myext: myExtModdle })`.
 
-Never leave out `moddleExtensions`. The data would be kept, but the panel could
-not show or edit it ([why](concepts.md#data-without-a-type)).
+Never leave out `moddleExtensions`. The data would be kept when a diagram is
+loaded and saved, but the panel could not show or edit it
+([why](concepts.md#data-without-a-type)).
 
 The [bpmn.io license](https://bpmn.io/license/) requires that the bpmn.io
 watermark stays visible wherever your application shows a diagram.

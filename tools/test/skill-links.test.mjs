@@ -1,4 +1,4 @@
-// Guard for the agent skill links (issue #40).
+// Guard for the agent skill links.
 //
 // skills/<name>/ is the only real copy of each skill. Claude Code discovers
 // project skills in .claude/skills/<name>, Codex in .agents/skills/<name>; both

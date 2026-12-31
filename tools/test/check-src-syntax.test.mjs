@@ -1,4 +1,4 @@
-// Smoke test for tools/check-src-syntax.mjs (issue #16).
+// Smoke test for tools/check-src-syntax.mjs.
 //
 // The checker must parse every script under the given directories, including
 // files nothing imports (they still ship in the npm package), and must not pass

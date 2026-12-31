@@ -25,6 +25,6 @@ neutral. Note any follow-up work, risks, or things to revisit.
 - **Option B** — why it was not chosen.
 
 <!--
-Naming: docs/adr/NNNN-kebab-title.md (e.g. 0001-moddle-is-source-of-truth.md).
+Naming: docs/adr/NNNN-kebab-title.md (e.g. 0001-versioning-and-release-please.md).
 Number sequentially; never renumber a published ADR — supersede it instead.
 -->

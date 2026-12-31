@@ -9,8 +9,8 @@ its details.
 | `validate.yml` | every pull request, every push to `main` or `dev` | `npm run validate` and `npm audit` on Node 22 and 24, with the Google Chrome of the runner for the [demo test](validation.md#demo-test) and the [panel test](validation.md#panel-test), on Node 24 also the package test with the [lowest bpmn.io versions](packaging.md#supported-bpmnio-versions) (`npm run package:smoke -- --lowest`), and the [publish check](publishing.md#2-run-the-publish-check) once publishing is on. Its job `validate` passes only if all of it passed: this is the check to require in a ruleset. |
 | `pr-title.yml` | every pull request | Checks the [form of the title](../CONTRIBUTING.md#pull-requests). |
 | `release-please.yml` | every push to `main` | Runs the same checks, then updates the release pull request or, after its merge, makes the [release](releasing.md). |
-| `pages.yml` | every push to `main`, or by hand | Publishes the demo, once [GitHub Pages is on](using-the-template.md#6-publish-the-demo). |
-| `template-status.yml` | every Monday, or by hand; not in the template | Keeps one issue about [later template changes](using-the-template.md#getting-later-template-changes). |
+| `pages.yml` | every push to `main`, or by hand | Publishes the demo, once [GitHub Pages is on](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#6-publish-the-demo). |
+| `template-status.yml` | every Monday, or by hand; not in the template | Keeps one issue about [later template changes](template-updates.md). |
 
 ## How a release is published
 
@@ -44,7 +44,7 @@ publish:
 A repository created from the template shares its release process, not every
 file. `npm run template:update` leaves `validate.yml`, `pages.yml` and
 `dependabot.yml` alone, and `npm run test:tools` and
-[`npm run template:status`](using-the-template.md#getting-later-template-changes)
+[`npm run template:status`](template-updates.md)
 report when `validate.yml` no longer does what a release relies on.
 
 **Yours to change:**
@@ -79,7 +79,7 @@ report when `validate.yml` no longer does what a release relies on.
 ### Dependabot
 
 Every week Dependabot opens pull requests against `dev`. Review them like any
-other. Two kinds need more:
+other. Three kinds need more:
 
 - **A new major version of a bpmn.io package:** follow
   [Supported bpmn.io versions](packaging.md#supported-bpmnio-versions).

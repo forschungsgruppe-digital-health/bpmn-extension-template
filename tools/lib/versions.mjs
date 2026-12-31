@@ -23,9 +23,9 @@ import { join, posix } from 'node:path';
 import { ConfigError, LINT_CONFIG, loadDescriptors } from './config.mjs';
 import { lintPluginWorkspaces } from './lint-plugins.mjs';
 import { normalizeRepositoryUrl } from './publish.mjs';
+import { TEMPLATE_REPOSITORY, guide } from './template-guide.mjs';
 
-/** The repository of the template itself. */
-export const TEMPLATE_REPOSITORY = 'forschungsgruppe-digital-health/bpmn-extension-template';
+export { TEMPLATE_REPOSITORY };
 export const CHANGELOG = 'CHANGELOG.md';
 /** The version that tells Release Please there was no release yet. */
 export const UNRELEASED = '0.0.0';
@@ -410,7 +410,7 @@ export function releaseVersions({ root }) {
   const RENAMED =
     'Release Please only logs an extra-files path it cannot find and carries on, so nothing would bump ' +
     'that file\'s version any more. If you renamed or moved the file, point the entry at its new path ' +
-    '(docs/using-the-template.md#renaming-the-placeholder).';
+    `(${guide('docs/using-the-template.md#renaming-the-placeholder')}).`;
   for (const entry of listed) {
     if (!existsSync(join(root, entry.path))) {
       // A file already read above (the lockfile) was reported there, with its own advice.

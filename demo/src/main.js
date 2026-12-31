@@ -29,6 +29,7 @@ import moddleExtensions from 'virtual:moddle-extensions';
 // src/diagnostics.js, or src/no-diagnostics.js without bpm-plus-diagnostics.
 import { diagnosticsConfig, diagnosticsModules, mountFindingsList } from 'virtual:diagnostics';
 import diagramXML from '../../examples/valid/minimal-valid.bpmn?raw';
+import { showDiagram } from './show-diagram.js';
 
 const modeler = new BpmnModeler({
   container: '#canvas',
@@ -49,6 +50,11 @@ mountFindingsList(modeler, document.querySelector('#findings'));
 // the window. Otherwise a click on a finding scrolls to a place out of view.
 const canvas = modeler.get('canvas');
 new ResizeObserver(() => canvas.resized()).observe(canvas.getContainer());
+
+// In a low window the palette scrolls (style.css). bpmn-js moves the diagram
+// with the mouse wheel, also over the palette; with this class the wheel
+// scrolls the tools instead.
+canvas.getContainer().querySelector('.djs-palette').classList.add('djs-scrollable');
 
 // Toolbar status (#status). Import warnings and import/export errors are shown
 // there as well as logged to the console, so a diagram that lost extension data
@@ -82,7 +88,7 @@ function errorStatus(action, err) {
 async function openDiagram(xml) {
   try {
     const { warnings } = await modeler.importXML(xml);
-    canvas.zoom('fit-viewport');
+    showDiagram(canvas);
     if (warnings.length) {
       console.warn(`imported diagram with ${warnings.length} warning(s)`, warnings);
       const messages = warnings.map(messageOf);

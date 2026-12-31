@@ -1,4 +1,4 @@
-// Smoke test for tools/check-versions.mjs (issues #38, #37).
+// Smoke test for tools/check-versions.mjs.
 //
 // The check must fail whenever one of the files that carry the release version
 // disagrees with .release-please-manifest.json, including the case the XSD
@@ -173,7 +173,7 @@ test('reads a pre-release with a hyphen inside it on the XSD line in full', () =
 });
 
 test('fails on a missed descriptor updater, which the drift guard passes', () => {
-  // The repro from #38: package and plugin bumped, descriptor and XSD left at
+  // Package and plugin bumped, descriptor and XSD left at
   // the old version. The two still agree, so xsd:gen:check sees no drift.
   const dir = tree('missed-descriptor', { ...all('0.2.0'), descriptor: '0.1.0', xsd: '0.1.0' });
 

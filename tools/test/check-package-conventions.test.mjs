@@ -1,4 +1,4 @@
-// Smoke tests for tools/check-package-conventions.mjs (issues #7 and #35).
+// Smoke tests for tools/check-package-conventions.mjs .
 //
 // The conventions check is the bpmn.io naming and packaging gate for both
 // published packages (the main package and the lint plugin), and with
@@ -31,10 +31,11 @@ const PLUGIN_RULE = `${PLUGIN}/rules/` +
   readdirSync(join(ROOT, PLUGIN, 'rules')).filter((f) => f.endsWith('.js')).sort()[0];
 const DESCRIPTOR = rootPkg.exports['./moddle'].replace(/^\.\//, '');
 const XSD = rootPkg.exports['./xsd'].replace(/^\.\//, '');
-// The editor module that imports the properties panel.
-const PANEL_PROVIDER = readdirSync(join(ROOT, 'extension/src'))
-  .map((f) => `extension/src/${f}`)
-  .find((f) => readFileSync(join(ROOT, f), 'utf8').includes("from '@bpmn-io/properties-panel'"));
+// A module that imports the properties panel. The cases write it themselves, with
+// its two optional peers, so they do not need the panel of the sample: a
+// repository without a properties panel has neither.
+const PANEL_PROVIDER = 'extension/src/ConventionsTestPanel.js';
+const PANEL_PEERS = { '@bpmn-io/properties-panel': '>=3.2', 'bpmn-js-properties-panel': '>=5' };
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // One reported violation: " - <file>: <message...>" (file may carry :<line>).
@@ -153,6 +154,17 @@ before(() => {
   // which the published packages do not ship.
   const skip = (src) => relative(ROOT, src).split(sep).some((p) => p === 'node_modules' || p === 'test');
   cpSync(join(ROOT, 'extension'), join(pristine, 'extension'), { recursive: true, filter: (src) => !skip(src) });
+  write(pristine, PANEL_PROVIDER, [
+    "import { TextFieldEntry } from '@bpmn-io/properties-panel';",
+    "import { useService } from 'bpmn-js-properties-panel';",
+    'export default { TextFieldEntry, useService };',
+    ''
+  ].join('\n'));
+  editJson(pristine, 'package.json', (pkg) => {
+    pkg.peerDependencies = { ...PANEL_PEERS, ...pkg.peerDependencies };
+    pkg.peerDependenciesMeta = { ...pkg.peerDependenciesMeta };
+    for (const name of Object.keys(PANEL_PEERS)) pkg.peerDependenciesMeta[name] = { optional: true };
+  });
   mkdirSync(join(pristine, 'demo'));
   cpSync(join(ROOT, 'demo', 'package.json'), join(pristine, 'demo', 'package.json'));
 });
@@ -171,7 +183,6 @@ test('passes on the repository', async () => {
 
 test('the copies hold the files the cases change', () => {
   assert.ok(PLUGIN, 'no workspace under extension/lint/');
-  assert.ok(PANEL_PROVIDER, 'no file under extension/src/ imports @bpmn-io/properties-panel');
   for (const file of ['package.json', 'LICENSE', DESCRIPTOR, XSD, PANEL_PROVIDER, PLUGIN_RULE,
     `${PLUGIN}/package.json`, `${PLUGIN}/LICENSE`]) {
     assert.ok(existsSync(join(pristine, file)), `${file} is missing from the scratch copy`);
@@ -187,7 +198,7 @@ test('rejects an unknown argument', async () => {
 // [name, edit, expected violations, args]. Every case must exit 1 with at
 // least these violations and never report "OK".
 const failing = [
-  // repository.url (issue #7), in the main package and the plugin.
+  // repository.url, in the main package and the plugin.
   ['no repository', (d) => {
     editJson(d, 'package.json', (p) => { delete p.repository; });
     editJson(d, `${PLUGIN}/package.json`, (p) => { delete p.repository; });
@@ -227,8 +238,9 @@ const failing = [
     p.peerDependenciesMeta['bpmn-js'] = { optional: true };
   }), [violation('package.json', '"bpmn-js" is a required peer of a bpmn-js extension; do not mark it optional')]],
 
-  // The main package's own fields. A name without "bpmn-js-" turns off the
-  // bpmn-js peer rules, so the missing bpmn-js peer is a case of its own.
+  // The main package's own fields. The peer rules hold for every package with the
+  // peer bpmn-js, whatever its name, and for every name with "bpmn-js-": the case
+  // below has that name and no such peer.
   ['broken main manifest', (d) => editJson(d, 'package.json', (p) => {
     p.name = 'my-extension';
     p.type = 'commonjs';
@@ -253,6 +265,12 @@ const failing = [
     violation('package.json', '"exports" has no "\\." entry, so `import \'[^\']+\'` fails with ' +
       'ERR_PACKAGE_PATH_NOT_EXPORTED')
   ]],
+
+  // The lint plugin is published on its own; the main package must not hold a copy.
+  ['the lint plugin in the main package', (d) => editJson(d, 'package.json', (p) => {
+    p.files = p.files.filter((f) => f !== '!extension/lint');
+  }), [violation('package.json', `the tarball of \\S+ holds a second package \\(${esc(PLUGIN)}/package\\.json\\), ` +
+    'which is published on its own and cannot be loaded from here; add "!extension/lint" to "files"$')]],
 
   // Imports of the shipped scripts.
   ['broken imports', (d) => {
@@ -353,7 +371,7 @@ const failing = [
     violation(`${PLUGIN}/package.json`, '"repository" still names the template'),
     violation(`${PLUGIN}/LICENSE`, `still names the template's copyright holder \\("Copyright \\(c\\) 2026 ${TEMPLATE_HOLDER}"\\)`),
     violation(`${PLUGIN}/README.md:3`, 'links to a page of the template'),
-    violation('README.md', "is still the template's; replace it with docs/templates/README\\.md"),
+    violation('README.md', `is still the template's; replace it with ${esc(TEMPLATE_URL)}/blob/main/docs/templates/README\\.md, filled in$`),
     violation('SECURITY.md:3', 'links to a page of the template'),
     /^Replace what is left of the template before publishing/m
   ], ['--publish']],
@@ -469,6 +487,23 @@ describe('check-package-conventions', { concurrency: true }, () => {
     assert.equal(other.code, 1, other.out);
     assert.match(other.out, violation('package.json',
       'name "@someone/flow-annotations" should start with "bpmn-js-" or "bpmnlint-plugin-", or be in the scope of the repository owner \\(@acme/\\.\\.\\.\\)'));
+  });
+
+  test('every package with the peer bpmn-js needs diagram-js too, whatever its name', async () => {
+    const scoped = (change) => (d) => {
+      ownNames(d);
+      editJson(d, 'package.json', (p) => {
+        p.name = '@acme/flow-annotations';
+        change(p);
+      });
+    };
+    const missing = await check('owner-scope-no-diagram-js', scoped((p) => { delete p.peerDependencies['diagram-js']; }));
+    assert.equal(missing.code, 1, missing.out);
+    assert.match(missing.out, violation('package.json', 'a bpmn-js extension must declare "diagram-js" as a peerDependency'));
+    const optional = await check('owner-scope-optional-diagram-js',
+      scoped((p) => { p.peerDependenciesMeta['diagram-js'] = { optional: true }; }));
+    assert.equal(optional.code, 1, optional.out);
+    assert.match(optional.out, violation('package.json', '"diagram-js" is a required peer of a bpmn-js extension'));
   });
 
   test('a private lint plugin is named and not checked', async () => {

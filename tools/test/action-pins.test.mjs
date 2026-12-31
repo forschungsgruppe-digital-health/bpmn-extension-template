@@ -1,4 +1,4 @@
-// Guard for the GitHub Actions pins (issue #12).
+// Guard for the GitHub Actions pins.
 //
 // A tag such as `actions/checkout@v7` can be moved to other code at any time,
 // and the next run executes that code with the job's token. So every action

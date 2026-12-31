@@ -154,7 +154,7 @@ If the check fails, **never just edit a version to make it pass.** Find the caus
 - **The versions differ:** see
   [When a release run fails](releasing.md#when-a-release-run-fails).
 - **`CHANGELOG.md` still lists the releases of the template:**
-  [start your own version history](using-the-template.md#start-your-own-version-history).
+  [start your own version history](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#start-your-own-version-history).
 - **Nobody asked for the version:** after a release candidate, Release Please
   counts on by itself, to `1.0.1-rc.1` after `1.0.0-rc.1`. Do not merge the release
   pull request; [name the version you want](releasing.md#release-candidates).

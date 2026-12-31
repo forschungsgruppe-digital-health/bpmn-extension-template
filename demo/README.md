@@ -32,7 +32,8 @@ Enter a category first: this creates the annotation. *Reviewed* stays disabled
 until then, and an empty category is not saved, because the lint rule rejects an
 annotation without one.
 
-The `note` of the example has no field yet. Adding one is a good first exercise.
+A good first exercise: [add the property `owner`](../extension/README.md#add-a-property),
+then [show it in the panel](../extension/README.md#editor-modules).
 
 ## Findings
 
@@ -44,11 +45,11 @@ your own rule reported it, the click also opens the field.
 The list and the markers come from
 [bpm-plus-diagnostics](https://github.com/forschungsgruppe-digital-health/bpm-plus-diagnostics).
 It is a release candidate, and only the demo uses it: your extension does not depend
-on it. It needs Node.js 24. On Node.js 22 npm leaves it out, and the demo runs
-without findings.
+on it.
 
 To do without it, run
 `npm uninstall @forschungsgruppe-digital-health/bpm-plus-diagnostics -w demo`.
+The demo then runs without findings.
 
 The findings do not replace `npm run validate`, which also checks the schemas.
 
@@ -68,7 +69,7 @@ the full message with line and column. The browser console has it too.
 ## Before you publish it
 
 You can put the demo on GitHub Pages:
-[how to turn it on](../docs/using-the-template.md#6-publish-the-demo).
+[how to turn it on](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#6-publish-the-demo).
 
 - **A published demo is public.** Use only invented diagrams here, never real
   data.

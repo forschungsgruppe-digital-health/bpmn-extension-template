@@ -37,6 +37,7 @@ import {
   CHANGELOG, LINE_VERSION, MANIFEST, RELEASE_CONFIG, TEMPLATE_REPOSITORY, UNRELEASED,
   afterCandidate, changelogOwner, releaseVersions, repositoryOf
 } from './lib/versions.mjs';
+import { guide } from './lib/template-guide.mjs';
 
 const USAGE = 'usage: node tools/check-versions.mjs [--root <dir>]';
 const args = process.argv.slice(2);
@@ -65,7 +66,7 @@ if (changelog === 'template') {
     `${CHANGELOG_FILE} holds the releases of ${TEMPLATE_REPOSITORY}, the template this repository was created from, ` +
       'and none of its own. Release Please would continue that history: a first release above the template\'s ' +
       'version, with a link to a tag this repository does not have. Run "npm run version:reset" once, before ' +
-      'the first release (docs/using-the-template.md#start-your-own-version-history).'
+      `the first release (${guide('docs/using-the-template.md#start-your-own-version-history')}).`
   );
 }
 
@@ -142,6 +143,6 @@ if (changelog === 'none' && repository && repository !== TEMPLATE_REPOSITORY && 
   console.log(
     `     note: there is no ${CHANGELOG_FILE}, but Release Please takes ${reference.version} for your last release. ` +
       'If you have not released anything yet, run "npm run version:reset" ' +
-      '(docs/using-the-template.md#start-your-own-version-history).'
+      `(${guide('docs/using-the-template.md#start-your-own-version-history')}).`
   );
 }

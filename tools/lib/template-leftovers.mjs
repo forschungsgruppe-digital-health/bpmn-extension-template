@@ -1,13 +1,14 @@
 // What in a repository created from the template still describes the template.
 //
-// The rename (docs/using-the-template.md#renaming-the-placeholder) covers
-// names; tools/check-package-conventions.mjs --publish finds those. This finds
+// The rename (the template's docs/using-the-template.md#renaming-the-placeholder)
+// covers names; tools/check-package-conventions.mjs --publish finds those. This finds
 // what no rename can know: who the repository belongs to and what it is. It
 // reads the package.json files, the LICENSE files and the pages a consumer
 // sees: README.md (also the npm page), SECURITY.md, CITATION.cff and the
 // README.md of each lint plugin and of a main package in a workspace.
 import { existsSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
+import { guide } from './template-guide.mjs';
 import { TEMPLATE_REPOSITORY, repositoryOf } from './versions.mjs';
 
 const [OWNER, NAME] = TEMPLATE_REPOSITORY.split('/');
@@ -62,7 +63,8 @@ export function templateLeftovers({ pkg, plugins, dir: mainDir = '.' }) {
     if (!existsSync(file)) continue;
     const text = readFileSync(file, 'utf8');
     if (file === 'README.md' && TITLE.test(text)) {
-      add(file, 'is still the template\'s; replace it with docs/templates/README.md, filled in');
+      // The clean-up of a repository created from the template deletes docs/templates/.
+      add(file, `is still the template's; replace it with ${guide('docs/templates/README.md')}, filled in`);
       continue;
     }
     const open = [...new Set(text.match(FILL_IN))];

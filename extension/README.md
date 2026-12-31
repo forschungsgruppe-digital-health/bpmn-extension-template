@@ -1,12 +1,15 @@
 # The extension
 
-Your code goes here. All of it is published, except the tests and this page.
+Your code goes here. `model/` and `src/` are published in the main package, the
+lint plugin in a package of its own; the tests and this page are not published.
 [Concepts](../docs/concepts.md) explains the ideas behind it.
 
 The tests in `tools/test/`, in the lint plugin and in `test/` use the sample: its
 types, properties, rules and examples, and the `/1.0` of its namespace. If you
 remove or rename one of them, `npm run validate` fails until you adapt these
-tests, and `src/MyExtPropertiesProvider.js` with them.
+tests, and `src/MyExtPropertiesProvider.js` with them. The checks also expect the
+lint plugin and the examples. Only the properties panel can go:
+[Leave out the properties panel](../docs/using-the-template.md#leave-out-the-properties-panel).
 
 - `model/`: the [descriptor](#descriptor-conventions), a JSON file that defines
   your data, and the XSD generated from it. Only this part is required.
@@ -114,18 +117,30 @@ The package has two entry points for them:
 
 | File | For | May import |
 |------|-----|------------|
-| `src/index.js`, the main entry | renderers, palette entries, modeling rules. Empty in the sample. | only `bpmn-js` and `diagram-js` |
+| `src/index.js`, the main entry | renderers, palette entries, modeling rules. The sample has `KeepUnknownData`, which keeps data without a type on copying. | only `bpmn-js` and `diagram-js` |
 | `src/properties-panel.js` | the form next to the diagram. It loads the main entry too. | also `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` |
 
 Never import the properties panel in `index.js`, or in a file that it imports:
 an application without the panel could not be built. Register each new module in
 one of the two files, otherwise nothing loads it and the demo build misses it.
 
-**To show a new property in the panel,** copy `ReviewedEntry` in
+**To show a new attribute in the panel,** copy `ReviewedEntry` in
 [`src/MyExtPropertiesProvider.js`](src/MyExtPropertiesProvider.js) and add the
-copy to `entries` in `createAnnotationGroup`. For text, use `TextFieldEntry` in
-it, as `CategoryEntry` does. Then try it with `npm run demo`, and add it to
-`test/properties-panel.test.js`. Keep three promises, which that test checks:
+copy to `entries` in `createAnnotationGroup`. For a Boolean, change only the
+names. For text, such as an attribute `owner`, change this too:
+
+1. Take the text as it is: `getValue` returns `annotation.get('owner') || ''`, or
+   `''` without an annotation, and `setValue` writes `{ owner: value }`. Neither
+   uses `!!`.
+2. Add `const debounce = useService('debounceInput')`, as in `CategoryEntry`.
+3. Return `TextFieldEntry` instead of `CheckboxEntry`, and pass `debounce` to it.
+4. Use `isTextFieldEntryEdited` in `entries`.
+
+A child element such as `note` needs more, because it is a list of elements. Show
+it in a group of its own, with `ListGroup` of `@bpmn-io/properties-panel`.
+
+Then try it with `npm run demo`, and add it to `test/properties-panel.test.js`.
+Keep three promises, which that test checks:
 
 - Each edit is one undo step: it sends all its changes together, through
   `MULTI_COMMAND`.

@@ -1,4 +1,4 @@
-// Tests for tools/lib/config.mjs (issue #34): the descriptors come from
+// Tests for tools/lib/config.mjs: the descriptors come from
 // .bpmnlintrc "moddleExtensions" and nowhere else, and loading them fails
 // instead of letting the checks pass over data nothing types: a descriptor in
 // extension/model/ that is not registered, an entry that does not resolve or

@@ -38,7 +38,8 @@
   "files": [
     "extension",
     "!extension/README.md",
-    "!extension/**/test"
+    "!extension/**/test",
+    "!extension/lint"
   ],
   "scripts": {
     "lint:valid": "node tools/lint.mjs examples/valid",

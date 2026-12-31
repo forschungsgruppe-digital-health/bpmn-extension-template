@@ -1,10 +1,10 @@
-// End-to-end tests for issue #30: the negative lint (tools/lint-expect-fail.mjs)
-// checks which rule rejects which fixture, not just that lint fails somewhere.
+// End-to-end tests for the negative lint (tools/lint-expect-fail.mjs):
+// it checks which rule rejects which fixture, not just that lint fails somewhere.
 //
 // Each case copies the parts of the repository the checks read (tools/,
 // extension/, examples/, .bpmnlintrc, package.json) into a scratch directory,
 // with node_modules linked, changes it, and runs the real CLIs there:
-//   - the issue's example: a rule switched off while another fixture still
+//   - a rule switched off while another fixture still
 //     fails lint, so the raw `lint:invalid` keeps exiting 1, fails the rule's
 //     own fixture;
 //   - a rule set to "warn", a fixture in another rule's directory, a fixture
@@ -110,7 +110,7 @@ describe('the negative lint', () => {
     assert.match(r.out, new RegExp(`every rule of ${esc(PLUGIN_NAME)} has one`));
   });
 
-  test('issue example: a switched-off rule fails its fixture while another fixture still fails lint', () => {
+  test('a switched-off rule fails its fixture while another fixture still fails lint', () => {
     const dir = copy();
     rmSync(join(dir, 'examples', 'invalid', CATEGORY_RULE), { recursive: true });
     write(dir, MISSING_CATEGORY, missingCategory);
