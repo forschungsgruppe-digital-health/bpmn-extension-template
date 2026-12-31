@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { ownLintPlugin } from '../lib/lint-plugins.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const { exports = {} } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 
 const PARTS = [
   '.bpmnlintrc', 'LICENSE', 'README.md', 'package.json', 'release-please-config.json',
@@ -50,16 +51,18 @@ function assertFails({ status, stdout, stderr }, message) {
 }
 
 test('fails on an entry of exports that is not in the package', (t) => {
-  const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  const target = manifest.exports['./properties-panel'];
-  assert.equal(typeof target, 'string', 'the test needs the entry "./properties-panel"');
+  const target = exports['./moddle'];
+  assert.equal(typeof target, 'string', 'the test needs the entry "./moddle"');
   const result = smoke(t, 'package.json', (text) => text.replace(
-    `"./properties-panel": "${target}"`, '"./properties-panel": "./extension/src/no-such-file.js"'
+    `"./moddle": "${target}"`, '"./moddle": "./extension/model/no-such-file.json"'
   ));
-  assertFails(result, /exports\["\.\/properties-panel"\] -> \.\/extension\/src\/no-such-file\.js is not in the tarball/);
+  assertFails(result, /exports\["\.\/moddle"\] -> \.\/extension\/model\/no-such-file\.json is not in the tarball/);
 });
 
-test('fails on a main entry that imports an optional peer', (t) => {
+// Without a properties panel, the package has no optional peer to import.
+test('fails on a main entry that imports an optional peer', {
+  skip: !exports['./properties-panel'] && 'the package has no entry "./properties-panel"'
+}, (t) => {
   const result = smoke(t, 'extension/src/index.js',
     (text) => `import '@bpmn-io/properties-panel';\n${text}`);
   assertFails(result, /imports an optional peer/);

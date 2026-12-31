@@ -101,10 +101,9 @@ clicks "Reviewed", and compares the XML. It also opens the field that a finding 
 about. The runner is
 [Vitest](https://vitest.dev/guide/browser/), set up in `vitest.config.js`.
 
-- **The test belongs to the sample.** Rewrite it together with your data model
-  and your provider. Without a properties panel, delete it, remove
-  `npm run test:panel` from `validate` in `package.json`, and delete its row in
-  the table above: a tool test compares the two lists.
+- **`properties-panel.test.js` belongs to the sample.** Rewrite it together with
+  your data model and your provider. Without a properties panel, delete only this
+  file. Leave `npm run test:panel` in `validate`: it also runs other browser tests.
 - **Never replace bpmn-js or the panel with mocks.** A mock still passes when the
   real panel no longer shows your group.
 - **The browser** is the installed Google Chrome, also in CI. Without Chrome, run
@@ -117,8 +116,10 @@ about. The runner is
 opens it in the same browser as the panel test. `demo/test/demo.test.mjs` expects
 no error on the page, the category of the example in the properties panel, the
 warning of the import for a misspelled element, "Export failed" for a wrong
-namespace URI, and a finding for a missing category. The last one is skipped on
-Node.js 22, where the demo has no findings.
+namespace URI, and a finding for a missing category. The category in the panel is
+skipped in a repository without `extension/src/properties-panel.js`. The finding
+is skipped where bpm-plus-diagnostics, an optional dependency of the demo, is not
+installed.
 
 The test names the sample data, like the panel test: rewrite it with your data
 model.

@@ -14,8 +14,12 @@ import { preview } from 'vite';
 
 const DEMO = fileURLToPath(new URL('..', import.meta.url));
 
-// The list of findings needs bpm-plus-diagnostics, which npm leaves out on
-// Node.js 22 (demo/vite.config.js).
+// The group of the annotation is in this module, which demo/src/main.js imports. A
+// repository without a properties panel has deleted it.
+const hasPanel = existsSync(new URL('../../extension/src/properties-panel.js', import.meta.url));
+
+// The list of findings needs bpm-plus-diagnostics, an optional dependency of the
+// demo (demo/vite.config.js).
 function hasDiagnostics() {
   try {
     createRequire(import.meta.url).resolve('@forschungsgruppe-digital-health/bpm-plus-diagnostics');
@@ -77,10 +81,15 @@ async function open(t, change) {
 
 const status = (page) => page.locator('#status').textContent();
 
-test('the built demo opens the example and shows its annotation', async (t) => {
+test('the built demo opens the example', async (t) => {
   const page = await open(t);
   assert.equal(await status(page), 'Imported, no warnings');
+});
 
+test('the properties panel shows the annotation of the example', {
+  skip: !hasPanel && 'there is no extension/src/properties-panel.js'
+}, async (t) => {
+  const page = await open(t);
   await page.locator('[data-element-id="Task_1"]').first().click();
   await page.locator('[data-group-id="group-myext-annotation"] .bio-properties-panel-group-header').click();
   assert.equal(await page.locator('[data-entry-id="myext-category"] input').inputValue(), 'quality');
