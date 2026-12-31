@@ -273,3 +273,7 @@ Run `npm run validate` before you commit. Other pages and the messages of the
 checks name this guide by its address in the template, so no link breaks. What
 you deleted stays deleted when you
 [take over later template changes](template-updates.md).
+
+## Getting later template changes
+
+This section is now [a page of its own](template-updates.md).
