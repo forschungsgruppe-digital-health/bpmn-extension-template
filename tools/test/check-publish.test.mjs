@@ -38,7 +38,7 @@ const PLUGIN = rootPkg.workspaces.find((w) => w.startsWith('extension/lint/'));
 const DESCRIPTOR = rootPkg.exports['./moddle'].replace(/^\.\//, '');
 
 // The template's placeholders. This file is renamed with the rest of the
-// repository (docs/using-the-template.md), so they are spelled in
+// repository (the template's docs/using-the-template.md), so they are spelled in
 // parts the rename does not match: the case below must keep testing the names
 // the template ships, also in a repository created from it.
 const PLACEHOLDER = {

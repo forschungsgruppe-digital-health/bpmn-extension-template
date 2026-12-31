@@ -1,4 +1,4 @@
-// Tests for tools/moddle-roundtrip.mjs (issue #29).
+// Tests for tools/moddle-roundtrip.mjs.
 //
 // The round-trip must fail when bpmn-moddle silently changes extension data:
 // a primitive value it converts lossily on read (Boolean other than
@@ -119,7 +119,7 @@ describe('the repository\'s examples', () => {
 });
 
 describe('Boolean: only "true" and "false" are read as written', () => {
-  // The values from the issue: "1" is a legal xsd:boolean meaning true, but
+  // "1" is a legal xsd:boolean meaning true, but
   // bpmn-moddle reads it as false, the default, and drops the attribute.
   for (const value of ['1', '0', 'TRUE', 'maybe', ' true', '']) {
     test(`reviewed=${JSON.stringify(value)} fails`, async () => {
@@ -302,7 +302,7 @@ describe('compareModels: the model after toXML/fromXML must equal the first pars
   }
 });
 
-describe('namespaces and positive fixtures (issue #34)', () => {
+describe('namespaces and positive fixtures', () => {
   const MYEXT_NS = `xmlns:myext="${descriptor.uri}"`;
   const positive = (roundtrip) => (xml) => roundtrip(xml, { positive: true });
 
@@ -432,7 +432,7 @@ describe('CLI', () => {
     assert.match(r.stderr, /No example diagrams found/);
   });
 
-  test('finds diagrams in any letter case and in subdirectories (issue #34)', () => {
+  test('finds diagrams in any letter case and in subdirectories', () => {
     const r = run('case', { 'A.BPMN': validFixture });
     assert.equal(r.code, 0, r.stderr);
     assert.match(r.stdout, /^OK {3}examples\/valid\/A\.BPMN$/m);
@@ -440,7 +440,7 @@ describe('CLI', () => {
 
   const noData = validFixture.replace(/<myext:annotation[\s\S]*<\/myext:annotation>/, '');
 
-  test('with paths, checks only the diagrams named and skips the descriptor coverage check (issue #36)', () => {
+  test('with paths, checks only the diagrams named and skips the descriptor coverage check', () => {
     const r = run('paths', { 'a.bpmn': withReviewed(' reviewed="1"') }, {
       args: ['diagrams/plain.bpmn'],
       others: { 'plain.bpmn': noData }
@@ -451,27 +451,27 @@ describe('CLI', () => {
     assert.match(r.stdout, /^note: 1 diagram\(s\) from the paths given/m);
   });
 
-  test('with paths, a file under examples/valid/ is still a positive fixture, however it is spelled (issue #36)', () => {
+  test('with paths, a file under examples/valid/ is still a positive fixture, however it is spelled', () => {
     const r = run('paths-positive', { 'a.bpmn': noData }, { args: ['./examples/valid/a.bpmn'] });
     assert.equal(r.code, 1, r.stdout);
     assert.match(r.stderr, /^FAIL \.\/examples\/valid\/a\.bpmn\n {5}- fixture: no myext data/m);
     assert.doesNotMatch(r.stderr, /FAIL .*: no positive fixture/);
   });
 
-  test('with paths, a lossy value fails as in the gate (issue #36)', () => {
+  test('with paths, a lossy value fails as in the gate', () => {
     const r = run('paths-lossy', {}, { args: ['diagrams'], others: { 'b.bpmn': withReviewed(' reviewed="1"') } });
     assert.equal(r.code, 1, r.stdout);
     assert.match(r.stderr, /^FAIL diagrams\/b\.bpmn\n {5}- read: .*myext:reviewed "1" is read as false/m);
   });
 
-  test('exits 1 when a path does not exist (issue #36)', () => {
+  test('exits 1 when a path does not exist', () => {
     const r = run('paths-missing', { 'a.bpmn': validFixture }, { args: ['diagrams/typo.bpmn'] });
     assert.equal(r.code, 1, r.stdout);
     assert.match(r.stderr, /^diagrams\/typo\.bpmn does not exist\.$/m);
     assert.equal(r.stdout, '');
   });
 
-  test('exits 1 when no positive fixture holds extension data (issue #34)', () => {
+  test('exits 1 when no positive fixture holds extension data', () => {
     const r = run('no-data', { 'a.bpmn': validFixture.replace(/<myext:annotation[\s\S]*<\/myext:annotation>/, '') });
     assert.equal(r.code, 1, r.stdout);
     assert.match(r.stderr, /^FAIL examples\/valid\/a\.bpmn\n {5}- fixture: no myext data/m);

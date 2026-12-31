@@ -1,9 +1,8 @@
 name: template-status
 
 # In a repository made from the template: compares it with the template once a
-# week and keeps one issue about later changes
-# (docs/using-the-template.md#getting-later-template-changes). It changes no
-# files; a workflow may not change .github/workflows/.
+# week and keeps one issue about later changes (docs/template-updates.md). It
+# changes no files; a workflow may not change .github/workflows/.
 #
 # You do not want it? Delete this file, or turn the workflow off under Actions.
 # In a public repository without activity, GitHub turns it off after 60 days.

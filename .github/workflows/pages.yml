@@ -1,7 +1,7 @@
 name: deploy-demo
 
 # Publishes the demo to GitHub Pages, on every push to main. To turn it on:
-# docs/using-the-template.md#6-publish-the-demo.
+# https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#6-publish-the-demo
 #
 # Until Pages is on, pushes skip both jobs. Re-running a skipped run does not
 # help, because it keeps the old answer: start the workflow by hand once.

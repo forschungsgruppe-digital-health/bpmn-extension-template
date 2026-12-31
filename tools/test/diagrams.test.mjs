@@ -1,6 +1,6 @@
 // Tests for tools/lib/diagrams.mjs, the diagram discovery rule every check
-// shares (issue #34), and resolveDiagrams, which turns the paths given to a
-// check into its list of diagrams (issue #36).
+// shares, and resolveDiagrams, which turns the paths given to a
+// check into its list of diagrams.
 //
 // Each check used to glob on its own, and the globs disagreed: Node's
 // fs.globSync ignores case on macOS and Windows, bpmnlint's glob and `find`
@@ -208,7 +208,7 @@ describe('CLI', () => {
     assert.equal(run(['--print0', '--paths']).status, 2);
   });
 
-  test('--print0 --paths prints the diagrams of files and directories (issue #36)', () => {
+  test('--print0 --paths prints the diagrams of files and directories', () => {
     tree('cli-paths', ['dir/b.bpmn', 'export.xml']);
     const r = run(['--print0', '--paths', 'cli-paths/export.xml', 'cli-paths/dir']);
     assert.equal(r.status, 0, r.stderr);

@@ -1,7 +1,7 @@
 // What in a repository created from the template still describes the template.
 //
-// The rename (docs/using-the-template.md#renaming-the-placeholder) covers
-// names; tools/check-package-conventions.mjs --publish finds those. This finds
+// The rename (the template's docs/using-the-template.md#renaming-the-placeholder)
+// covers names; tools/check-package-conventions.mjs --publish finds those. This finds
 // what no rename can know: who the repository belongs to and what it is. It
 // reads the package.json files, the LICENSE files and the pages a consumer
 // sees: README.md (also the npm page), SECURITY.md, CITATION.cff and the

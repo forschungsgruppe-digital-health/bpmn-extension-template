@@ -1,4 +1,4 @@
-// Smoke test for the tools/moddle-to-xsd.mjs CLI entry point (issue #33).
+// Smoke test for the tools/moddle-to-xsd.mjs CLI entry point.
 //
 // The CLI only runs when the file is the main module. That check must hold no
 // matter how the script is reached: relative path (the npm scripts), absolute

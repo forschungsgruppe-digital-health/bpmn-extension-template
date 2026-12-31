@@ -39,7 +39,7 @@ and its users have to change their code.
   the names in `README.md`, `docs/usage.md` and the plugin's `README.md`, and run
   `npm install`.
 
-[Renaming the placeholder](using-the-template.md#renaming-the-placeholder) has
+[Renaming the placeholder](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#renaming-the-placeholder) has
 the commands for a fresh copy. If your names are set already, those commands find
 nothing. This one adds the scope to the main package. Replace `<name>` and
 `<owner>` in it, and run `npm install` after it:

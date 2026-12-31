@@ -1,4 +1,4 @@
-// Guard for the Node.js versions (issue #23).
+// Guard for the Node.js versions.
 //
 // .nvmrc names the Node.js major the repository runs on: every
 // actions/setup-node step reads it (`node-version-file: .nvmrc`), except in

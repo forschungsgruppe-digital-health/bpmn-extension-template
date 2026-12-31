@@ -240,4 +240,4 @@ Examples from bpmn.io that match the parts of this template:
   [custom-modeling-rules](https://github.com/bpmn-io/bpmn-js-examples/tree/main/custom-modeling-rules):
   drawing and modeling rules
 
-Next: [Using the template](using-the-template.md).
+Next: [Using the template](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md).
