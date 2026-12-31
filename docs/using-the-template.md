@@ -247,8 +247,10 @@ only Release Please changes a version.
 ### Leave out the properties panel
 
 The lint plugin and the examples have to stay: the checks of this repository
-expect them. The form next to the diagram can go. Do it before your first
-release, because it removes an import path:
+expect them. The form next to the diagram can go. Do it after
+[the rename](#renaming-the-placeholder) and before your first release: it
+removes an import path, and before the rename one test of the template still
+needs the provider file.
 
 1. Delete `extension/src/properties-panel.js`,
    `extension/src/MyExtPropertiesProvider.js` and
@@ -264,7 +266,7 @@ release, because it removes an import path:
    panel and the list below it: its link leads to the deleted provider. Remove
    the import path from your README and from `docs/usage.md` too.
 
-`npm run validate` then passes again.
+In a renamed repository, `npm run validate` then passes again.
 
 ## 5. Release it
 
