@@ -353,7 +353,7 @@ const failing = [
     violation(`${PLUGIN}/package.json`, '"repository" still names the template'),
     violation(`${PLUGIN}/LICENSE`, `still names the template's copyright holder \\("Copyright \\(c\\) 2026 ${TEMPLATE_HOLDER}"\\)`),
     violation(`${PLUGIN}/README.md:3`, 'links to a page of the template'),
-    violation('README.md', "is still the template's; replace it with docs/templates/README\\.md"),
+    violation('README.md', `is still the template's; replace it with ${esc(TEMPLATE_URL)}/blob/main/docs/templates/README\\.md, filled in$`),
     violation('SECURITY.md:3', 'links to a page of the template'),
     /^Replace what is left of the template before publishing/m
   ], ['--publish']],
