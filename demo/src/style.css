@@ -94,6 +94,12 @@ body {
   min-height: 0;
 }
 
+/* In a low canvas the tools scroll (main.js marks the palette as scrollable). */
+#canvas .djs-palette {
+  max-height: calc(100% - 40px);
+  overflow-y: auto;
+}
+
 .findings {
   height: 180px;
   border-top: 1px solid #ccc;
@@ -108,4 +114,29 @@ body {
   border-left: 1px solid #ccc;
   overflow: auto;
   background: #fff;
+}
+
+/* Small windows, and large ones at a high browser zoom: the toolbar wraps and
+   the panel goes below the diagram, so the page scrolls. The canvas stays lower
+   than the window, because over the canvas the wheel never scrolls the page. */
+@media (max-width: 800px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .content {
+    flex: none;
+    flex-direction: column;
+  }
+
+  #canvas {
+    flex: none;
+    height: min(380px, 75vh);
+  }
+
+  #properties {
+    width: auto;
+    border-top: 1px solid #ccc;
+    border-left: 0;
+  }
 }

@@ -44,11 +44,11 @@ your own rule reported it, the click also opens the field.
 The list and the markers come from
 [bpm-plus-diagnostics](https://github.com/forschungsgruppe-digital-health/bpm-plus-diagnostics).
 It is a release candidate, and only the demo uses it: your extension does not depend
-on it. It needs Node.js 24. On Node.js 22 npm leaves it out, and the demo runs
-without findings.
+on it.
 
 To do without it, run
 `npm uninstall @forschungsgruppe-digital-health/bpm-plus-diagnostics -w demo`.
+The demo then runs without findings.
 
 The findings do not replace `npm run validate`, which also checks the schemas.
 
