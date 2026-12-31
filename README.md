@@ -24,7 +24,10 @@ a bpmn-js modeler with the example extension.
 
 ## What an extension consists of
 
-Only the first part is required; add the others as you need them.
+Only the first part is required; add the others as you need them. The checks of
+this repository also expect the lint plugin and the examples. The properties
+panel of the sample can go:
+[Leave out the properties panel](docs/using-the-template.md#leave-out-the-properties-panel).
 
 | Part | Required? | Location | What it does |
 |------|-----------|----------|--------------|

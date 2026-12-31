@@ -233,6 +233,32 @@ only Release Please changes a version.
 5. **Try it:** `npm run demo`.
 6. **Check it:** `npm run validate`, then open a pull request into `dev`.
 
+### Leave out the properties panel
+
+The lint plugin and the examples have to stay: the checks of this repository
+expect them. The form next to the diagram can go. Do it after
+[the rename](#renaming-the-placeholder) and before your first release: it
+removes an import path, and before the rename one test of the template still
+needs the provider file.
+
+1. Delete `extension/src/properties-panel.js`,
+   `extension/src/MyExtPropertiesProvider.js` and
+   `extension/test/properties-panel.test.js`.
+2. In `package.json`, remove `./properties-panel` from `exports`, and
+   `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` from
+   `peerDependencies` and `peerDependenciesMeta`. Leave `validate` as it is:
+   `npm run test:panel` also runs other browser tests. Then run `npm install`, and
+   commit `package-lock.json` too.
+3. In `demo/src/main.js`, import `../../extension/src/index.js` instead of
+   `../../extension/src/properties-panel.js`. The demo keeps the panel of
+   bpmn-js, without a group of yours.
+4. Remove the import path ending in `/properties-panel` from your README and from
+   `docs/usage.md`: a test compares the table there with `exports`. In
+   `extension/README.md`, delete everything from "To show a new" to the end: a link
+   there leads to the deleted provider.
+
+In a renamed repository, `npm run validate` then passes again.
+
 ## 5. Release it
 
 [Releasing](releasing.md) has the steps. A release exists on GitHub only, until
