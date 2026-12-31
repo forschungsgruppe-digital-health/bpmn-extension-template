@@ -1,8 +1,7 @@
 # Using the template
 
 How to turn a copy of this template into your own extension, up to the first
-release, and how to take over later changes of the template. New to bpmn.io?
-Read [Concepts](concepts.md) first.
+release. New to bpmn.io? Read [Concepts](concepts.md) first.
 
 1. [Create the repository](#1-create-the-repository)
 2. [Set up the repository](#2-set-up-the-repository) on GitHub
@@ -10,24 +9,14 @@ Read [Concepts](concepts.md) first.
 4. [Build your extension](#4-build-your-extension)
 5. [Release it](#5-release-it)
 6. [Publish the demo](#6-publish-the-demo), if you want to
+7. [Clean up](#7-clean-up), after the first release
 
-Later: [Getting later template changes](#getting-later-template-changes).
+Later: [Getting later template changes](template-updates.md).
 
 ## Prerequisites
 
-The [dev container](../.devcontainer/devcontainer.json), locally or in
-Codespaces, has all of this. Otherwise you need:
-
-- **Node.js 22 (from 22.12) or 24.** Node 24 is best: the repository itself uses
-  it (`nvm use` reads `.nvmrc`). `npm ci` stops on any other version, because no
-  check runs on it.
-- **xmllint**, for the XSD checks. It is part of macOS. On Debian and Ubuntu:
-  `sudo apt-get install libxml2-utils`.
-- **bash.** On Windows use WSL, or Git Bash with an `xmllint` on the `PATH`.
-- **Google Chrome**, for the [panel test](validation.md#panel-test), or the
-  Chromium of Playwright.
-
-The demo needs only Node.js. `npm run validate` also needs the npm registry.
+Use the [dev container](../.devcontainer/devcontainer.json), locally or in
+Codespaces, or install [what the checks need](../CONTRIBUTING.md#prerequisites).
 
 ## 1. Create the repository
 
@@ -263,72 +252,28 @@ The demo can run on GitHub Pages, where everybody can open it:
 
 After that, every push to `main` updates it.
 
-## Getting later template changes
+## 7. Clean up
 
-Your repository is a copy, so later changes of the template do not reach it by
-themselves. Once the workflow `template-status` is on `main`, it looks for them
-every week and keeps one issue about them. If you do not want the changes, close
-the issue: it stays closed until the template changes again.
-
-1. **See what is new:** `npm run template:status`. It changes nothing.
-2. **Take it over,** from an up-to-date `dev` without uncommitted changes:
-
-   ```sh
-   npm run template:update
-   ```
-
-   This merges the changes on a new branch, under your names, and commits
-   nothing. It touches only [the files the template
-   maintains](../tools/lib/template-files.json), such as `tools/`, `docs/`, `demo/`,
-   `skills/` and the release workflow, and three fields of `package.json`. What
-   you changed there is kept, and a file you deleted stays deleted. Your extension
-   (except `extension/README.md`), your examples and your README stay as they are.
-   So do `validate.yml`, `pages.yml` and `dependabot.yml`, which you may have
-   adapted: [what may differ](continuous-integration.md#what-a-copy-may-change),
-   and what may not. The report of step 1 lists them when the template changed
-   its own.
-3. **Resolve the conflicts,** then `git add` the files: the commands below work only
-   before that. No check tells you if a line of yours is lost.
-   `git diff :1:AGENTS.md :2:AGENTS.md`, for example, lists your own changes in
-   `AGENTS.md`. Decide for the whole file, not only at the marked places:
-
-   - **You changed little:** take the new file with
-     `git checkout --theirs AGENTS.md`, and put your changes in again.
-   - **Most of it is yours:** keep it with `git checkout --ours AGENTS.md`.
-     `git diff :1:AGENTS.md :3:AGENTS.md` shows what is new in the template.
-
-   Look at the new files too, and remove what does not fit your repository, such as
-   a page about releases if yours work in another way: `git rm -f <file>`, and its
-   entry under `scripts` in `package.json`. It stays deleted in later updates.
-4. **Install and check:** `npm install` on the Node version in `.nvmrc`, then
-   `npm run validate` and what else your workflows check. If a new check rejects a
-   file of yours, change it as the message says. If a file is missing that the
-   update has listed as new in the template, commit first, then get it with
-   `npm run template:update -- --include <path>`. A file you once deleted does not
-   come back this way: copy it from the template.
-5. **Commit, and open a pull request** into `dev`, titled for example
-   `chore: update from the template`. Commit `.template.json` too: the next update
-   starts from there.
-
-To drop an update, run `git reset --hard`, switch back to `dev` and delete the
-branch.
-
-**If you have changed most of these files,** take what you want by hand. Then run
-`npm run template:update -- --record`, which only notes that you have seen
-everything up to now.
-
-**If your repository does not have these commands,** run them from a checkout of
-the template:
+After your first release, the set-up is done. Delete what only the set-up needed,
+in one pull request into `dev`:
 
 ```sh
-node tools/template-status.mjs --root ../my-repository
-node tools/template-update.mjs --root ../my-repository
+git rm -r docs/using-the-template.md docs/templates \
+    tools/reset-version.mjs tools/test/reset-version.test.mjs
 ```
 
-If it was created before 22 December 2026, add
-`--include extension --include examples --include SECURITY.md --include package.json`
-to the second command: the new checks need the template's changes there too.
+Then delete by hand:
 
-If the commands cannot find the template commit you started from, they name a
-likely one. Check it, then record it once with
-`npm run template:update -- --record --start <sha>`.
+- in `package.json`, the script `version:reset`;
+- in `AGENTS.md`, the rule about renaming the placeholder, if it is still there,
+  the exception for `npm run version:reset` under *Never do*, and
+  `docs/templates/` in the table of paths.
+
+Run `npm run validate` before you commit. Other pages and the messages of the
+checks name this guide by its address in the template, so no link breaks. What
+you deleted stays deleted when you
+[take over later template changes](template-updates.md).
+
+## Getting later template changes
+
+This section is now [a page of its own](template-updates.md).

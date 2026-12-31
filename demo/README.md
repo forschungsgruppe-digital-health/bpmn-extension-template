@@ -32,7 +32,8 @@ Enter a category first: this creates the annotation. *Reviewed* stays disabled
 until then, and an empty category is not saved, because the lint rule rejects an
 annotation without one.
 
-The `note` of the example has no field yet. Adding one is a good first exercise.
+A good first exercise: [add the property `owner`](../extension/README.md#add-a-property),
+then [show it in the panel](../extension/README.md#editor-modules).
 
 ## Findings
 
@@ -68,7 +69,7 @@ the full message with line and column. The browser console has it too.
 ## Before you publish it
 
 You can put the demo on GitHub Pages:
-[how to turn it on](../docs/using-the-template.md#6-publish-the-demo).
+[how to turn it on](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#6-publish-the-demo).
 
 - **A published demo is public.** Use only invented diagrams here, never real
   data.

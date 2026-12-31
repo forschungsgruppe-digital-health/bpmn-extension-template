@@ -1,4 +1,4 @@
-// Smoke tests for tools/check-package-conventions.mjs (issues #7 and #35).
+// Smoke tests for tools/check-package-conventions.mjs .
 //
 // The conventions check is the bpmn.io naming and packaging gate for both
 // published packages (the main package and the lint plugin), and with
@@ -187,7 +187,7 @@ test('rejects an unknown argument', async () => {
 // [name, edit, expected violations, args]. Every case must exit 1 with at
 // least these violations and never report "OK".
 const failing = [
-  // repository.url (issue #7), in the main package and the plugin.
+  // repository.url, in the main package and the plugin.
   ['no repository', (d) => {
     editJson(d, 'package.json', (p) => { delete p.repository; });
     editJson(d, `${PLUGIN}/package.json`, (p) => { delete p.repository; });
@@ -353,7 +353,7 @@ const failing = [
     violation(`${PLUGIN}/package.json`, '"repository" still names the template'),
     violation(`${PLUGIN}/LICENSE`, `still names the template's copyright holder \\("Copyright \\(c\\) 2026 ${TEMPLATE_HOLDER}"\\)`),
     violation(`${PLUGIN}/README.md:3`, 'links to a page of the template'),
-    violation('README.md', "is still the template's; replace it with docs/templates/README\\.md"),
+    violation('README.md', `is still the template's; replace it with ${esc(TEMPLATE_URL)}/blob/main/docs/templates/README\\.md, filled in$`),
     violation('SECURITY.md:3', 'links to a page of the template'),
     /^Replace what is left of the template before publishing/m
   ], ['--publish']],

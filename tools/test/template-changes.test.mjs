@@ -559,15 +559,17 @@ describe('template:status and template:update', () => {
   });
 });
 
-const guide = readFileSync(join(ROOT, 'docs/using-the-template.md'), 'utf8');
-const command = /git grep -lz[\s\S]*?```/.exec(guide)[0];
+// A repository created from the template deletes the guide after its set-up.
+const GUIDE = join(ROOT, 'docs/using-the-template.md');
+const noGuide = !existsSync(GUIDE) && 'the guide is deleted after the set-up';
+const command = noGuide ? '' : /git grep -lz[\s\S]*?```/.exec(readFileSync(GUIDE, 'utf8'))[0];
 const documented = [...command.matchAll(/\bs(?:\{(.+?)\}\{|\/(.+?)\/)/g)].map((m) => (m[1] ?? m[2]).replaceAll('\\', ''));
 // The guide keeps the template's names, so in a renamed copy there is nothing to compare.
 const renamed = !documented.includes(JSON.parse(read(ROOT, 'package.json')).name);
 
 describe('the names', () => {
 
-  test('the files that are not renamed are those the documented rename leaves out', () => {
+  test('the files that are not renamed are those the documented rename leaves out', { skip: noGuide }, () => {
     assert.deepEqual([...command.matchAll(/':!([^']+)'/g)].map((m) => m[1]), FILES.notRenamed);
   });
 
@@ -575,7 +577,7 @@ describe('the names', () => {
   const template = repositoryOf({ repository: origin }) === TEMPLATE_REPOSITORY;
   test('every entry of the template is maintained by it or belongs to the repository', { skip: !template && 'not a clone of the template' }, () => {
     // The last three are adapted in a repository: its gate jobs, its site, its update
-    // schedule (docs/using-the-template.md#getting-later-template-changes).
+    // schedule (docs/template-updates.md).
     const own = [
       '.bpmnlintrc', '.release-please-manifest.json', 'CHANGELOG.md', 'LICENSE', 'README.md', 'SECURITY.md',
       'examples', 'extension', 'package-lock.json', 'package.json',
@@ -589,7 +591,7 @@ describe('the names', () => {
     assert.deepEqual(FILES.maintained.filter((entry) => !entries.has(entry) && !entries.has(entry.split('/')[0])), [], 'no such file');
   });
 
-  test('namesOf finds every name the documented rename replaces', { skip: renamed && 'renamed' }, () => {
+  test('namesOf finds every name the documented rename replaces', { skip: noGuide || (renamed && 'renamed') }, () => {
     const files = new Map(readdirSync(join(ROOT, 'extension'), { recursive: true })
       .map((path) => [`extension/${path.replaceAll('\\', '/')}`, {}]));
     const names = namesOf({ files, json: (path) => JSON.parse(read(ROOT, path)) });

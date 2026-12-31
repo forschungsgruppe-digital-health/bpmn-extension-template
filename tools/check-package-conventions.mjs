@@ -29,6 +29,7 @@ import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
 import { resolveRelative, scanImports } from './lib/import-scanner.mjs';
 import { runNpm } from './lib/npm.mjs';
+import { guide } from './lib/template-guide.mjs';
 import { templateLeftovers } from './lib/template-leftovers.mjs';
 import { TEMPLATE_REPOSITORY, releasePackagePath, repositoryOf } from './lib/versions.mjs';
 
@@ -452,7 +453,7 @@ if (errors.length) {
   console.error('package convention violations:');
   errors.forEach((e) => console.error(' - ' + e));
   if (PUBLISH && (leftovers.length || errors.some((e) => /placeholder/.test(e)))) {
-    console.error('Replace what is left of the template before publishing: docs/using-the-template.md#3-make-it-yours.');
+    console.error(`Replace what is left of the template before publishing: ${guide('docs/using-the-template.md#3-make-it-yours')}`);
   }
   process.exit(1);
 }
@@ -465,6 +466,6 @@ console.log(PUBLISH
   : 'template placeholders not checked (npm run publish:check runs this check with --publish)');
 if (!PUBLISH && leftovers.length && repositoryOf(pkg) !== TEMPLATE_REPOSITORY) {
   console.log('note: this still describes the template; publishing fails until it is yours ' +
-    '(docs/using-the-template.md#3-make-it-yours):');
+    `(${guide('docs/using-the-template.md#3-make-it-yours')}):`);
   for (const [file, message] of leftovers) console.log(` - ${file}: ${message}`);
 }

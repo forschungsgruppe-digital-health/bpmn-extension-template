@@ -7,7 +7,7 @@
 // npm shows it outside the repository.
 //
 // No file may link to a heading of the root README.md: a repository created
-// from the template replaces that page (docs/using-the-template.md), and the
+// from the template replaces that page (the template's docs/using-the-template.md), and the
 // links would break there.
 //
 // The files in docs/templates/ are written for the repository root, so their
@@ -16,7 +16,9 @@
 // Comments and messages in workflows and tools name a page by its path from the
 // repository root, with the section as in a link: docs/releasing.md#some-heading.
 // Such a page and heading must exist as well. This is checked in the template
-// only: a repository created from it may have other pages.
+// only: a repository created from it may have other pages. A page in the
+// template, named by its address there (tools/lib/template-guide.mjs), is
+// checked in the same way.
 //
 // Run: npm run test:tools
 import { test } from 'node:test';
@@ -24,6 +26,7 @@ import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guide } from '../lib/template-guide.mjs';
 import { TEMPLATE_REPOSITORY, repositoryOf } from '../lib/versions.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -156,6 +159,7 @@ test('every page and section that a workflow, a tool or the demo names exists', 
   assert.ok(code.has('.github/workflows/release-please.yml') && code.has('tools/check-versions.mjs') && code.has('demo/src/main.js'), [...code.keys()].join('\n'));
   // These hold pages and headings of their own, to test with.
   for (const file of ['doc-links', 'template-changes', 'check-package-conventions']) code.delete(`tools/test/${file}.test.mjs`);
+  for (const [file, text] of code) code.set(file, text.replaceAll(guide(''), ''));
   assert.deepEqual(referenceProblems({ code, pages: texts(['*.md', 'docs/**/*.md']) }), []);
 });
 

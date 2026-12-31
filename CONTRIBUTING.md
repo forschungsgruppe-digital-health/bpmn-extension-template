@@ -13,9 +13,7 @@ what is wrong and how to fix it.
 Without write access, fork the repository first. In the fork dialog, untick
 *Copy the `main` branch only*: you need `dev`.
 
-The dev container has every tool. Locally you need Node.js 22 (from 22.12) or 24,
-`xmllint`, `bash` and Google Chrome
-([how to get them](docs/using-the-template.md#prerequisites)).
+Use the dev container, or install the [prerequisites](#prerequisites). Then:
 
 ```bash
 npm ci
@@ -27,6 +25,22 @@ npm run validate
 
 [Validation pipeline](docs/validation.md) lists each check, and how to run one
 alone or on a diagram of your own.
+
+### Prerequisites
+
+The [dev container](.devcontainer/devcontainer.json), locally or in Codespaces,
+has all of this. Otherwise you need:
+
+- **Node.js 22 (from 22.12) or 24.** Node 24 is best: the repository itself uses
+  it (`nvm use` reads `.nvmrc`). `npm ci` stops on any other version, because no
+  check runs on it.
+- **xmllint**, for the XSD checks. It is part of macOS. On Debian and Ubuntu:
+  `sudo apt-get install libxml2-utils`.
+- **bash.** On Windows use WSL, or Git Bash with an `xmllint` on the `PATH`.
+- **Google Chrome**, for the [panel test](docs/validation.md#panel-test), or the
+  Chromium of Playwright.
+
+The demo needs only Node.js. `npm run validate` also needs the npm registry.
 
 ## Change something
 

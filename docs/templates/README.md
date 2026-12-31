@@ -42,7 +42,7 @@ is not a medical device". -->
 
 **Where to start:** [Concepts](docs/concepts.md) explains the idea. To add the
 extension to an application, read [Install](#install). To change the extension,
-read [Development](#development). [Documentation](#documentation) lists every
+read [Contributing](#contributing). [Documentation](#documentation) lists every
 page.
 
 ---
@@ -151,40 +151,15 @@ which versions the checks run against.
 | [Continuous integration](docs/continuous-integration.md) | The workflows and their rules |
 | [Releasing](docs/releasing.md) | How a release is made |
 | [Publishing](docs/publishing.md) | npmjs.com and GitHub Packages |
+| [Getting later template changes](docs/template-updates.md) | How to take over what the template changed |
 | [Decision records](docs/adr/) | The architecture decisions |
+| [Agent skills](skills/README.md) | The procedures for coding agents |
 | `CHANGELOG.md` | The changes per version. Release Please writes it with the first release. |
 | [Contributing](CONTRIBUTING.md) | The workflow for a change |
 
 ---
 
-## Repository layout
-
-```
-.
-├── AGENTS.md                  # context for coding agents; CLAUDE.md imports it
-├── CONTRIBUTING.md            # the workflow for a change
-├── SECURITY.md                # supported versions, how to report a vulnerability
-├── CHANGELOG.md               # written by Release Please
-├── package.json               # exports, peers, scripts
-├── .bpmnlintrc                # the active descriptors and lint rules
-├── extension/
-│   ├── model/                 # the moddle descriptor and its generated XSD
-│   ├── lint/                  # the lint plugin, a package of its own
-│   └── src/                   # the bpmn-js modules
-├── examples/
-│   ├── valid/                 # diagrams that must pass every check
-│   └── invalid/               # diagrams that each break exactly one rule
-├── demo/                      # the demo modeler (private, not published)
-├── docs/                      # the pages in the table above
-├── tools/                     # the checks behind the npm commands
-├── skills/                    # agent skills, linked from .claude/skills/ and .agents/skills/
-├── .devcontainer/             # reproducible dev environment / Codespaces
-└── .github/workflows/         # checks, release, publishing, demo deploy, template comparison
-```
-
----
-
-## Development
+## Contributing
 
 ```bash
 npm ci             # Node.js 22 or 24. Installs the committed lockfile.
@@ -192,55 +167,10 @@ npm run validate   # every check, as in CI
 npm run demo       # the demo modeler at http://localhost:5173
 ```
 
-| Command | What it proves |
-|---|---|
-| `npm run validate` | Everything below. This is the quality gate. |
-| `npm run lint:valid` | The diagrams in `examples/valid/` pass the lint rules. |
-| `npm run lint:invalid:expect-fail` | Each diagram in `examples/invalid/` is rejected by exactly its rule. |
-| `npm run roundtrip` | Extension data survives reading and writing a diagram. |
-| `npm run xsd`, `npm run xsd:ext` | The diagrams fit the BPMN schema and the schema of the extension. |
-| `npm run xsd:gen:check` | The committed XSD matches the descriptor. |
-| `npm run conventions`, `npm run versions` | Both packages follow the packaging rules and carry one version. |
-| `npm run test:lint`, `npm run test:tools` | The tests of the lint rules and of the tools pass. |
-| `npm run src:syntax`, `npm run demo:build`, `npm run package:smoke` | The editor modules parse, the demo builds, and the packed package works for a consumer. |
-| `npm run test:panel` | The properties panel works in a real modeler, in Google Chrome. |
-
-The tools are the source of truth: their exit code decides pass or fail.
-[Validation pipeline](docs/validation.md) explains each check.
-
-## Continuous integration
-
-- **`validate.yml`** runs `npm run validate` and `npm audit` on Node.js 22 and 24,
-  for every pull request and every push to `main` or `dev`.
-- **`release-please.yml`** keeps a release pull request on `main`. After its
-  merge it runs the gate, tags the release and publishes to the registries that
-  are turned on.
-- **`pages.yml`** deploys the demo to GitHub Pages.
-- **`template-status.yml`** compares the repository with the template once a
-  week and keeps one issue about new changes.
-
-See [Continuous integration](docs/continuous-integration.md).
-
-## Versioning
-
-Versions follow [SemVer](https://semver.org/). Release Please derives them from
-[Conventional Commits](https://www.conventionalcommits.org/). Nobody edits a
-version by hand.
-
-| Commit | Release effect |
-|--------|----------------|
-| `fix:` | PATCH |
-| `feat:` | MINOR |
-| `feat!:` / `BREAKING CHANGE:` | MAJOR (MINOR before `1.0.0`) |
-
-See [Releasing](docs/releasing.md) and
-[ADR-0001](docs/adr/0001-versioning-and-release-please.md).
-
-## Agent skills
-
-`AGENTS.md` is the single source of project context. `CLAUDE.md` imports it.
-[`skills/`](skills/README.md) holds the procedures for coding agents. Claude Code
-finds them in `.claude/skills/`, Codex in `.agents/skills/`.
+[Contributing](CONTRIBUTING.md) has the workflow for a change. Versions follow
+[SemVer](https://semver.org/): Release Please derives them from the titles of the
+pull requests, and nobody edits one by hand. [`AGENTS.md`](AGENTS.md) has the
+layout of the repository and the rules for coding agents.
 
 ## Security
 

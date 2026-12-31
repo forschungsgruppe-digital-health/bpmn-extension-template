@@ -24,7 +24,7 @@
 // not "."), Release Please reads a commit on `main` only if it changes a file
 // in that directory. So the tool fails when `dev` changes none there: the
 // squash commit would be ignored with everything in its description
-// (docs/releasing.md#bringing-dev-into-main).
+// (docs/releasing.md#a-release-without-a-change-in-the-package).
 //
 // The block goes to stdout, everything else to stderr.
 //

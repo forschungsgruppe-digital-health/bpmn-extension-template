@@ -1,23 +1,20 @@
 #!/usr/bin/env node
 //
 // Takes over what the template changed since this repository was created from it, or
-// last updated (docs/using-the-template.md#getting-later-template-changes).
+// last updated (docs/template-updates.md).
 //
 // On a new branch, git merges the changes in the files the template maintains, under
 // the names of this repository, with what changed here (lib/template-changes.mjs):
 //   - a file changed on both sides is merged, with the usual conflict markers;
 //   - a file deleted here stays deleted, and a new file never replaces one of yours;
-//   - of package.json, only entries of "engines", "scripts" and "devDependencies"
-//     that did not change here are taken over;
+//   - of package.json, only entries of "engines", "devEngines", "scripts" and
+//     "devDependencies" that did not change here are taken over;
 //   - everything else stays as it is: the extension without its README.md, the
 //     examples, README.md, SECURITY.md, LICENSE, the changelog, the lockfile and
 //     every version.
 // .template.json then records the template commit, where the next run starts.
 // Nothing is committed or pushed. To drop the update: `git reset --hard`, switch
 // back and delete the branch.
-//
-// The first update of a repository created before 2026-12-22 needs four --include:
-// the guide lists them.
 //
 // Usage: node tools/template-update.mjs [options]   (npm run template:update)
 //   --root <dir>       the repository to update (default: this one)

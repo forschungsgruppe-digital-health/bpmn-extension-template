@@ -1,4 +1,4 @@
-// End-to-end tests for issue #36: the diagram checks run on the files you name.
+// End-to-end tests: the diagram checks run on the files you name.
 //
 // The lint (tools/lint.mjs), the round-trip, the XSD core check and xsd:ext
 // used to check only examples/, so a diagram elsewhere got green exit codes
@@ -85,7 +85,7 @@ const checked = {
 const lists = (name, r, file) => assert.ok(r.out.includes(checked[name](file)), `${name} does not name ${file}:\n${r.out}`);
 const noExamples = (name, r) => assert.doesNotMatch(r.out, /examples\//, `${name} checked examples/:\n${r.out}`);
 
-describe('the issue example, diagrams/user-process.bpmn', () => {
+describe('a diagram outside examples/, diagrams/user-process.bpmn', () => {
   test('fails every diagram check, which names the file and checks nothing else', () => {
     const file = write('diagrams/user-process.bpmn', userProcess);
     const expected = {

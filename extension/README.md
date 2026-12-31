@@ -121,11 +121,23 @@ Never import the properties panel in `index.js`, or in a file that it imports:
 an application without the panel could not be built. Register each new module in
 one of the two files, otherwise nothing loads it and the demo build misses it.
 
-**To show a new property in the panel,** copy `ReviewedEntry` in
+**To show a new attribute in the panel,** copy `ReviewedEntry` in
 [`src/MyExtPropertiesProvider.js`](src/MyExtPropertiesProvider.js) and add the
-copy to `entries` in `createAnnotationGroup`. For text, use `TextFieldEntry` in
-it, as `CategoryEntry` does. Then try it with `npm run demo`, and add it to
-`test/properties-panel.test.js`. Keep three promises, which that test checks:
+copy to `entries` in `createAnnotationGroup`. For a Boolean, change only the
+names. For text, such as an attribute `owner`, change this too:
+
+1. Take the text as it is: `getValue` returns `annotation.get('owner') || ''`, or
+   `''` without an annotation, and `setValue` writes `{ owner: value }`. Neither
+   uses `!!`.
+2. Add `const debounce = useService('debounceInput')`, as in `CategoryEntry`.
+3. Return `TextFieldEntry` instead of `CheckboxEntry`, and pass `debounce` to it.
+4. Use `isTextFieldEntryEdited` in `entries`.
+
+A child element such as `note` needs more, because it is a list of elements. Show
+it in a group of its own, with `ListGroup` of `@bpmn-io/properties-panel`.
+
+Then try it with `npm run demo`, and add it to `test/properties-panel.test.js`.
+Keep three promises, which that test checks:
 
 - Each edit is one undo step: it sends all its changes together, through
   `MULTI_COMMAND`.

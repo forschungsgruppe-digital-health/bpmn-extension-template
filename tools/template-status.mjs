@@ -27,12 +27,11 @@ import {
   TEMPLATE_REF, TEMPLATE_URL, TemplateError, cloneTemplate, gitIn, repositoryRoot, templateChanges
 } from './lib/template-changes.mjs';
 import { fileGaps, settingGaps } from './lib/repository-baseline.mjs';
+import { guide } from './lib/template-guide.mjs';
 import { TEMPLATE_REPOSITORY, repositoryOf } from './lib/versions.mjs';
 
 // Enough for a first look; a GitHub issue holds 65536 characters.
 const MAX = 60;
-// The page in the template: a repository made from it may not have the page.
-const guide = (page) => `https://github.com/${TEMPLATE_REPOSITORY}/blob/main/${page}`;
 
 let options;
 try {
@@ -108,7 +107,7 @@ function report(changes, settings) {
       `Look at the comparison above for anything you want as well. ${code(`${update}${own ? ' --' : ''} --include <path>`)} merges a file or directory of these.`);
     section('New in the template, but not taken over by themselves', added.map(code),
       'They belong to the parts that are yours. `demo/` and `tools/test/` may need some of them; `--include <path>` adds them.');
-    out.push('', `To take the changes over on a branch of its own: ${code(update)}${own ? '' : ', in a checkout of the template'} ([how](${guide('docs/using-the-template.md#getting-later-template-changes')})).`);
+    out.push('', `To take the changes over on a branch of its own: ${code(update)}${own ? '' : ', in a checkout of the template'} ([how](${guide('docs/template-updates.md')})).`);
   }
   const gaps = fileGaps(ours);
   out.push('', '## Protection', '', ...(gaps.length ? list(gaps) : ['Nothing is missing in the files.']));
