@@ -135,8 +135,10 @@ gh api repos/actions/checkout/git/tags/<sha from above> --jq '.object.sha'
 
 `.nvmrc` holds the version this repository runs on (24). To work on a new version,
 add it to `devEngines` and to the versions in `validate.yml`. To run the
-repository on it, also change `.nvmrc` and the image in
-`.devcontainer/devcontainer.json`.
+repository on it, also change `.nvmrc`, the image in
+`.devcontainer/devcontainer.json` and the condition `matrix.node == '24'` of
+the step in `validate.yml` that runs on one version only. `npm run test:tools`
+fails if one of them differs.
 
 Support for Node 22 ends on 2027-04-30. Then remove it from `validate.yml` and
 `devEngines`, set `engines.node` to `>=24` and correct the documentation, in one pull request with

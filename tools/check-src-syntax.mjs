@@ -47,7 +47,8 @@ for (const dir of dirs) {
   if (!existsSync(dir) || !statSync(dir).isDirectory()) {
     fail(
       `no such directory: ${show(dir)}. If the package no longer ships an editor ` +
-        `module, drop this check and demo:build from "npm run validate".`
+        `module, drop this check, demo:build and test:demo from "npm run validate" ` +
+        `and their rows in docs/validation.md.`
     );
     continue;
   }
