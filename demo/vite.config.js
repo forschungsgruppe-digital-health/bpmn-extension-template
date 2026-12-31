@@ -8,9 +8,9 @@ import { defineConfig } from 'vite';
 import { LINT_CONFIG, ROOT } from '../tools/lib/config.mjs';
 import { moddleExtensions } from '../tools/lib/vite-moddle-extensions.mjs';
 
-// The findings below the diagram come from bpm-plus-diagnostics. It needs Node.js
-// 24, so it is an optional dependency: on Node.js 22 npm leaves it out, and the
-// demo runs without findings.
+// The findings below the diagram come from bpm-plus-diagnostics. It is an optional
+// dependency, so that one `npm uninstall` is enough to do without it (README.md):
+// the demo then runs without findings.
 function hasDiagnostics() {
   try {
     createRequire(import.meta.url).resolve('@forschungsgruppe-digital-health/bpm-plus-diagnostics');
