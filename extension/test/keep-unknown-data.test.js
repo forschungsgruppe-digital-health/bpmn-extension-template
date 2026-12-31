@@ -44,11 +44,13 @@ const diagramXML = `<?xml version="1.0" encoding="UTF-8"?>
 
 let modeler, container;
 
-async function create(Diagram) {
+async function create(Diagram, xml = diagramXML, unknown = [ 'newer' ]) {
   modeler = new Diagram({ container, additionalModules: [myExtModule], moddleExtensions });
-  // The attribute of the newer version is the one thing the modeler warns about.
-  const { warnings } = await modeler.importXML(diagramXML);
-  expect(warnings.map(({ message }) => message)).toEqual([expect.stringContaining('unknown attribute <newer>')]);
+  // The attributes without a namespace are the one thing the modeler warns about.
+  const { warnings } = await modeler.importXML(xml);
+  expect(warnings.map(({ message }) => message)).toEqual(
+    unknown.map((name) => expect.stringContaining(`unknown attribute <${name}>`))
+  );
 }
 
 beforeEach(() => {
@@ -94,6 +96,21 @@ test('keeps data without a type when an element changes its type', async () => {
 
   modeler.get('commandStack').undo();
   expect(await exportXML()).toBe(original);
+});
+
+test('leaves out an attribute that the new type declares', async () => {
+  // `messageRef` has no type on a task and is a reference on a receive task.
+  // Copied as text into the reference, it would make saving throw.
+  const xml = diagramXML.replace(FOREIGN_ATTRIBUTE, `${FOREIGN_ATTRIBUTE} messageRef="Message_9"`);
+  await create(BpmnModeler, xml, [ 'messageRef', 'newer' ]);
+  expect(await exportXML()).toContain('messageRef="Message_9"');
+
+  modeler.get('bpmnReplace').replaceElement(task(), { type: 'bpmn:ReceiveTask' });
+
+  const changed = await exportXML();
+  expect(changed).toContain('<bpmn:receiveTask id="Task_1"');
+  expect(changed).not.toContain('messageRef');
+  expectData(changed, 1);
 });
 
 test('keeps data without a type when an element is copied and pasted', async () => {

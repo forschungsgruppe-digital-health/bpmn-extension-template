@@ -17,9 +17,16 @@ export default function KeepUnknownData(eventBus, moddle) {
   // Attributes without a type are in `$attrs`, which bpmn-js never reads when
   // it copies. This runs for every copied element, nested ones included, and
   // before the listeners of bpmn-js (1000), which may end the event.
+  //
+  // After a change of type, the new type may declare a name that had no type
+  // before, such as `messageRef` on a receive task. That attribute is left
+  // out: its text is not a value of the declared property, and a text in a
+  // reference makes the diagram impossible to save.
   eventBus.on('moddleCopy.canCopyProperties', 1500, ({ sourceElement, targetElement }) => {
     for (const [ name, value ] of Object.entries(sourceElement.$attrs || {})) {
-      targetElement.set(name, value);
+      if (!moddle.getPropertyDescriptor(targetElement, name)) {
+        targetElement.set(name, value);
+      }
     }
   });
 

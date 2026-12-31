@@ -83,9 +83,10 @@ off.
 "Kept" means loading and saving. When someone copies and pastes an element or
 changes its type, bpmn-js leaves out generic elements and attributes without a
 type, without a message. The core module of the extension copies them too, so
-[add it to every modeler](usage.md#add-it-to-a-modeler). One gap stays: a paste
+[add it to every modeler](usage.md#add-it-to-a-modeler). Two gaps stay: a paste
 through the system clipboard, as `bpmn-js-native-copy-paste` does it between
-browser tabs, still loses this data.
+browser tabs, still loses this data, and a change of type leaves out an
+attribute whose name the new type declares itself.
 
 If a diagram gives the prefix `myext` itself to another URI, it loads without a
 warning too. With an element of yours in it, it then
