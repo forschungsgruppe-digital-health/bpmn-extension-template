@@ -1,8 +1,8 @@
-// End-to-end tests for issue #34: no gate passes having checked nothing.
+// End-to-end tests: no gate passes having checked nothing.
 //
 // Each case copies the parts of the repository the checks read (tools/,
 // extension/model/, examples/, .bpmnlintrc) into a scratch directory, with
-// node_modules linked, breaks it the way the issue describes, and runs the
+// node_modules linked, breaks it, and runs the
 // real CLIs there:
 //   - examples/ missing or without diagrams, or examples/valid/ empty: lint,
 //     the XSD core check, the round-trip and xsd:ext fail instead of passing;
@@ -173,7 +173,7 @@ describe('positive fixtures must hold checkable extension data', () => {
     fails(gate.roundtrip(dir), 'roundtrip', /fixture: no myext data that bpmn-moddle reads as a type of the descriptor/);
   });
 
-  test('one that binds myext to another format version (issue example) fails the round-trip, xsd:ext and lint', () => {
+  test('one that binds myext to another format version fails the round-trip, xsd:ext and lint', () => {
     const dir = copy();
     const MISBOUND_NS = 'xmlns:myext="http://example.com/schema/my-extension/1.1"';
     const xml = edit(edit(validFixture, MYEXT_NS, MISBOUND_NS), ' category="quality"', '');
@@ -195,7 +195,7 @@ describe('positive fixtures must hold checkable extension data', () => {
   });
 });
 
-describe('a second descriptor (issue example: extension/model/other.json, prefix oth)', () => {
+describe('a second descriptor (extension/model/other.json, prefix oth)', () => {
   const BROKEN_FLAG = '<oth:flag level="not-a-number" undeclared="x"><oth:junk /></oth:flag>';
 
   test('fails the round-trip, the drift guard and xsd:ext until .bpmnlintrc registers it', () => {

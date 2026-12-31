@@ -74,10 +74,19 @@ With your descriptor, `<myext:annotation>` becomes an object of the type
 `myext:Annotation`. Without it, it becomes a *generic element*. The same happens
 if a diagram uses another namespace URI, for example one that ends in `/2.0`.
 
-A generic element is kept and saved, and there is no warning. But the properties
-panel cannot edit it, and lint rules for your types skip it, so its errors stay
-hidden. The rule `myext/no-unrecognized-extension-elements` is there to report it:
-never switch it off.
+A generic element is kept when a diagram is loaded and saved, and there is no
+warning. But the properties panel cannot edit it, and lint rules for your types
+skip it, so its errors stay hidden. The rule
+`myext/no-unrecognized-extension-elements` is there to report it: never switch it
+off.
+
+"Kept" means loading and saving. When someone copies and pastes an element or
+changes its type, bpmn-js leaves out generic elements and attributes without a
+type, without a message. The core module of the extension copies them too, so
+[add it to every modeler](usage.md#add-it-to-a-modeler). Two gaps stay: a paste
+through the system clipboard, as `bpmn-js-native-copy-paste` does it between
+browser tabs, still loses this data, and a change of type leaves out an
+attribute whose name the new type declares itself.
 
 If a diagram gives the prefix `myext` itself to another URI, it loads without a
 warning too. With an element of yours in it, it then
@@ -168,7 +177,8 @@ Measured with the descriptor of this template and bpmn-moddle 10. First, an
 | the same element inside `myext:annotation` | `unparsable content` | gone |
 
 `npm run roundtrip` and `npm run xsd:ext` of the older version pass only the
-fourth and fail on the others.
+fourth and fail on the others. "Kept" is what loading and saving do; for copying,
+see [Data without a type](#data-without-a-type).
 
 Then a **newer installation** loads a diagram from an older version:
 
@@ -185,7 +195,8 @@ and a new default of `true` takes its place.
 The rules that follow from this:
 
 - **Safe for bpmn.io consumers:** add an optional attribute without a default.
-  Older installations warn and keep it. Consumers that validate with your older
+  Older installations warn and keep it, on copying only with the
+  [core module](#data-without-a-type). Consumers that validate with your older
   XSD must update it first.
 - **Not safe:** add a child element to a type, add a type, rename or remove a
   type or property, or change a default. Older installations drop the element,
@@ -240,4 +251,4 @@ Examples from bpmn.io that match the parts of this template:
   [custom-modeling-rules](https://github.com/bpmn-io/bpmn-js-examples/tree/main/custom-modeling-rules):
   drawing and modeling rules
 
-Next: [Using the template](using-the-template.md).
+Next: [Using the template](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md).

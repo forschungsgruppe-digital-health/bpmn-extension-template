@@ -51,10 +51,18 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxml2-utils
 
       # One script in package.json, so that you can run the same checks locally.
-      # docs/validation.md lists them. The panel test uses the Google Chrome
-      # of the runner image.
+      # docs/validation.md lists them. The demo test and the panel test use the
+      # Google Chrome of the runner image.
       - name: Full gate (npm run validate)
         run: npm run validate
+
+      # The package test again, with the lowest version of each peer range
+      # (docs/packaging.md#supported-bpmnio-versions). Not part of
+      # `npm run validate`: it downloads these older versions. Once is enough,
+      # so only on one Node.js version.
+      - name: Package test with the lowest peer versions (npm run package:smoke -- --lowest)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.node == '24' }}
+        run: npm run package:smoke -- --lowest
 
       # Only when a variable turns publishing on
       # (docs/publishing.md#2-run-the-publish-check). In a release run this

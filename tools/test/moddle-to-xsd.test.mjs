@@ -1,4 +1,4 @@
-// Tests for the schema tools/moddle-to-xsd.mjs generates (issues #32 and #29).
+// Tests for the schema tools/moddle-to-xsd.mjs generates.
 //
 // The generated XSD must compile and must accept what bpmn-moddle actually
 // writes and reads. For the fixture descriptors in fixtures/moddle-to-xsd/,
@@ -152,7 +152,7 @@ describe('"extends" types: attributes on BPMN elements', () => {
     assert.match(r.out, /priority/);
   });
 
-  // Issue #29: xsd:boolean admits these, but bpmn-moddle reads them as false.
+  // xsd:boolean admits these, but bpmn-moddle reads them as false.
   for (const value of ['1', '0', 'TRUE', ' true']) {
     test(`rejects the Boolean value ${JSON.stringify(value)}, which bpmn-moddle reads as false`, () => {
       const r = validate(d, xsd, diagram(d, { task: ` fx:urgent="${value}"` }));
@@ -263,7 +263,7 @@ describe('child elements: references and any order', () => {
   });
 });
 
-describe('primitive types admit only values bpmn-moddle reads as written (issue #29)', () => {
+describe('primitive types admit only values bpmn-moddle reads as written', () => {
   const d = inline([
     { name: 'TaskExt', extends: ['bpmn:Task'], properties: [{ name: 'weight', type: 'Real', isAttr: true }] },
     { name: 'Flag', superClass: ['Element'], properties: [{ name: 'value', type: 'Boolean', isBody: true }] },

@@ -14,7 +14,7 @@
 // Only the files the template maintains are compared this way: the list
 // "maintained" in template-files.json, read from the template's current commit,
 // so that an older copy of this file knows of paths added since. The extension
-// (except its README.md, the conventions docs/using-the-template.md links to),
+// (except its README.md, the conventions the template's guide links to),
 // the examples and the pages about the repository itself belong to the
 // repository. They are listed when the template changed its own (`yours`) or
 // added one (`added`), and compared like the others only on request
@@ -46,7 +46,7 @@ const LISTS = 'tools/lib/template-files.json';
 /**
  * `maintained`: the files and directories the template maintains.
  * `notRenamed`: these keep the template's names after the rename
- * (docs/using-the-template.md#renaming-the-placeholder).
+ * (the template's docs/using-the-template.md#renaming-the-placeholder).
  */
 export const FILES = JSON.parse(readFileSync(new URL('./template-files.json', import.meta.url), 'utf8'));
 /** The fields of package.json that are merged entry by entry. */
@@ -220,7 +220,7 @@ const small = (s) => s && s[0].toLowerCase() + s.slice(1);
 
 /**
  * The names the sample extension goes by, in every form the rename replaces
- * (docs/using-the-template.md#renaming-the-placeholder), read from the files
+ * (the template's docs/using-the-template.md#renaming-the-placeholder), read from the files
  * that set them. A name that is not found is undefined.
  */
 export function namesOf({ files, json }) {

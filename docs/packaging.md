@@ -35,7 +35,7 @@ stop a release.
 | Rule | Why | Checked by |
 |------|-----|------------|
 | `"type": "module"` | The scripts are ES modules. | `conventions` |
-| `bpmn-js` and `diagram-js` are required `peerDependencies`, never `dependencies`. | The extension must use the copy of the application, [even if you do not import `diagram-js`](concepts.md#peer-dependencies). | `conventions` |
+| `bpmn-js` and `diagram-js` are required `peerDependencies`, never `dependencies`. | The extension must use the copy of the application, [even if you do not import `diagram-js`](concepts.md#peer-dependencies). | `conventions`, if the name starts with `bpmn-js-` or `bpmn-js` is a peer. A package with another name and without that peer is not checked. |
 | `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` are optional peers. Only `./properties-panel` imports them, never the main entry. | An application without a properties panel does not have them, and its build would fail. | `conventions`, `package:smoke`. Neither notices if `peerDependenciesMeta` no longer marks them as optional. |
 | Every other package you import is declared too. | npm installs only what is declared. | `conventions` |
 | Every public import path is in `exports`, the main entry as `"."`. | An application can import nothing else. To remove or rename a path is a breaking change. | `conventions`, `package:smoke` |
@@ -63,8 +63,10 @@ bpmn-js 17 belongs to diagram-js 14, bpmn-js 18 to diagram-js 15.
 `bpmn-js-properties-panel` 5 accepts. bpmnlint before 11.5 ignores
 `moddleExtensions` in `.bpmnlintrc`, so it does not read the descriptor.
 
-No check runs the extension with the lowest versions that are promised.
-`package-lock.json` holds the exact versions that are tested.
+`package-lock.json` holds the exact versions that are tested. Only
+`npm run package:smoke -- --lowest` uses the lowest versions that are promised:
+it bundles the packed package and lints the examples with them, and CI runs it
+on Node 24. It does not open an editor with them.
 
 **To raise a peer:**
 

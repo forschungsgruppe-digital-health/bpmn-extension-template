@@ -29,6 +29,7 @@ import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
 import { resolveRelative, scanImports } from './lib/import-scanner.mjs';
 import { runNpm } from './lib/npm.mjs';
+import { guide } from './lib/template-guide.mjs';
 import { templateLeftovers } from './lib/template-leftovers.mjs';
 import { TEMPLATE_REPOSITORY, releasePackagePath, repositoryOf } from './lib/versions.mjs';
 
@@ -366,7 +367,8 @@ function checkMainPackage({ dir, label, manifest: pkg }, files) {
         'application\'s copy');
     }
   }
-  if (MODULE_NAME.test(pkg.name || '')) {
+  // Whatever its name, a package with the peer bpmn-js is a bpmn-js extension.
+  if (MODULE_NAME.test(pkg.name || '') || has(pkg.peerDependencies, 'bpmn-js')) {
     for (const name of REQUIRED_PEERS) {
       if (!has(pkg.peerDependencies, name)) {
         report(label, `a bpmn-js extension must declare "${name}" as a peerDependency`);
@@ -380,10 +382,17 @@ function checkMainPackage({ dir, label, manifest: pkg }, files) {
   if (!files) return;
   checkEntryPoints(label, pkg, files);
 
-  // Scripts of nested packages (the lint plugin) are checked against their
-  // own manifest.
-  const nested = [...files].filter((f) => f.endsWith('/package.json')).map((f) => `${posix.dirname(f)}/`);
-  const scripts = [...files].filter((f) => SCRIPT.test(f) && !nested.some((d) => f.startsWith(d))).sort();
+  // A second package.json is a package of its own, such as the lint plugin: it is
+  // published by itself, and nobody can load the copy in this tarball.
+  const lintDir = posix.relative(dir, 'extension/lint');
+  const nested = [...files].filter((f) => f.endsWith('/package.json')).map((f) => posix.dirname(f)).sort();
+  const exclude = new Set(nested.map((d) => (lintDir && posix.dirname(d) === lintDir ? lintDir : d)));
+  if (nested.length) {
+    report(label, `the tarball of ${pkg.name} holds ${nested.length === 1 ? 'a second package' : 'other packages'} ` +
+      `(${nested.map((d) => `${d}/package.json`).join(', ')}), which is published on its own and cannot be loaded ` +
+      `from here; add ${[...exclude].map((d) => `"!${d}"`).join(' and ')} to "files"`);
+  }
+  const scripts = [...files].filter((f) => SCRIPT.test(f)).sort();
   checkImports({ dir, label, manifest: pkg, files, scripts, uiStackAsPeers: true });
   if (PUBLISH) {
     checkPlaceholders(dir, label, pkg, files);
@@ -452,7 +461,7 @@ if (errors.length) {
   console.error('package convention violations:');
   errors.forEach((e) => console.error(' - ' + e));
   if (PUBLISH && (leftovers.length || errors.some((e) => /placeholder/.test(e)))) {
-    console.error('Replace what is left of the template before publishing: docs/using-the-template.md#3-make-it-yours.');
+    console.error(`Replace what is left of the template before publishing: ${guide('docs/using-the-template.md#3-make-it-yours')}`);
   }
   process.exit(1);
 }
@@ -465,6 +474,6 @@ console.log(PUBLISH
   : 'template placeholders not checked (npm run publish:check runs this check with --publish)');
 if (!PUBLISH && leftovers.length && repositoryOf(pkg) !== TEMPLATE_REPOSITORY) {
   console.log('note: this still describes the template; publishing fails until it is yours ' +
-    '(docs/using-the-template.md#3-make-it-yours):');
+    `(${guide('docs/using-the-template.md#3-make-it-yours')}):`);
   for (const [file, message] of leftovers) console.log(` - ${file}: ${message}`);
 }

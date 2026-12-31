@@ -12,10 +12,14 @@ checks. ES modules, Node.js 22 (from 22.12) or 24; use Node 24 (`.nvmrc`).
 |------|---------|
 | `extension/` | the extension: data model (moddle descriptor), lint plugin, optional bpmn-js modules and their test in a real modeler |
 | `examples/valid/`, `examples/invalid/` | diagrams that must pass, and diagrams that one rule must reject |
-| `demo/` | a private modeler to try the extension by hand; only its build is part of the checks |
+| `demo/` | a private modeler to try the extension by hand; its build and `demo/test/`, which opens the built page, are part of the checks |
 | `tools/` | the checks. Their exit code decides, not your own reading. |
 | `docs/` | guides, one per task; `docs/templates/` has the README skeleton for a new repository |
 | `skills/` | the procedures below; `.claude/skills/` and `.agents/skills/` link to them |
+| `.bpmnlintrc` | the descriptors and lint rules in use |
+| `package.json` | exports, peers and the npm scripts |
+| `.devcontainer/` | the development environment, locally or in Codespaces |
+| `.github/workflows/` | checks, release and publishing, the demo on GitHub Pages, the weekly comparison with the template |
 
 ## Skills
 
@@ -47,8 +51,8 @@ Edit skills only under `skills/`. To add or rename one, follow
 - `npm run validate` never reads a diagram outside `examples/`. Do not decide with
   `npx bpmnlint <file>`: it exits 0 on a path that matches no file.
 - [Validation pipeline](docs/validation.md) lists the single checks. `xsd` and
-  `xsd:ext` need `xmllint`, `xsd` also `bash`; `test:panel` needs Google Chrome;
-  `package:smoke` needs the npm registry.
+  `xsd:ext` need `xmllint`, `xsd` also `bash`; `test:demo` and `test:panel` need
+  Google Chrome; `package:smoke` needs the npm registry.
 
 ## Always do
 
@@ -65,7 +69,7 @@ Edit skills only under `skills/`. To add or rename one, follow
   `tools/lib/template-files.json`.
 - To rename the placeholder (`myext`, `MyExtension`, `bpmn-js-my-extension`, the
   `example.com` URI), follow
-  [Renaming the placeholder](docs/using-the-template.md#renaming-the-placeholder).
+  [Renaming the placeholder](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#renaming-the-placeholder).
   Leave that page, `tools/check-package-conventions.mjs` and its test unchanged.
 
 **Data model and diagrams**
@@ -154,7 +158,7 @@ Edit skills only under `skills/`. To add or rename one, follow
   `.release-please-manifest.json`, and the release version in every
   [file that carries it](docs/validation.md#version-check). The exceptions are
   `npm run version:reset`,
-  [once, in a repository made from the template](docs/using-the-template.md#start-your-own-version-history),
+  [once, in a repository made from the template](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#start-your-own-version-history),
   and the repairs in [When a release run fails](docs/releasing.md#when-a-release-run-fails),
   if you are asked for one.
   If `npm run versions` fails, report the file or the version it names. When another

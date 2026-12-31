@@ -22,6 +22,7 @@ what is wrong. To repeat one check, run its command alone.
 | Rule tests | `npm run test:lint` | a lint rule reports something else than its test expects, or `lib/namespace.js` of the plugin does not match the descriptor. |
 | Syntax | `npm run src:syntax` | a script in `extension/src/` has a syntax error, even if nothing imports it. |
 | Demo build | `npm run demo:build` | your editor modules import something that does not exist, for example after an update of bpmn-js. |
+| Demo test | `npm run test:demo` | the built demo throws when it opens, does not show the annotation of the example, or hides a warning of the import, a failed export or a finding ([Demo test](#demo-test)). Needs Google Chrome. |
 | Panel test | `npm run test:panel` | the properties panel in a real modeler does not show your group, or an edit there does not change the XML as [its test](#panel-test) expects. Needs Google Chrome. |
 | Package test | `npm run package:smoke` | the packed packages do not work in another project: an import path is missing, the main entry needs the optional properties panel, or the lint plugin reports something else than here. Needs the npm registry or a filled npm cache. |
 
@@ -100,14 +101,28 @@ clicks "Reviewed", and compares the XML. It also opens the field that a finding 
 about. The runner is
 [Vitest](https://vitest.dev/guide/browser/), set up in `vitest.config.js`.
 
-- **The test belongs to the sample.** Rewrite it together with your data model
-  and your provider. Without a properties panel, delete it, and remove
-  `npm run test:panel` from `validate` in `package.json`.
+- **`properties-panel.test.js` belongs to the sample.** Rewrite it together with
+  your data model and your provider. Without a properties panel, delete only this
+  file. Leave `npm run test:panel` in `validate`: it also runs other browser tests.
 - **Never replace bpmn-js or the panel with mocks.** A mock still passes when the
   real panel no longer shows your group.
 - **The browser** is the installed Google Chrome, also in CI. Without Chrome, run
   `npx playwright install chromium` once and set `TEST_BROWSER_CHANNEL=chromium`.
   The dev container does this by itself.
+
+## Demo test
+
+`npm run test:demo` serves `demo/dist/`, the result of `npm run demo:build`, and
+opens it in the same browser as the panel test. `demo/test/demo.test.mjs` expects
+no error on the page, the category of the example in the properties panel, the
+warning of the import for a misspelled element, "Export failed" for a wrong
+namespace URI, and a finding for a missing category. The category in the panel is
+skipped in a repository without `extension/src/properties-panel.js`. The finding
+is skipped where bpm-plus-diagnostics, an optional dependency of the demo, is not
+installed.
+
+The test names the sample data, like the panel test: rewrite it with your data
+model.
 
 ## Version check
 
@@ -139,7 +154,7 @@ If the check fails, **never just edit a version to make it pass.** Find the caus
 - **The versions differ:** see
   [When a release run fails](releasing.md#when-a-release-run-fails).
 - **`CHANGELOG.md` still lists the releases of the template:**
-  [start your own version history](using-the-template.md#start-your-own-version-history).
+  [start your own version history](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#start-your-own-version-history).
 - **Nobody asked for the version:** after a release candidate, Release Please
   counts on by itself, to `1.0.1-rc.1` after `1.0.0-rc.1`. Do not merge the release
   pull request; [name the version you want](releasing.md#release-candidates).
@@ -165,6 +180,9 @@ Most of them test the checkers. The others fail if
   [every gate must have](continuous-integration.md#what-a-copy-may-change);
 - a JSON file that Release Please writes has another layout than it uses, such as
   a list on one line;
+- `validate` in `package.json` does not run the checks of [the table](#the-checks)
+  in that order, or `exports` differs from the
+  [import paths](usage.md#import-paths);
 - a link in the documentation leads to nothing, or to a heading of the front page
   `README.md`, which copies replace;
 - in the template only: `tools/lib/template-files.json` does not know a new file
@@ -178,6 +196,7 @@ Most of them test the checkers. The others fail if
   lint rules must pass as well.
 - **A constraint without a rule.** Whether a required attribute is there is
   checked only if you [write a lint rule](../extension/README.md#lint-rules).
-- **Editor modules without a test.** The panel test covers what it does, no more.
+- **Editor modules without a test.** The panel test and the demo test cover what
+  they do, no more.
   A renderer or a palette entry is built, but never run: write a test for it in
   `extension/test/`, and try it with `npm run demo`.

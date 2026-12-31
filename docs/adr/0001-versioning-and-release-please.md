@@ -62,7 +62,7 @@ the XSD. Release Please applies it. We leave the namespace `uri` alone.
   lists which changes are safe and which lose data or need a new `uri`.
 - **A copy of the template inherits its version.** Release Please would continue
   from there, so `npm run version:reset`
-  [starts a new history](../using-the-template.md#start-your-own-version-history),
+  [starts a new history](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#start-your-own-version-history),
   once, before the first release.
 - **The cost is small:** moddle ignores the `version` in the descriptor, and in
   the XSD it is a comment. The round-trip shows no difference.

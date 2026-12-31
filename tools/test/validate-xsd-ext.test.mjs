@@ -1,4 +1,4 @@
-// Tests for tools/validate-xsd-ext.mjs (issue #31).
+// Tests for tools/validate-xsd-ext.mjs.
 //
 // BPMN20.xsd admits extension data through lax wildcards, so xmllint skips an
 // element or attribute in the extension namespace that the extension XSD does
@@ -189,7 +189,7 @@ describe('validateXsdExt', () => {
     assert.deepEqual(r.leftovers, []);
   });
 
-  test('fails when a diagram binds the myext prefix to another URI, which the XSD does not cover (issue #34)', () => {
+  test('fails when a diagram binds the myext prefix to another URI, which the XSD does not cover', () => {
     // xmllint alone passes it: the data is in a namespace nothing declares
     const MISBOUND_NS = 'xmlns:myext="http://example.com/schema/my-extension/1.1"';
     const xml = edit(`xmlns:myext="${uri}"`, MISBOUND_NS).replace(

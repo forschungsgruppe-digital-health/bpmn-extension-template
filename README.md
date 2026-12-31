@@ -20,11 +20,14 @@ a bpmn-js modeler with the example extension.
 | contribute | [Contributing](CONTRIBUTING.md) |
 | make a release | [Releasing](docs/releasing.md) |
 | publish to npmjs.com or GitHub Packages | [Publishing](docs/publishing.md) |
-| take over later changes of the template | [Getting later template changes](docs/using-the-template.md#getting-later-template-changes) |
+| take over later changes of the template | [Getting later template changes](docs/template-updates.md) |
 
 ## What an extension consists of
 
-Only the first part is required; add the others as you need them.
+Only the first part is required; add the others as you need them. The checks of
+this repository also expect the lint plugin and the examples. The properties
+panel of the sample can go:
+[Leave out the properties panel](docs/using-the-template.md#leave-out-the-properties-panel).
 
 | Part | Required? | Location | What it does |
 |------|-----------|----------|--------------|
@@ -52,7 +55,7 @@ The official BPMN schema never looks at this data. So "XSD passed" does not mean
 ## Try it locally
 
 You need Node.js 22 (from 22.12) or 24; the checks also need `xmllint`, `bash`
-and Google Chrome ([details](docs/using-the-template.md#prerequisites)).
+and Google Chrome ([details](CONTRIBUTING.md#prerequisites)).
 
 ```bash
 npm ci
