@@ -114,7 +114,7 @@ The package has two entry points for them:
 
 | File | For | May import |
 |------|-----|------------|
-| `src/index.js`, the main entry | renderers, palette entries, modeling rules. Empty in the sample. | only `bpmn-js` and `diagram-js` |
+| `src/index.js`, the main entry | renderers, palette entries, modeling rules. The sample has `KeepUnknownData`, which keeps data without a type on copying. | only `bpmn-js` and `diagram-js` |
 | `src/properties-panel.js` | the form next to the diagram. It loads the main entry too. | also `@bpmn-io/properties-panel` and `bpmn-js-properties-panel` |
 
 Never import the properties panel in `index.js`, or in a file that it imports:
