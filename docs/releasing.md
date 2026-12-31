@@ -143,11 +143,15 @@ version. So check it first:
 - [ ] **Every documented import path works in an application.**
       `npm run package:smoke` packs the package, installs it in an empty
       project, resolves each entry of `exports` and bundles both modules.
-      Compare `exports` with [Import paths](usage.md#import-paths) by hand.
-- [ ] **The lowest version of every peer range works.** No check does this.
-      Install the packed package in an empty project with the lowest versions
-      from [Supported bpmn.io versions](packaging.md#supported-bpmnio-versions),
-      and try it there. Raise a range that does not hold.
+      `npm run test:tools` compares `exports` with
+      [Import paths](usage.md#import-paths).
+- [ ] **The lowest version of every peer range works.**
+      `npm run package:smoke -- --lowest` installs the packed packages with the
+      lowest versions from
+      [Supported bpmn.io versions](packaging.md#supported-bpmnio-versions), and
+      CI runs it. It finds a missing import and another lint report, not
+      changed behaviour in the editor: try that by hand. Raise a range that
+      does not hold.
 - [ ] **Everything you promise works without the optional peers.**
       `npm run package:smoke` builds the main entry without them.
 - [ ] **Your own rule reports a broken diagram, with the packed lint plugin.**
@@ -169,8 +173,6 @@ in `package.json`:
 - **Test coverage:** measure it once the extension has logic of its own
   (`node --test --experimental-test-coverage`), and set the floors from the
   measured value.
-- **A snapshot of the exports:** add a test that compares them once there are
-  several.
 - **A mutation test:** run Stryker by hand, with `npx`, before a larger release.
 
 ## When a release run fails

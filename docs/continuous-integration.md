@@ -6,7 +6,7 @@ its details.
 
 | Workflow | Runs on | Does |
 |----------|---------|------|
-| `validate.yml` | every pull request, every push to `main` or `dev` | `npm run validate` and `npm audit` on Node 22 and 24, with the Google Chrome of the runner for the [panel test](validation.md#panel-test), and the [publish check](publishing.md#2-run-the-publish-check) once publishing is on. Its job `validate` passes only if all of it passed: this is the check to require in a ruleset. |
+| `validate.yml` | every pull request, every push to `main` or `dev` | `npm run validate` and `npm audit` on Node 22 and 24, with the Google Chrome of the runner for the [demo test](validation.md#demo-test) and the [panel test](validation.md#panel-test), on Node 24 also the package test with the [lowest bpmn.io versions](packaging.md#supported-bpmnio-versions) (`npm run package:smoke -- --lowest`), and the [publish check](publishing.md#2-run-the-publish-check) once publishing is on. Its job `validate` passes only if all of it passed: this is the check to require in a ruleset. |
 | `pr-title.yml` | every pull request | Checks the [form of the title](../CONTRIBUTING.md#pull-requests). |
 | `release-please.yml` | every push to `main` | Runs the same checks, then updates the release pull request or, after its merge, makes the [release](releasing.md). |
 | `pages.yml` | every push to `main`, or by hand | Publishes the demo, once [GitHub Pages is on](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/blob/main/docs/using-the-template.md#6-publish-the-demo). |
@@ -135,8 +135,10 @@ gh api repos/actions/checkout/git/tags/<sha from above> --jq '.object.sha'
 
 `.nvmrc` holds the version this repository runs on (24). To work on a new version,
 add it to `devEngines` and to the versions in `validate.yml`. To run the
-repository on it, also change `.nvmrc` and the image in
-`.devcontainer/devcontainer.json`.
+repository on it, also change `.nvmrc`, the image in
+`.devcontainer/devcontainer.json` and the condition `matrix.node == '24'` of
+the step in `validate.yml` that runs on one version only. `npm run test:tools`
+fails if one of them differs.
 
 Support for Node 22 ends on 2027-04-30. Then remove it from `validate.yml` and
 `devEngines`, set `engines.node` to `>=24` and correct the documentation, in one pull request with

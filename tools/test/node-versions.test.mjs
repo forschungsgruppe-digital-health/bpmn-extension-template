@@ -18,6 +18,11 @@
 // - `engines.node`, which is published, is the open floor of that list
 //   (`>=22.12`);
 // - the setup-node steps of validate.yml together test exactly these majors;
+// - a step of validate.yml that runs on one version only
+//   (`matrix.node == '24'`) names the .nvmrc major, which is a value of the
+//   matrix: with any other value the step would be skipped on every job, and
+//   a skipped step is green. The package test with the lowest peer versions
+//   is such a step and must stay one of the gate;
 // - the dev container image is javascript-node:<the .nvmrc major>.
 //
 // The workflows are read line by line, offline, without a YAML parser.
@@ -113,6 +118,35 @@ function gateMajors(text, nvmrcMajor) {
   return { majors: [...majors].sort((a, b) => a - b), problems };
 }
 
+// Every comparison of a matrix value with a literal in a workflow's text
+// (`matrix.node == '24'`), as { line, key, operator, value }. Comments are
+// not read.
+function matrixComparisons(text) {
+  const found = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    if (isBlankOrComment(line)) return;
+    for (const m of line.matchAll(/\bmatrix\.([\w-]+)\s*(==|!=)\s*('[^']*'|[^\s)}&|]+)/g)) {
+      found.push({ line: i + 1, key: m[1], operator: m[2], value: unquote(m[3]) });
+    }
+  });
+  return found;
+}
+
+// What is wrong with the steps of the gate that run on one Node.js version
+// only: such a step must run on the .nvmrc major, and a job must have it.
+function singleVersionProblems(text, nvmrcMajor) {
+  const problems = [];
+  for (const { line, key, operator, value } of matrixComparisons(text)) {
+    const expr = `matrix.${key} ${operator} '${value}'`;
+    const values = matrixMajors(text, key);
+    if (!values) continue; // not a matrix of Node.js majors
+    if (operator !== '==') problems.push(`line ${line}: ${expr}: select the one version with ==, so that the step names the version it runs on`);
+    else if (value !== String(nvmrcMajor)) problems.push(`line ${line}: ${expr} must name the .nvmrc major, matrix.${key} == '${nvmrcMajor}'`);
+    else if (!values.includes(nvmrcMajor)) problems.push(`line ${line}: ${expr} is true on no job: the matrix has ${values.join(', ')}, so the step never runs`);
+  }
+  return problems;
+}
+
 // The Node major of a devcontainers javascript-node (or typescript-node)
 // image ("mcr.microsoft.com/devcontainers/javascript-node:24-bookworm" -> 24).
 function imageMajor(image) {
@@ -176,6 +210,16 @@ test('the gate in validate.yml tests exactly the majors of devEngines', () => {
   assert.deepEqual(majors, [...supported].sort((a, b) => a - b), `${MATRIX_WORKFLOW}: its jobs and devEngines in package.json must name the same majors`);
 });
 
+test('a step of the gate that runs on one version only runs on the .nvmrc major', () => {
+  const text = read(MATRIX_WORKFLOW);
+  assert.deepEqual(singleVersionProblems(text, nvmrc), [], `${MATRIX_WORKFLOW}: change the condition together with .nvmrc and the matrix`);
+  // The package test with the lowest peer versions is not part of
+  // `npm run validate`; this step is the only place that runs it.
+  if (!manifest.scripts?.['package:smoke']) return;
+  assert.match(text, /^\s*(?:-\s+)?run\s*:\s*npm run package:smoke -- --lowest\s*$/m,
+    `${MATRIX_WORKFLOW}: no step runs \`npm run package:smoke -- --lowest\`; nothing else tests the lowest version of each peer range`);
+});
+
 test('the dev container image uses the .nvmrc major', () => {
   const image = /^\s*"image"\s*:\s*"([^"]*)"/m.exec(read('.devcontainer/devcontainer.json'))?.[1];
   const major = imageMajor(image);
@@ -219,6 +263,23 @@ test('the readers accept the documented forms and reject others', () => {
   ]) {
     const { problems } = gateMajors(jobs(setup(...keys)), 24);
     assert.equal(problems.length, 1, JSON.stringify(keys));
+    assert.match(problems[0], message);
+  }
+
+  // Steps that run on one version of the matrix.
+  const gate = (condition, matrix = "['22', '24']") => [`        node: ${matrix}`, `        # if: matrix.node == '20'`, `        if: \${{ ${condition} }}`].join('\n');
+  assert.deepEqual(matrixComparisons(gate("!cancelled() && matrix.node == '24'")), [{ line: 3, key: 'node', operator: '==', value: '24' }]);
+  assert.deepEqual(singleVersionProblems(gate("!cancelled() && matrix.node == '24'"), 24), []);
+  assert.deepEqual(singleVersionProblems(gate('matrix.node == 24'), 24), []);
+  assert.deepEqual(singleVersionProblems(gate("matrix.os == 'ubuntu-latest'"), 24), []);
+  for (const [text, major, message] of [
+    [gate("matrix.node == '24'", "['26', '28']"), 26, /line 3: matrix\.node == '24' must name the \.nvmrc major, matrix\.node == '26'/],
+    [gate("matrix.node == '22'"), 24, /must name the \.nvmrc major/],
+    [gate("matrix.node == '24'", "['26', '28']"), 24, /is true on no job: the matrix has 26, 28/],
+    [gate("matrix.node != '22'"), 24, /select the one version with ==/]
+  ]) {
+    const problems = singleVersionProblems(text, major);
+    assert.equal(problems.length, 1, text);
     assert.match(problems[0], message);
   }
 

@@ -7,7 +7,7 @@
 //      workspace release-please-config.json names. Every target of `exports` must
 //      be in the tarball.
 //   2. Install the tarball in a project outside the repository, with the required
-//      peers only, in the versions installed here.
+//      peers only, in the versions installed here (see --lowest below).
 //   3. Resolve every entry of `exports` there (not one that holds only "types"),
 //      and import "./moddle" as JSON.
 //   4. Bundle the main entry and "./moddle" with Vite. It must not import an
@@ -20,6 +20,11 @@
 //
 // It needs `npm ci`, and the npm registry or a warm npm cache. --keep keeps the
 // projects for debugging. Exit 0 = every step passed, 1 = the message names the step.
+//
+// --lowest installs each peer, and bpmnlint, in the first version of its peer range
+// instead of the installed one: bpmn-js 17.0.0 for ">=17". It shows an import or a
+// lint report that only a newer version has. It needs these versions from the
+// registry, so it is a step of its own in CI and not part of `npm run validate`.
 import { spawnSync } from 'node:child_process';
 import {
   cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync
@@ -36,6 +41,7 @@ import { releasePackagePath } from './lib/versions.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const KEEP = process.argv.includes('--keep');
+const LOWEST = process.argv.includes('--lowest');
 
 // Vite's stand-in for an optional peer that is not installed.
 const OPTIONAL_PEER_STUB = '__vite-optional-peer-dep';
@@ -74,7 +80,21 @@ function npm(args, cwd) {
   return res.stdout;
 }
 
-function installedVersion(name) {
+// The first version of a peer range: ">=17" -> "17.0.0",
+// "^11.5.0 || ^12.0.0" -> "11.5.0".
+function lowestVersion(name, range) {
+  const first = /\d+(\.\d+)*/.exec(range ?? '');
+  if (!first) {
+    fail(`--lowest: "${name}" has no peer range with a version (${JSON.stringify(range)}), ` +
+      'so there is no lowest version to install.');
+  }
+  return [...first[0].split('.'), '0', '0'].slice(0, 3).join('.');
+}
+
+// The version of `name` to install in a consumer: the one installed here, or
+// with --lowest the first one of its range in `ranges` (peerDependencies).
+function installedVersion(name, ranges) {
+  if (LOWEST) return lowestVersion(name, ranges?.[name]);
   const file = join(ROOT, 'node_modules', name, 'package.json');
   if (!existsSync(file)) {
     fail(`peer "${name}" is not installed in the repo. Run 'npm ci' first ` +
@@ -98,9 +118,9 @@ function installDependencies(consumer, dependencies, npmArgs = []) {
   ], consumer);
 }
 
-function install(consumer, pkgName, tarball, peers) {
-  const dependencies = { [pkgName]: `file:${tarball}` };
-  for (const name of peers) dependencies[name] = installedVersion(name);
+function install(consumer, pkg, tarball, peers) {
+  const dependencies = { [pkg.name]: `file:${tarball}` };
+  for (const name of peers) dependencies[name] = installedVersion(name, pkg.peerDependencies);
   installDependencies(consumer, dependencies);
   return peers.map((name) => `${name}@${dependencies[name]}`).join(', ');
 }
@@ -353,9 +373,9 @@ function smokeLintPlugin({ scratch, packDir, pkg, packageDir, subpaths, tarball,
   const dependencies = {
     [manifest.name]: `file:${pluginTarball}`,
     [pkg.name]: `file:${tarball}`,
-    bpmnlint: installedVersion('bpmnlint')
+    bpmnlint: installedVersion('bpmnlint', manifest.peerDependencies)
   };
-  for (const name of peers) dependencies[name] = installedVersion(name);
+  for (const name of peers) dependencies[name] = installedVersion(name, pkg.peerDependencies);
   installDependencies(consumer, dependencies, ['--install-strategy=linked']);
   ok(`install ${manifest.name} + ${pkg.name} + bpmnlint@${dependencies.bpmnlint} (linked strategy)`);
 
@@ -416,7 +436,8 @@ async function main() {
   const inWorkspace = released.path === '.' ? [] : ['--workspace', released.path];
   const manifest = released.path === '.' ? 'package.json' : `${released.path}/package.json`;
   const pkg = readJson(join(ROOT, manifest));
-  console.log(`package smoke test: ${pkg.name}@${pkg.version}`);
+  console.log(`package smoke test: ${pkg.name}@${pkg.version}` +
+    (LOWEST ? ', with the lowest version of each peer range' : ''));
 
   if (!pkg.exports) {
     fail(`${manifest} has no "exports" map, so consumers can only deep-import internal files.`);
@@ -461,7 +482,7 @@ async function main() {
 
     const consumer = join(scratch, 'consumer');
     mkdirSync(consumer);
-    ok(`install the tarball with the required peers only: ${install(consumer, pkg.name, tarball, requiredPeers) || '(none)'}`);
+    ok(`install the tarball with the required peers only: ${install(consumer, pkg, tarball, requiredPeers) || '(none)'}`);
     const installedDir = realpathSync(join(consumer, 'node_modules', ...pkg.name.split('/')));
     for (const p of optional) {
       if (existsSync(join(consumer, 'node_modules', p))) {
@@ -526,7 +547,7 @@ async function main() {
     // 5. bundle the properties-panel entry with the optional peers installed
     if ('./properties-panel' in subpaths) {
       if (optional.size) {
-        ok(`install the optional peers too: ${install(consumer, pkg.name, tarball, peers)}`);
+        ok(`install the optional peers too: ${install(consumer, pkg, tarball, peers)}`);
       }
       const panelSpec = specifier(pkg.name, './properties-panel');
       const withPanel = peers.includes('bpmn-js-properties-panel');
