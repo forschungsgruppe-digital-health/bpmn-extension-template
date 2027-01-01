@@ -5,6 +5,7 @@ import {
   CheckboxEntry,
   isCheckboxEntryEdited
 } from '@bpmn-io/properties-panel';
+import { h } from '@bpmn-io/properties-panel/preact';
 import { useCallback } from '@bpmn-io/properties-panel/preact/hooks';
 import { useService } from 'bpmn-js-properties-panel';
 
@@ -30,7 +31,8 @@ const MULTI_COMMAND = 'properties-panel.multi-command-executor';
  *   objects and attached by those commands, so one edit is one undo step.
  * - Only the "Category" field creates the annotation, and only with a
  *   non-blank value (mirroring `myext/annotation-requires-category`).
- *   "Reviewed" stays disabled until the annotation has a category.
+ *   "Reviewed" stays disabled until the annotation has a category. An empty
+ *   category is refused, so a button removes the annotation.
  *
  * This mirrors the canonical bpmn-io properties-panel-extension pattern:
  * https://github.com/bpmn-io/bpmn-js-examples/tree/main/properties-panel-extension
@@ -55,14 +57,16 @@ export default function MyExtPropertiesProvider(propertiesPanel) {
 MyExtPropertiesProvider.$inject = ['propertiesPanel'];
 
 function createAnnotationGroup(element) {
-  return {
-    id: 'myext-annotation',
-    label: 'Annotation (myext)',
-    entries: [
-      { id: 'myext-category', element, component: CategoryEntry, isEdited: isTextFieldEntryEdited },
-      { id: 'myext-reviewed', element, component: ReviewedEntry, isEdited: isCheckboxEntryEdited }
-    ]
-  };
+  const entries = [
+    { id: 'myext-category', element, component: CategoryEntry, isEdited: isTextFieldEntryEdited },
+    { id: 'myext-reviewed', element, component: ReviewedEntry, isEdited: isCheckboxEntryEdited }
+  ];
+
+  if (getAnnotation(element)) {
+    entries.push({ id: 'myext-remove', element, component: RemoveEntry });
+  }
+
+  return { id: 'myext-annotation', label: 'Annotation (myext)', entries };
 }
 
 /**
@@ -174,6 +178,21 @@ function ReviewedEntry(props) {
   });
 }
 
+function RemoveEntry(props) {
+  const { element, id } = props;
+  const commandStack = useService('commandStack');
+  const translate = useService('translate');
+
+  const remove = () => {
+    commandStack.execute(MULTI_COMMAND, removeAnnotationCommands(element));
+  };
+
+  // The panel has no entry with a button, so this one is plain HTML.
+  return h('div', { class: 'bio-properties-panel-entry', 'data-entry-id': id },
+    h('button', { type: 'button', onClick: remove }, translate('Remove annotation'))
+  );
+}
+
 // --- moddle helpers ------------------------------------------------------
 
 function getAnnotation(element) {
@@ -215,6 +234,24 @@ function addAnnotationCommands(element, bpmnFactory, properties) {
   }));
 
   return commands;
+}
+
+/**
+ * Builds (but does not execute) the commands that remove the annotation with
+ * its notes. Data of other extensions stays. Without any, the empty
+ * <bpmn:extensionElements> goes too.
+ */
+function removeAnnotationCommands(element) {
+  const businessObject = getBusinessObject(element);
+  const extensionElements = businessObject.get('extensionElements');
+  const annotation = getAnnotation(element);
+  const values = extensionElements.get('values').filter((value) => value !== annotation);
+
+  return [
+    values.length
+      ? updateModdleProperties(element, extensionElements, { values })
+      : updateModdleProperties(element, businessObject, { extensionElements: undefined })
+  ];
 }
 
 function createElement(type, properties, parent, bpmnFactory) {

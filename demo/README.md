@@ -30,7 +30,8 @@ another diagram, change the path of `diagramXML` in
 
 Enter a category first: this creates the annotation. *Reviewed* stays disabled
 until then, and an empty category is not saved, because the lint rule rejects an
-annotation without one.
+annotation without one. To remove the annotation with its notes, press
+**Remove annotation**.
 
 A good first exercise: [add the property `owner`](../extension/README.md#add-a-property),
 then [show it in the panel](../extension/README.md#editor-modules).

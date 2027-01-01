@@ -70,6 +70,7 @@ async function find(selector) {
 
 const category = () => find('[data-entry-id="myext-category"] input');
 const reviewed = () => find('[data-entry-id="myext-reviewed"] input');
+const removeButton = () => find('[data-entry-id="myext-remove"] button');
 
 test('shows the annotation of the selected element', async () => {
   await openGroup('Task_1');
@@ -83,11 +84,14 @@ test('creates an annotation from a category, as one undo step', async () => {
   expect(original).not.toContain(NEW_ANNOTATION);
   await openGroup('End_1');
   expect((await reviewed()).disabled).toBe(true);
+  // Without an annotation there is nothing to remove.
+  expect(container.querySelector('[data-entry-id="myext-remove"]')).toBeNull();
 
   await userEvent.fill(await category(), 'safety');
 
   await expect.poll(exportXML).toContain(NEW_ANNOTATION);
   await expect.poll(async () => (await reviewed()).disabled).toBe(false);
+  await removeButton();
 
   modeler.get('commandStack').undo();
   expect(await exportXML()).toBe(original);
@@ -158,6 +162,43 @@ test('keeps the data of another extension next to a new annotation', async () =>
 
   await expect.poll(endEvent).toContain(NEW_ANNOTATION);
   expect(await endEvent()).toContain(OTHER_DATA);
+});
+
+test('removes an annotation with its notes, as one undo step', async () => {
+  const original = await exportXML();
+  expect(original).toContain('<myext:note');
+  await openGroup('Task_1');
+  // An empty category is refused. The message goes away with the annotation.
+  await userEvent.fill(await category(), '');
+  await find('[data-entry-id="myext-category"].has-error');
+
+  await userEvent.click(await removeButton());
+
+  await expect.poll(exportXML).not.toContain('extensionElements');
+  await expect.poll(() => container.querySelector('[data-entry-id="myext-remove"]')).toBeNull();
+  await expect.poll(() => container.querySelector('[data-entry-id="myext-category"].has-error')).toBeNull();
+
+  modeler.get('commandStack').undo();
+  expect(await exportXML()).toBe(original);
+});
+
+test('removes only the annotation and keeps the data of another extension', async () => {
+  const OTHER_DATA = '<other:data xmlns:other="http://example.com/schema/other/1.0" key="value" />';
+  const { warnings } = await modeler.importXML(
+    diagramXML.replace('</myext:annotation>', `</myext:annotation>${OTHER_DATA}`)
+  );
+  expect(warnings).toEqual([]);
+  const original = await exportXML();
+  expect(original).toContain(OTHER_DATA);
+  await openGroup('Task_1');
+
+  await userEvent.click(await removeButton());
+
+  await expect.poll(exportXML).not.toContain('myext:annotation');
+  expect(await exportXML()).toContain(OTHER_DATA);
+
+  modeler.get('commandStack').undo();
+  expect(await exportXML()).toBe(original);
 });
 
 test('shows the group for other kinds of flow nodes', async () => {
