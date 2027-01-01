@@ -114,3 +114,9 @@ report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 MIT, Copyright (c) 2026 Forschungsgruppe Digital Health. See [`LICENSE`](LICENSE).
 The demo and every application built on bpmn-js also fall under the
 [bpmn.io license](https://bpmn.io/license/): its watermark must stay visible.
+## Extensions made from this template
+
+- [carepath4fhir](https://github.com/forschungsgruppe-digital-health/carepath4fhir)
+- [sbb4fhir](https://github.com/forschungsgruppe-digital-health/sbb4fhir)
+- [task4fhir](https://github.com/forschungsgruppe-digital-health/task4fhir)
+- [process4fhir](https://github.com/forschungsgruppe-digital-health/process4fhir)
