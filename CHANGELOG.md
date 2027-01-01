@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.1](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.8.0...bpmn-js-my-extension-v0.8.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* drop the lint plugin from the main package and check all peers ([#170](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/170)) ([359ed4c](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/359ed4c2297ae7c14b74c72f1c923ffa0cc2bf98))
+* keep data without a type when an element is copied or changed ([#173](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/issues/173)) ([359ed4c](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/commit/359ed4c2297ae7c14b74c72f1c923ffa0cc2bf98))
+
 ## [0.8.0](https://github.com/forschungsgruppe-digital-health/bpmn-extension-template/compare/bpmn-js-my-extension-v0.7.1...bpmn-js-my-extension-v0.8.0) (2026-12-27)
 
 
